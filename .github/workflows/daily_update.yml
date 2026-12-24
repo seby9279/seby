@@ -50,7 +50,7 @@ jobs:
           y_map.update(extra_map)
           rev_map = {v: k for k, v in y_map.items()}
 
-          df = yf.download(list(y_map.values()), start="1970-01-01", interval="1d", auto_adjust=False, threads=True, progress=False)
+          df = yf.download(list(y_map.values()), start="1970-01-01", interval="1d", auto_adjust=True, threads=True, progress=False)
           close_df = df["Close"] if "Close" in df.columns else df.xs("Close", axis=1, level=1)
 
           db = {}
@@ -67,7 +67,7 @@ jobs:
                   for dt, val in sub.items():
                       yr = str(dt.year)
                       doy = get_doy(dt.month, dt.day)
-                      by_yr.setdefault(yr, []).append(f"{doy}:{round(float(val), 2)}")
+                      by_yr.setdefault(yr, []).append(f"{doy}:{round(float(val), 4)}")
                   if len(by_yr) >= 2:
                       slim_y = {k: "|".join(v) for k, v in by_yr.items()}
                       exch = "FOREX/CRYPTO" if "/" in orig_sym else ("ETF" if orig_sym in ["SPY","QQQ","DIA"] else "NYSE/NASDAQ")
