@@ -21,6 +21,8 @@ function renderScreenerTable(){
     {k:"rank", l:"Rank", al:false},
     {k:"sym", l:"Symbol", al:false},
     {k:"name", l:"Instrument", al:false},
+    {k:"sxTarget", l:"Seasonax Target", al:false},
+    {k:"qTarget", l:"[4Y] Alpha Target", al:true},
     {k:"avg", l:"Average return", al:false},
     {k:"qRet", l:"[4Y] Quant Return", al:true},
     {k:"rOdds", l:"[4Y] Real Odds", al:true},
@@ -65,10 +67,14 @@ function renderScreenerTable(){
     const cMed = r.med >= 0 ? "pos" : "neg";
     const monthsTxt = (r.days / 30.4375).toFixed(1) + " mo";
     const cycTxt = (r.cycCnt || 0) + " cyc";
+    const sxTgtTxt = r.sxTarget > 0 ? "$" + r.sxTarget.toFixed(2) : "-";
+    const qTgtTxt  = r.qTarget > 0 ? "$" + r.qTarget.toFixed(2) : "-";
     return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrs},'${r.cycle}')">
       <td>${rank}</td>
       <td style="font-weight:700;color:#0f172a">${r.sym}</td>
       <td>${r.name}</td>
+      <td style="font-weight:800;color:#009bb0;font-size:12.5px" title="Preț curent: $${(r.curPrice||0).toFixed(2)}">${sxTgtTxt}</td>
+      <td class="td-al" style="font-weight:800;color:#4f46e5;font-size:12.5px" title="Preț curent: $${(r.curPrice||0).toFixed(2)}">${qTgtTxt}</td>
       <td class="${cAvg}" style="font-weight:800;font-size:12.5px">${fmtPct(r.avg)}</td>
       <td class="td-al ${cQ}" style="font-weight:800;font-size:12.5px">${fmtPct(r.qRet || 0)}</td>
       <td class="td-al" style="font-weight:700;color:#4f46e5">${(r.rOdds || 50).toFixed(0)}%</td>
