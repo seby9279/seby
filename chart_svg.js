@@ -1,163 +1,115 @@
-function drawMain(crv, acCrv, sD, eD){
-  const el = document.getElementById("mC");
-  if(!el) return;
-  const W = el.clientWidth || 900, H = 330;
-  const p = {t:14, r:14, b:24, l:40}, w = W - p.l - p.r, h = H - p.t - p.b;
-  const off = ((st.chartOffset || 0) % 365 + 365) % 365;
+function drawMain(crv,acCrv,x1,x2,viewStartDoy){
+  const el=document.getElementById("mC");if(!el)return;
+  const W=el.clientWidth||960,H=330,pL=42,pR=14,pT=14,pB=24,gW=W-pL-pR,gH=H-pT-pB;
+  const allPts=[...crv,...acCrv],mn=Math.min(...allPts)-1.5,mx=Math.max(...allPts)+1.5,rng=mx-mn||1;
+  const xOf=d=>pL+(d/364)*gW,yOf=v=>pT+gH-((v-mn)/rng)*gH;
 
-  // Rotește datele pe axa X în funcție de chartOffset, normalizând la 100 la începutul vizual al graficului
-  const baseSx = crv[off] || 100;
-  const baseAc = acCrv[off] || 100;
-  const rCrv = new Array(365), rAc = new Array(365);
-  for(let i=0; i<365; i++){
-    const doy = (off + i) % 365;
-    rCrv[i] = (crv[doy] / baseSx) * 100;
-    rAc[i]  = (acCrv[doy] / baseAc) * 100;
+  let grid="",step=(mx-mn)>45?10:((mx-mn)>20?5:2.5);
+  for(let v=Math.ceil(mn/step)*step;v<=mx;v+=step){
+    const y=yOf(v);
+    grid+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="${Math.abs(v-100)<0.01?'#94a3b8':'#f1f5f9'}" stroke-dasharray="${Math.abs(v-100)<0.01?'3,3':''}"/>`;
+    grid+=`<text x="${pL-6}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="10">${v.toFixed(0)}</text>`;
   }
 
-  const allV = rCrv.concat(rAc);
-  let mn = Math.min(...allV), mx = Math.max(...allV);
-  const pad = Math.max(1, (mx - mn) * 0.08);
-  mn -= pad; mx += pad;
-  const x = i => p.l + (i / 364) * w;
-  const y = v => p.t + (1 - (v - mn) / (mx - mn)) * h;
-
-  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
-
-  // Grilă orizontală
-  const steps = 5;
-  for(let k=0; k<=steps; k++){
-    const v = mn + (k / steps) * (mx - mn), yy = y(v);
-    svg += `<line x1="${p.l}" y1="${yy}" x2="${W-p.r}" y2="${yy}" stroke="#f1f5f9" stroke-width="1"/>`;
-    svg += `<text x="${p.l-6}" y="${yy+3.5}" text-anchor="end" font-size="10" fill="#94a3b8">${v.toFixed(0)}</text>`;
+  let mLbls="";
+  for(let k=0;k<365;k++){
+    const actualDoy = (viewStartDoy + k) % 365;
+    const md = doyToMD(actualDoy);
+    if(md.d === 15){
+      const x = xOf(k);
+      mLbls += `<text x="${x}" y="${H-6}" text-anchor="middle" fill="#64748b" font-size="10.5">${mNames[md.m]}</text>`;
+    }
+    if(md.d === 1 && k > 0){
+      const x = xOf(k);
+      mLbls += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${H-pB}" stroke="#f8fafc"/>`;
+    }
   }
 
-  // Etichetele lunilor rotite odată cu graficul
-  let mAcc = 0;
-  for(let m=0; m<12; m++){
-    const mStartDoy = mAcc;
-    const mMidDoy = (mAcc + Math.floor(mDays[m] / 2)) % 365;
-    const visStart = (mStartDoy - off + 365) % 365;
-    const visMid   = (mMidDoy - off + 365) % 365;
-    svg += `<line x1="${x(visStart)}" y1="${p.t}" x2="${x(visStart)}" y2="${H-p.b}" stroke="#f8fafc" stroke-width="1"/>`;
-    svg += `<text x="${x(visMid)}" y="${H-7}" text-anchor="middle" font-size="10.5" fill="#64748b">${mNames[m]}</text>`;
-    mAcc += mDays[m];
-  }
+  const sx1 = xOf(x1), sx2 = xOf(x2);
+  const bg = `<rect x="${sx1}" y="${pT}" width="${Math.max(2,sx2-sx1)}" height="${gH}" fill="rgba(0,155,176,0.12)"/>` +
+             `<line x1="${sx1}" y1="${pT}" x2="${sx1}" y2="${H-pB}" stroke="#0f172a" stroke-width="1.5"/>` +
+             `<line x1="${sx2}" y1="${pT}" x2="${sx2}" y2="${H-pB}" stroke="#0f172a" stroke-width="1.5"/>`;
 
-  // Selecția de calcul (sD -> eD) deplasată odată cu graficul
-  const vs = (sD - off + 365) % 365;
-  const ve = (eD - off + 365) % 365;
-  const hlCol = st.dir === "long" ? "rgba(0,155,176,0.13)" : "rgba(224,72,62,0.13)";
-  if(ve >= vs){
-    svg += `<rect x="${x(vs)}" y="${p.t}" width="${Math.max(2, x(ve)-x(vs))}" height="${h}" fill="${hlCol}"/>`;
-  } else {
-    svg += `<rect x="${x(vs)}" y="${p.t}" width="${Math.max(1, x(364)-x(vs))}" height="${h}" fill="${hlCol}"/>`;
-    svg += `<rect x="${p.l}" y="${p.t}" width="${Math.max(1, x(ve)-p.l)}" height="${h}" fill="${hlCol}"/>`;
-  }
-  svg += `<line x1="${x(vs)}" y1="${p.t}" x2="${x(vs)}" y2="${H-p.b}" stroke="#1e293b" stroke-width="1.5"/>`;
-  svg += `<line x1="${x(ve)}" y1="${p.t}" x2="${x(ve)}" y2="${H-p.b}" stroke="#1e293b" stroke-width="1.5"/>`;
+  const path = crv.map((v,i)=>(i===0?"M":"L")+xOf(i).toFixed(1)+","+yOf(v).toFixed(1)).join(" ");
+  const acPath = acCrv.map((v,i)=>(i===0?"M":"L")+xOf(i).toFixed(1)+","+yOf(v).toFixed(1)).join(" ");
 
-  // Curba 4Y Alpha (mov) și Curba Seasonax (turcoaz)
-  const ptsAc = rAc.map((v,i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const ptsSx = rCrv.map((v,i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  svg += `<polyline fill="none" stroke="#4f46e5" stroke-width="1.5" opacity="0.85" points="${ptsAc}"/>`;
-  svg += `<polyline fill="none" stroke="#009bb0" stroke-width="1.8" points="${ptsSx}"/>`;
-  svg += `</svg>`;
+  const tip = el.querySelector(".tip");
+  el.innerHTML = `<svg width="${W}" height="${H}">${grid}${bg}${mLbls}<path d="${path}" fill="none" stroke="#009bb0" stroke-width="2.1"/><path d="${acPath}" fill="none" stroke="#4f46e5" stroke-width="1.8" stroke-dasharray="4,2"/><line id="cL" x1="-10" y1="${pT}" x2="-10" y2="${H-pB}" stroke="#94a3b8" stroke-dasharray="3,3"/></svg>`;
+  if(tip) el.appendChild(tip);
 
-  const tip = document.getElementById("tip");
-  el.innerHTML = (tip ? tip.outerHTML : `<div class="tip" id="tip"></div>`) + svg;
-
-  const tEl = document.getElementById("tip");
-  const posToDoy = cx => {
-    const r = el.getBoundingClientRect();
-    const visIdx = Math.max(0, Math.min(364, Math.round(((cx - r.left - p.l) / w) * 364)));
-    return (off + visIdx) % 365;
+  const svg = el.querySelector("svg");
+  svg.onmousedown = e => {
+    const r = svg.getBoundingClientRect();
+    const k = Math.max(0, Math.min(364, Math.round(((e.clientX - r.left - pL) / gW) * 364)));
+    st.drag = true;
+    st.anc = (viewStartDoy + k) % 365;
   };
-
-  el.onmousedown = e => { st.drag = true; st.anc = posToDoy(e.clientX); st.sDoy = st.anc; st.eDoy = st.anc; calc(); };
-  window.onmouseup = () => { st.drag = false; };
-  el.onmousemove = e => {
-    const doy = posToDoy(e.clientX);
-    if(st.drag){
-      st.sDoy = st.anc;
-      st.eDoy = doy;
+  svg.onmousemove = e => {
+    const r = svg.getBoundingClientRect(), mxX = e.clientX - r.left;
+    const k = Math.max(0, Math.min(364, Math.round(((mxX - pL) / gW) * 364)));
+    const actualDoy = (viewStartDoy + k) % 365;
+    const cl = document.getElementById("cL");
+    if(cl){ cl.setAttribute("x1", mxX); cl.setAttribute("x2", mxX); }
+    const t = document.getElementById("tip");
+    if(t){
+      t.style.display = "block";
+      t.style.left = Math.min(W - 185, Math.max(8, mxX + 10)) + "px";
+      t.style.top = "18px";
+      t.textContent = `${doyToStr(actualDoy)}: SX ${crv[k].toFixed(2)} | 4Y ${acCrv[k].toFixed(2)}`;
+    }
+    if(st.drag && actualDoy !== st.anc){
+      st.sDoy = Math.min(st.anc, actualDoy);
+      st.eDoy = Math.max(st.anc, actualDoy);
       calc();
     }
-    if(tEl){
-      const r = el.getBoundingClientRect();
-      tEl.style.display = "block";
-      tEl.style.left = Math.min(W - 140, Math.max(10, e.clientX - r.left + 12)) + "px";
-      tEl.style.top = Math.max(8, e.clientY - r.top - 24) + "px";
-      tEl.textContent = doyToStr(doy) + " • SX: " + crv[doy].toFixed(1) + " | 4Y: " + acCrv[doy].toFixed(1);
-    }
   };
-  el.onmouseleave = () => { if(tEl) tEl.style.display = "none"; };
+  svg.onmouseleave = () => {
+    const t = document.getElementById("tip");
+    if(t) t.style.display = "none";
+  };
 }
 
-function drawSub(dailyCum, rows){
-  const cEl = document.getElementById("cumC"), bEl = document.getElementById("barC");
-  if(!cEl || !bEl || !rows || !rows.length) return;
+window.addEventListener("mouseup", () => { st.drag = false; });
 
-  // 1. Cumulative profit
-  const W1 = cEl.clientWidth || 440, H = 155, p = {t:14, r:12, b:22, l:38};
-  const w1 = W1 - p.l - p.r, h = H - p.t - p.b;
-  let sxEq = 100, acEq = 100;
-  const sxPts = [100], acPts = [100], lbls = [""];
-  rows.forEach(r => {
-    sxEq *= (1 + r.pct / 100);
-    acEq *= (1 + r.qPct / 100);
-    sxPts.push(sxEq);
-    acPts.push(acEq);
-    lbls.push(String(r.yr).slice(-2));
-  });
-  const allC = sxPts.concat(acPts);
-  let mn1 = Math.min(...allC), mx1 = Math.max(...allC);
-  const pad1 = Math.max(1, (mx1 - mn1) * 0.1); mn1 -= pad1; mx1 += pad1;
-  const x1 = i => p.l + (i / Math.max(1, sxPts.length - 1)) * w1;
-  const y1 = v => p.t + (1 - (v - mn1) / (mx1 - mn1)) * h;
-
-  let s1 = `<svg width="${W1}" height="${H}" viewBox="0 0 ${W1} ${H}">`;
-  for(let k=0; k<=3; k++){
-    const v = mn1 + (k/3)*(mx1-mn1), yy = y1(v);
-    s1 += `<line x1="${p.l}" y1="${yy}" x2="${W1-p.r}" y2="${yy}" stroke="#f1f5f9"/>`;
-    s1 += `<text x="${p.l-5}" y="${yy+3}" text-anchor="end" font-size="9.5" fill="#94a3b8">${v.toFixed(0)}</text>`;
+function drawSub(cum,rows){
+  const cEl=document.getElementById("cumC");
+  if(cEl&&cum.length>1){
+    const W=cEl.clientWidth||450,H=155,pL=36,pR=10,pT=10,pB=22,gW=W-pL-pR,gH=H-pT-pB;
+    const mn=Math.min(...cum)-2,mx=Math.max(...cum)+2,rng=mx-mn||1;
+    const pts=cum.map((v,i)=>(i===0?"M":"L")+(pL+(i/(cum.length-1))*gW).toFixed(1)+","+(pT+gH-((v-mn)/rng)*gH).toFixed(1)).join(" ");
+    let yLbl="",stY=Math.max(10,Math.round((mx-mn)/4));
+    for(let v=Math.ceil(mn/stY)*stY;v<=mx;v+=stY){
+      const y=pT+gH-((v-mn)/rng)*gH;
+      yLbl+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="#f1f5f9"/><text x="${pL-5}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="9">${v.toFixed(0)}</text>`;
+    }
+    let xLbl="";const stepX=Math.max(1,Math.ceil(rows.length/8));
+    rows.forEach((r,i)=>{
+      if(i%stepX===0){
+        const x=pL+((i+0.5)/rows.length)*gW;
+        xLbl+=`<text x="${x}" y="${H-5}" text-anchor="middle" fill="#64748b" font-size="9">${String(r.yr).slice(-2)}</text>`;
+      }
+    });
+    cEl.innerHTML=`<svg width="${W}" height="${H}">${yLbl}${xLbl}<path d="${pts}" fill="none" stroke="#009bb0" stroke-width="1.8"/></svg>`;
   }
-  lbls.forEach((lb, i) => {
-    if(lb) s1 += `<text x="${x1(i)}" y="${H-6}" text-anchor="middle" font-size="9.5" fill="#64748b">${lb}</text>`;
-  });
-  s1 += `<polyline fill="none" stroke="#4f46e5" stroke-width="1.6" points="${acPts.map((v,i)=>`${x1(i).toFixed(1)},${y1(v).toFixed(1)}`).join(" ")}"/>`;
-  s1 += `<polyline fill="none" stroke="#009bb0" stroke-width="1.8" points="${sxPts.map((v,i)=>`${x1(i).toFixed(1)},${y1(v).toFixed(1)}`).join(" ")}"/>`;
-  s1 += `</svg>`;
-  cEl.innerHTML = s1;
 
-  // 2. Individual returns (grouped bars: Seasonax vs 4Y Alpha)
-  const W2 = bEl.clientWidth || 440, w2 = W2 - p.l - p.r;
-  const allB = rows.flatMap(r => [r.pct, r.qPct, 0]);
-  let mn2 = Math.min(...allB), mx2 = Math.max(...allB);
-  const pad2 = Math.max(1, (mx2 - mn2) * 0.12); mn2 -= pad2; mx2 += pad2;
-  const y2 = v => p.t + (1 - (v - mn2) / (mx2 - mn2)) * h;
-  const y0 = y2(0);
-
-  let s2 = `<svg width="${W2}" height="${H}" viewBox="0 0 ${W2} ${H}">`;
-  for(let k=0; k<=3; k++){
-    const v = mn2 + (k/3)*(mx2-mn2), yy = y2(v);
-    s2 += `<line x1="${p.l}" y1="${yy}" x2="${W2-p.r}" y2="${yy}" stroke="#f1f5f9"/>`;
-    s2 += `<text x="${p.l-5}" y="${yy+3}" text-anchor="end" font-size="9.5" fill="#94a3b8">${v.toFixed(0)}</text>`;
+  const bEl=document.getElementById("barC");
+  if(bEl&&rows.length){
+    const W=bEl.clientWidth||450,H=155,pL=36,pR=10,pT=10,pB=22,gW=W-pL-pR,gH=H-pT-pB;
+    const vals=rows.map(r=>r.pct),mx=Math.max(10,...vals),mn=Math.min(0,...vals),rng=mx-mn||1,zY=pT+gH-((0-mn)/rng)*gH;
+    const bw=Math.max(4,Math.min(28,(gW/rows.length)*0.62)),stepX=Math.max(1,Math.ceil(rows.length/10));
+    let bars=`<line x1="${pL}" y1="${zY}" x2="${W-pR}" y2="${zY}" stroke="#cbd5e1"/>`;
+    [mx,0,mn].forEach(v=>{
+      if(v===0&&mn===0)return;
+      const y=pT+gH-((v-mn)/rng)*gH;
+      bars+=`<text x="${pL-5}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="9">${v.toFixed(0)}%</text>`;
+    });
+    rows.forEach((r,i)=>{
+      const x=pL+(i+0.5)*(gW/rows.length)-bw/2,y=r.pct>=0?pT+gH-((r.pct-mn)/rng)*gH:zY,h=Math.max(2,Math.abs(((r.pct)/rng)*gH));
+      bars+=`<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${r.pct>=0?'#009bb0':'#e0483e'}" rx="1"><title>${r.yr}: ${fmtPct(r.pct)}</title></rect>`;
+      if(i%stepX===0)bars+=`<text x="${x+bw/2}" y="${H-5}" text-anchor="middle" fill="#64748b" font-size="9">${String(r.yr).slice(-2)}</text>`;
+    });
+    bEl.innerHTML=`<svg width="${W}" height="${H}">${bars}</svg>`;
   }
-  s2 += `<line x1="${p.l}" y1="${y0}" x2="${W2-p.r}" y2="${y0}" stroke="#cbd5e1"/>`;
-
-  const slotW = w2 / rows.length;
-  const bw = Math.min(28, slotW * 0.36);
-  rows.forEach((r, i) => {
-    const cx = p.l + (i + 0.5) * slotW;
-    const hSx = Math.abs(y2(r.pct) - y0), topSx = Math.min(y2(r.pct), y0);
-    const hAc = Math.abs(y2(r.qPct) - y0), topAc = Math.min(y2(r.qPct), y0);
-    const colSx = r.pct >= 0 ? "#009bb0" : "#e0483e";
-    const colAc = r.qPct >= 0 ? "#6366f1" : "#f43f5e";
-    s2 += `<rect x="${cx - bw - 1}" y="${topSx}" width="${bw}" height="${Math.max(1, hSx)}" fill="${colSx}" rx="1.5"/>`;
-    s2 += `<rect x="${cx + 1}" y="${topAc}" width="${bw}" height="${Math.max(1, hAc)}" fill="${colAc}" rx="1.5"/>`;
-    s2 += `<text x="${cx}" y="${H-6}" text-anchor="middle" font-size="9.5" fill="#64748b">${String(r.yr).slice(-2)}</text>`;
-  });
-  s2 += `</svg>`;
-  bEl.innerHTML = s2;
 }
+
+window.addEventListener("resize", () => { if(st.availYrs && st.availYrs.length) calc(); });
