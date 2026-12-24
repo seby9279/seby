@@ -28,6 +28,7 @@ function renderScreenerTable(){
     {k:"hitP", l:"[4Y] Hit Prob.", al:true},
     {k:"rOdds", l:"[4Y] Real Odds", al:true},
     {k:"days", l:"Months", al:false},
+    {k:"cycCnt", l:"[4Y] Cycles", al:true},
     {k:"med", l:"Median return", al:false},
     {k:"startStr", l:"Pattern start", al:false},
     {k:"endStr", l:"Pattern end", al:false},
@@ -63,6 +64,7 @@ function renderScreenerTable(){
     const cQ   = (r.qRet || 0) >= 0 ? "pos" : "neg";
     const cMed = r.med >= 0 ? "pos" : "neg";
     const monthsTxt = (r.days / 30.4375).toFixed(1) + " mo";
+    const cycTxt = (r.cycCnt || 0) + " cyc";
     return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrs},'${r.cycle}')">
       <td>${rank}</td>
       <td style="font-weight:700;color:#0f172a">${r.sym}</td>
@@ -74,6 +76,7 @@ function renderScreenerTable(){
       <td class="td-al">${(r.hitP || 0).toFixed(0)}%</td>
       <td class="td-al" style="font-weight:700;color:#4f46e5">${(r.rOdds || 50).toFixed(0)}%</td>
       <td style="font-weight:700;color:#009bb0">${monthsTxt}</td>
+      <td class="td-al" style="font-weight:700;color:#3730a3">${cycTxt}</td>
       <td class="${cMed}">${fmtPct(r.med)}</td>
       <td>${r.startStr}</td>
       <td>${r.endStr}</td>
