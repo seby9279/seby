@@ -160,7 +160,7 @@ function drawSub(trades){
     return;
   }
 
-  // 1. Cumulative Profit Chart: Seasonax vs 4Y Alpha Quant
+  // 1. Cumulative Profit Chart: Seasonax vs 4Y Alpha Quant (linii continue)
   const cW = Math.max(300, cumBox.clientWidth || 450);
   const cH = cumBox.clientHeight || 155;
   const pL = 36, pR = 12, pT = 12, pB = 22;
@@ -203,7 +203,7 @@ function drawSub(trades){
   cumBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${cW} ${cH}" preserveAspectRatio="none">
     ${cGrid}
     <polyline fill="none" stroke="#009bb0" stroke-width="1.9" points="${cPtsSx}"/>
-    <polyline fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-dasharray="4,2" points="${cPtsAl}"/>
+    <polyline fill="none" stroke="#4f46e5" stroke-width="1.9" points="${cPtsAl}"/>
     ${cDots}
   </svg>`;
 
