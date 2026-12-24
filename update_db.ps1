@@ -1,60 +1,63 @@
-Set-Location $PSScriptRoot
+$ErrorActionPreference = "Stop"
 
-$mDays = @(31,28,31,30,31,30,31,31,30,31,30,31)
-function Get-Doy($mo, $dy) {
-    $s = 0; for($i=0; $i -lt ($mo-1); $i++){ $s += $mDays[$i] }
-    return [Math]::Min(364, $s + $dy - 1)
+Write-Host "Actualizare baza de date SP500 & Macro (prețuri ajustate la dividende)..." -ForegroundColor Cyan
+
+python -c @"
+import re, json, time
+import yfinance as yf
+import pandas as pd
+
+m_days = [31,28,31,30,31,30,31,31,30,31,30,31]
+def get_doy(mo, dy):
+    return min(364, sum(m_days[:mo-1]) + dy - 1)
+
+txt = open('sp500_a.js', encoding='utf-8').read() + '\n' + open('sp500_b.js', encoding='utf-8').read()
+syms = list(dict.fromkeys(re.findall(r's:\s*"([^"]+)"', txt)))
+
+extra_map = {
+    'SPY': 'SPY',
+    'QQQ': 'QQQ',
+    'DIA': 'DIA',
+    'XAU/USD': 'GC=F',
+    'EUR/USD': 'EURUSD=X',
+    'BTC/USD': 'BTC-USD'
 }
 
-$jsText = (Get-Content "sp500_a.js" -Raw) + "`n" + (Get-Content "sp500_b.js" -Raw)
-$syms = [regex]::Matches($jsText, 's:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
-Write-Host "Gasite $($syms.Count) simboluri. Descarcare de pe Stooq..." -ForegroundColor Cyan
+y_map = {s: s.replace('.', '-').replace('/', '-') for s in syms}
+y_map.update(extra_map)
+rev_map = {v: k for k, v in y_map.items()}
 
-$db = @{}
-$nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-$wc = New-Object System.Net.WebClient
-$wc.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+df = yf.download(list(y_map.values()), start='1970-01-01', interval='1d', auto_adjust=True, threads=True, progress=True)
+close_df = df['Close'] if 'Close' in df.columns else df.xs('Close', axis=1, level=1)
 
-$hStooq = "https://" + "stooq." + "com/q/d/l/?s="
-$idx = 0
+db = {}
+now_ms = int(time.time() * 1000)
 
-foreach ($sym in $syms) {
-    $idx++
-    $stooqSym = if ($sym.Contains("/")) { $sym.Replace("/","").ToLower() } else { ($sym.Replace(".","-").ToLower() + ".us") }
-    $url = $hStooq + $stooqSym + "&i=d"
-    try {
-        $csv = $wc.DownloadString($url)
-        if ($csv -match "Date,Open") {
-            $lines = $csv.Trim().Split("`n")
-            if ($lines.Count -ge 150) {
-                $byYr = @{}
-                for ($i = 1; $i -lt $lines.Count; $i++) {
-                    $cols = $lines[$i].Split(",")
-                    if ($cols.Count -lt 5) { continue }
-                    $dtParts = $cols[0].Trim().Split("-")
-                    if ($dtParts.Count -lt 3) { continue }
-                    $yrInt = [int]$dtParts[0]
-                    if ($yrInt -lt 2002) { continue }
-                    $yr = [string]$yrInt
-                    $doy = Get-Doy ([int]$dtParts[1]) ([int]$dtParts[2])
-                    $c = [Math]::Round([double]$cols[4], 2)
-                    if (-not $byYr.ContainsKey($yr)) { $byYr[$yr] = New-Object System.Collections.Generic.List[string] }
-                    $byYr[$yr].Add("$doy`:$c")
-                }
-                if ($byYr.Count -ge 2) {
-                    $slimY = @{}
-                    foreach ($k in $byYr.Keys) { $slimY[$k] = ($byYr[$k] -join "|") }
-                    $db[$sym] = @{ y = $slimY; m = @{ exchange = "NYSE/NASDAQ"; currency = "USD" }; ts = $nowMs }
-                    Write-Host "[$idx/$($syms.Count)] OK: $sym ($($byYr.Count) ani)" -ForegroundColor Green
-                }
-            }
-        }
-    } catch {
-        Write-Host "[$idx/$($syms.Count)] Sarit: $sym" -ForegroundColor Yellow
-    }
-    Start-Sleep -Milliseconds 150
-}
+for y_sym, orig_sym in rev_map.items():
+    try:
+        if y_sym not in close_df.columns:
+            continue
+        sub = close_df[y_sym].dropna()
+        if len(sub) < 150:
+            continue
+        by_yr = {}
+        for dt, val in sub.items():
+            yr = str(dt.year)
+            doy = get_doy(dt.month, dt.day)
+            by_yr.setdefault(yr, []).append(f'{doy}:{round(float(val), 4)}')
+        if len(by_yr) >= 2:
+            slim_y = {k: '|'.join(v) for k, v in by_yr.items()}
+            exch = 'FOREX/CRYPTO' if '/' in orig_sym else ('ETF' if orig_sym in ['SPY','QQQ','DIA'] else 'NYSE/NASDAQ')
+            db[orig_sym] = {'y': slim_y, 'm': {'exchange': exch, 'currency': 'USD'}, 'ts': now_ms}
+    except Exception:
+        pass
 
-$outJson = $db | ConvertTo-Json -Depth 6 -Compress
-[System.IO.File]::WriteAllText("$PSScriptRoot\sp500_db.js", "var SP500_PRELOADED_DB = $outJson;")
-Write-Host "GATA! Salvate $($db.Count) companii in sp500_db.js" -ForegroundColor Cyan
+print(f'SUCCESS: Saved {len(db)} instruments.')
+if len(db) == 0:
+    raise RuntimeError('0 instruments downloaded!')
+
+with open('sp500_db.js', 'w', encoding='utf-8') as f:
+    f.write('var SP500_PRELOADED_DB = ' + json.dumps(db, separators=(',', ':')) + ';')
+"@
+
+Write-Host "Gata! sp500_db.js a fost regenerat cu date ajustate." -ForegroundColor Green
