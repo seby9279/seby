@@ -187,6 +187,9 @@ function switchView(v){
     const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
     loadLive(firstSym, undefined, undefined, scrDir, scrYrs, scrCyc);
   }
+  if(v==="screener" && (!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
+    runScreener(false);
+  }
 }
 
 function getSelectedDataSource(){
