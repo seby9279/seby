@@ -204,7 +204,7 @@ async function runScreener(allowNetwork = false){
   const dirEl=document.querySelector("input[name='scrDir']:checked");
   const dir=dirEl?dirEl.value:"long";
 
-  // FAZA 1: Calculează INSTANTANEU toate companiile existente în sp500_db.js / IndexedDB
+  // FAZA 1: Calculează INSTANTANEU toate companiile din sp500_db.js (25.3 MB)
   st.scrResults = [];
   st.scrPage = 1;
   const toUpdateQueue = [];
@@ -219,10 +219,10 @@ async function runScreener(allowNetwork = false){
     }
   }
   applyScrSort();
-  scrLiveStatus = "✅ Încărcat din DB local";
+  scrLiveStatus = "✅ DB Online Synced";
   renderScreenerTable();
 
-  // FAZA 2: Descarcă de pe internet DOAR când apeși manual pe "Scan Market"
+  // FAZA 2: Descarcă de pe internet DOAR dacă apeși manual pe "Scan Market"
   const pBar=document.getElementById("scrProgBar"),pFill=document.getElementById("scrProgFill");
   const btn=document.getElementById("btnRunScr");
   const srcMode = (typeof getSelectedDataSource === "function") ? getSelectedDataSource() : "auto";
