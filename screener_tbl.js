@@ -27,6 +27,7 @@ function renderScreenerTable(){
     {k:"vFac", l:"[4Y] Vol. Factor", al:true},
     {k:"hitP", l:"[4Y] Hit Prob.", al:true},
     {k:"rOdds", l:"[4Y] Real Odds", al:true},
+    {k:"days", l:"Months", al:false},
     {k:"med", l:"Median return", al:false},
     {k:"startStr", l:"Pattern start", al:false},
     {k:"endStr", l:"Pattern end", al:false},
@@ -40,7 +41,7 @@ function renderScreenerTable(){
   const thead = document.querySelector("#screenerView thead tr");
   if(thead){
     thead.innerHTML = cols.map(c => {
-      const arrow = (st.scrSortCol === c.k) ? (st.scrSortAsc ? " ▲" : " ▼") : "";
+      const arrow = (st.scrSortCol === c.k && c.l !== "Days") ? (st.scrSortAsc ? " ▲" : " ▼") : "";
       const cls = c.al ? " class='th-al'" : "";
       const click = c.k !== "rank" ? ` onclick="sortScreenerBy('${c.k}')"` : "";
       return `<th${cls} style="cursor:pointer"${click}>${c.l}${arrow}</th>`;
@@ -61,6 +62,7 @@ function renderScreenerTable(){
     const cAvg = r.avg >= 0 ? "pos" : "neg";
     const cQ   = (r.qRet || 0) >= 0 ? "pos" : "neg";
     const cMed = r.med >= 0 ? "pos" : "neg";
+    const monthsTxt = (r.days / 30.4375).toFixed(1) + " mo";
     return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrs},'${r.cycle}')">
       <td>${rank}</td>
       <td style="font-weight:700;color:#0f172a">${r.sym}</td>
@@ -71,6 +73,7 @@ function renderScreenerTable(){
       <td class="td-al">${(r.vFac || 1).toFixed(2)}x</td>
       <td class="td-al">${(r.hitP || 0).toFixed(0)}%</td>
       <td class="td-al" style="font-weight:700;color:#4f46e5">${(r.rOdds || 50).toFixed(0)}%</td>
+      <td style="font-weight:700;color:#009bb0">${monthsTxt}</td>
       <td class="${cMed}">${fmtPct(r.med)}</td>
       <td>${r.startStr}</td>
       <td>${r.endStr}</td>
