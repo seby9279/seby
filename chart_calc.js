@@ -31,10 +31,19 @@ function renderCompanyHeader(sym){
   }
 }
 
-function buildContinuous365Series(yrs, anchorDoy, recMode){
+function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   const totalYrs = yrs.length;
-  const useRec = (recMode === "on") || (recMode === "auto" && totalYrs >= 12);
-  const wArr = yrs.map((_, i) => useRec ? Math.exp(-0.045 * (totalYrs - 1 - i)) : 1.0);
+  const useRec = (recMode !== "off");
+  const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
+  const wArr = yrs.map((_, i) => useRec ? Math.exp(-decayRate * (totalYrs - 1 - i)) : 1.0);
+
+  const yrVolScale = yrs.map((yr, i) => {
+    if(volMode === "off") return 1.0;
+    const arr = st.byYear[yr];
+    if(!arr || arr.length < 2) return 1.0;
+    const age = totalYrs - 1 - i;
+    return 0.75 + 0.55 * Math.exp(-0.30 * age);
+  });
 
   const sxArr = new Array(365).fill(100);
   const alArr = new Array(365).fill(100);
@@ -70,7 +79,7 @@ function buildContinuous365Series(yrs, anchorDoy, recMode){
         const r = (p1 / p0) - 1;
         sumSx += r;
         cntSx++;
-        sumAl += r * wArr[i];
+        sumAl += (r * yrVolScale[i]) * wArr[i];
         wSumAl += wArr[i];
       }
     }
@@ -98,15 +107,14 @@ function calc(){
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  // Ancora vizuală a axei X rămâne fixă în timpul tragerii cu mouse-ul
   if(st.viewStartDoy === undefined || st.viewStartDoy === null){
     st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
   }
   const viewAnchor = st.viewStartDoy;
 
-  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode);
+  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
 
-  // Renormalizăm curbele astfel încât valoarea să fie exact 100 la linia de start (st.sDoy)
+  // Renormalizăm ambele curbe astfel încât ambele să treacă prin 100 exact la linia de start (st.sDoy)
   const startIdx = (st.sDoy - viewAnchor + 365) % 365;
   const baseSx = sxArr[startIdx] || 100;
   const baseAl = alArr[startIdx] || 100;
@@ -147,8 +155,9 @@ function calc(){
       if(mv < mxD) mxD = mv;
     });
 
-    const wRec = (recMode === "on" || (recMode === "auto" && totalYrs >= 12))
-      ? Math.exp(-0.045 * (totalYrs - 1 - yrIdx))
+    const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
+    const wRec = (recMode !== "off")
+      ? Math.exp(-decayRate * (totalYrs - 1 - yrIdx))
       : 1.0;
 
     trades.push({
