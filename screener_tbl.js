@@ -21,14 +21,14 @@ function renderScreenerTable(){
     {k:"rank", l:"Rank", al:false},
     {k:"sym", l:"Symbol", al:false},
     {k:"name", l:"Instrument", al:false},
-    {k:"ann", l:"Annualized return", al:false},
     {k:"avg", l:"Average return", al:false},
     {k:"qRet", l:"[4Y] Quant Return", al:true},
-    {k:"vFac", l:"[4Y] Vol. Factor", al:true},
-    {k:"hitP", l:"[4Y] Hit Prob.", al:true},
     {k:"rOdds", l:"[4Y] Real Odds", al:true},
+    {k:"hitP", l:"[4Y] Hit Prob.", al:true},
     {k:"days", l:"Months", al:false},
     {k:"cycCnt", l:"[4Y] Cycles", al:true},
+    {k:"ann", l:"Annualized return", al:false},
+    {k:"vFac", l:"[4Y] Vol. Factor", al:true},
     {k:"med", l:"Median return", al:false},
     {k:"startStr", l:"Pattern start", al:false},
     {k:"endStr", l:"Pattern end", al:false},
@@ -69,14 +69,14 @@ function renderScreenerTable(){
       <td>${rank}</td>
       <td style="font-weight:700;color:#0f172a">${r.sym}</td>
       <td>${r.name}</td>
-      <td class="${cAnn}">${fmtPct(r.ann)}</td>
       <td class="${cAvg}" style="font-weight:800;font-size:12.5px">${fmtPct(r.avg)}</td>
       <td class="td-al ${cQ}" style="font-weight:800;font-size:12.5px">${fmtPct(r.qRet || 0)}</td>
-      <td class="td-al">${(r.vFac || 1).toFixed(2)}x</td>
-      <td class="td-al">${(r.hitP || 0).toFixed(0)}%</td>
       <td class="td-al" style="font-weight:700;color:#4f46e5">${(r.rOdds || 50).toFixed(0)}%</td>
+      <td class="td-al">${(r.hitP || 0).toFixed(0)}%</td>
       <td style="font-weight:700;color:#009bb0">${monthsTxt}</td>
       <td class="td-al" style="font-weight:700;color:#3730a3">${cycTxt}</td>
+      <td class="${cAnn}">${fmtPct(r.ann)}</td>
+      <td class="td-al">${(r.vFac || 1).toFixed(2)}x</td>
       <td class="${cMed}">${fmtPct(r.med)}</td>
       <td>${r.startStr}</td>
       <td>${r.endStr}</td>
