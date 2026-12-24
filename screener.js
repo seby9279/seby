@@ -1,242 +1,55 @@
-const PRIORITY_SYMS=["NFLX","AMAT","FTNT","TPR","ON","DPZ","DXCM","MU","VLO","TSLA","NVDA","META","AVGO","CRM","V","AMZN","AAPL"];
-let scrLiveStatus = "";
-
-function getMarketList(key){
-  const raw = typeof SP500_ALL !== "undefined" ? [...SP500_ALL] : [];
-  if(key === "cached"){
-    return raw.filter(item => hasAnyCache(item.s));
-  }
-  let filtered = key==="all" ? raw : (key==="top50" ? raw.slice(0,50) : raw.filter(x=>x.sec===key));
-  const prio = [], rest = [];
-  filtered.forEach(item => {
-    if(PRIORITY_SYMS.includes(item.s)) prio.push(item);
-    else rest.push(item);
-  });
-  prio.sort((a,b) => PRIORITY_SYMS.indexOf(a.s) - PRIORITY_SYMS.indexOf(b.s));
-  return [...prio, ...rest];
-}
-
-function bindAutoFilters(){
-  ["scrMarket","scrStartDate","scrYears","scrDays","scrCycle","scrDataSrc","scrAcRec","scrAcVol","scrC1","scrC2","scrC3","scrC4","scrC5","scrC6"].forEach(id=>{
-    const el=document.getElementById(id);
-    if(el)el.onchange=()=>{ if(st.scrScanning){st.scrStopFlag=true;setTimeout(()=>runScreener(false),300);} else runScreener(false); };
-  });
-  document.querySelectorAll("input[name='scrDir']").forEach(r=>{
-    r.onchange=()=>{ if(st.scrScanning){st.scrStopFlag=true;setTimeout(()=>runScreener(false),300);} else runScreener(false); };
-  });
-}
-setTimeout(bindAutoFilters,150);
-
-function toggleScreenerScan(){
-  if(st.scrScanning){
-    st.scrStopFlag=true;
-    const btn=document.getElementById("btnRunScr");
-    if(btn) btn.textContent="Stopping...";
-  } else {
-    runScreener(true);
-  }
-}
-
-function sortScreenerBy(col){
-  if(st.scrSortCol===col)st.scrSortAsc=!st.scrSortAsc;
-  else{st.scrSortCol=col;st.scrSortAsc=(col==="sym"||col==="name");}
-  applyScrSort();renderScreenerTable();
-}
-
-function applyScrSort(){
-  const col=st.scrSortCol,m=st.scrSortAsc?1:-1;
-  st.scrResults.sort((a,b)=>typeof a[col]==="string"?a[col].localeCompare(b[col])*m:(a[col]-b[col])*m);
-}
-
-function changeScrPage(delta){
-  st.scrPage = Math.max(1, (st.scrPage || 1) + delta);
-  renderScreenerTable();
-}
-
-function calcAlphaMetricsForSymbol(pack, startDoy, dur, dir, cycleVal, examYrs){
-  const allYrs = Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140&&y<=2025).sort((a,b)=>a-b);
-  if(allYrs.length < 4) return {qRet:0, vFac:1, hitP:0, rOdds:50};
-  const lastYr = allYrs[allYrs.length-1];
-  const flg = [1,2,3,4,5,6].map(i => { const cb=document.getElementById("scrC"+i); return cb ? cb.checked : true; });
-  const recEl = document.getElementById("scrAcRec"), volEl = document.getElementById("scrAcVol");
-  const recMode = recEl ? recEl.value : "auto";
-  const autoVol = volEl ? (volEl.value === "on") : true;
-  const wgt = [0.55, 0.30, 0.15, 0.08, 0.05, 0.03];
-  const dm = dir === "long" ? 1 : -1;
-
-  let targetYrs = [];
-  if(cycleVal && cycleVal !== "all"){
-    const filteredCycleYrs = allYrs.slice(-examYrs).filter(y => matchesElectionCycle(y, cycleVal)).reverse();
-    filteredCycleYrs.forEach((yr, idx) => { if(idx < 6 && flg[idx]) targetYrs.push({c: idx, yr}); });
-  } else {
-    for(let c=0; c<6; c++){ const yr = lastYr - c*4; if(flg[c] && pack.byYr[yr]) targetYrs.push({c, yr}); }
-  }
-
-  const useWeights = (recMode !== "off");
-  const cycMax = [];
-  targetYrs.forEach(item=>{
-    const yEnd = item.yr, yStart = yEnd - 3;
-    if(pack.byYr[yStart] && pack.byYr[yEnd]){
-      const p0 = pack.byYr[yStart][0].c; let mp = p0;
-      for(let y=yStart; y<=yEnd; y++) if(pack.byYr[y]) pack.byYr[y].forEach(pt=>{ if(pt.c>mp) mp=pt.c; });
-      cycMax.push({c:item.c, lr: Math.log(Math.max(1.01, mp/p0)), amp: (mp-p0)/p0});
-    }
-  });
-
-  let dv = 1.0;
-  if(cycMax.length >= 2){
-    let slr = 0, sw = 0;
-    cycMax.slice(1).forEach(x=>{
-      const w = useWeights ? wgt[x.c] : 1.0;
-      slr += x.lr * w;
-      sw += w;
-    });
-    if(sw > 0 && slr > 0){
-      const rawRatio = cycMax[0].lr / (slr / sw);
-      dv = Math.max(0.75, Math.min(1.25, Math.sqrt(rawRatio)));
-    }
-  }
-  const fac = autoVol ? dv : 1.0;
-
-  const endDoy = (startDoy + dur) % 365, wraps = (startDoy + dur) >= 365;
-  let slc = 0, wsum = 0, hits = 0, tot = 0, wHits = 0, wDirHits = 0;
-  const cycRets = [];
-  targetYrs.forEach(item=>{
-    const y1 = item.yr, y2 = wraps ? y1+1 : y1;
-    if(pack.byYr[y1] && pack.byYr[y2]){
-      const a1 = pack.byYr[y1], a2 = pack.byYr[y2];
-      const i1 = findTradingIdx(a1, startDoy), i2 = findTradingIdx(a2, endDoy);
-      const p1 = a1[i1].c, p2 = a2[i2].c;
-      const pct = ((p2 - p1)/p1)*100*dm;
-      const rl = Math.log(Math.max(0.1, 1 + pct/100));
-      const w = useWeights ? wgt[item.c] : 1.0;
-      slc += rl*w; wsum += w; tot++;
-      if(pct > 0) wDirHits += w;
-      cycRets.push({a1, a2, i1, i2, p1, pct, w});
-    }
-  });
-  if(!tot) return {qRet:0, vFac:fac, hitP:0, rOdds:50};
-  const qRet = (Math.exp((slc/wsum)*fac) - 1)*100;
-
-  const targetAbs = Math.abs(qRet);
-  cycRets.forEach(item=>{
-    const slice = wraps ? [...item.a1.slice(item.i1), ...item.a2.slice(0, item.i2+1)] : item.a1.slice(item.i1, item.i2+1);
-    let maxExc = 0;
-    slice.forEach(pt=>{ const exc = ((pt.c - item.p1)/item.p1)*100*dm; if(exc > maxExc) maxExc = exc; });
-    if(maxExc * fac >= targetAbs){ hits++; wHits += item.w; }
-  });
-  const hitP = (hits/tot)*100;
-  const wHitP = wsum > 0 ? (wHits/wsum)*100 : hitP;
-  const wDirP = wsum > 0 ? (wDirHits/wsum)*100 : 0;
-
-  const lastArr = pack.byYr[lastYr], lastC = lastArr[lastArr.length-1].c;
-  let sma = lastC;
-  if(lastArr.length >= 200){ let s=0; for(let k=lastArr.length-200; k<lastArr.length; k++) s+=lastArr[k].c; sma=s/200; }
-  const trendOk = (dir === "long") ? (lastC >= sma) : (lastC <= sma);
-  const rOdds = Math.max(5, Math.min(95, 0.55*wDirP + 0.35*wHitP + 0.10*(trendOk ? 100 : 30)));
-  return {qRet, vFac:fac, hitP, rOdds};
-}
-
-function evaluateSymbol(item, pack, startDoy, daysRange, dir, cycleVal, examYrs){
-  const dm = dir==="long"?1:-1;
-  const yrs = Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140&&y<=2025).sort((a,b)=>a-b).slice(-examYrs).filter(y=>matchesElectionCycle(y,cycleVal));
-  let bestForSymbol = null;
-  for(let dur=daysRange[0]; dur<=daysRange[1]; dur++){
-    const endDoy=(startDoy+dur)%365, wraps=(startDoy+dur)>=365;
-    let rets=[];
-    for(let yi=0; yi<yrs.length; yi++){
-      const y1=yrs[yi], y2=wraps?y1+1:y1;
-      if(!pack.byYr[y1]||!pack.byYr[y2]) continue;
-      const a1=pack.byYr[y1], a2=pack.byYr[y2], i1=findTradingIdx(a1,startDoy), i2=findTradingIdx(a2,endDoy);
-      rets.push(((a2[i2].c-a1[i1].c)/a1[i1].c)*100*dm);
-    }
-    if(rets.length<(cycleVal==="all"?5:2)) continue;
-    const wins=rets.filter(r=>r>0), winRatio=(wins.length/rets.length)*100, avg=rets.reduce((s,v)=>s+v,0)/rets.length;
-    if(avg<=0) continue;
-    const srt=[...rets].sort((a,b)=>a-b), med=srt[Math.floor(srt.length/2)];
-    const ann=(Math.pow(Math.max(0.1,1+avg/100),365/dur)-1)*100;
-    const std=Math.sqrt(rets.reduce((s,v)=>s+Math.pow(v-avg,2),0)/rets.length)||0.01;
-    const sharpe=(avg/std)*Math.sqrt(365/dur);
-    const cand={sym:item.s,name:item.n,ann,avg,med,startStr:doyToStr(startDoy),endStr:doyToStr(endDoy),sDoy:startDoy,eDoy:endDoy,dir,yrs:examYrs,cycle:cycleVal,days:dur,maxP:Math.max(...rets),maxL:Math.min(...rets),winners:wins.length,trades:rets.length,winRatio,std,sharpe};
-    if(!bestForSymbol || cand.sharpe > bestForSymbol.sharpe) bestForSymbol = cand;
-  }
-  if(bestForSymbol){
-    Object.assign(bestForSymbol, calcAlphaMetricsForSymbol(pack, startDoy, bestForSymbol.days, dir, cycleVal, examYrs));
-  }
-  return bestForSymbol;
-}
-
-function upsertScreenerResult(row){
-  const idx = st.scrResults.findIndex(r => r.sym === row.sym);
-  if(idx >= 0) st.scrResults[idx] = row;
-  else st.scrResults.push(row);
-}
-
-async function runScreener(allowNetwork = false){
-  if(st.scrScanning)return;
-  if(st.dbReady) await st.dbReady;
-  st.scrScanning=true;st.scrStopFlag=false;
-
-  const marketKey = document.getElementById("scrMarket").value;
-  const list = getMarketList(marketKey);
-  const dp=(document.getElementById("scrStartDate").value||"2026-12-24").split("-");
-  const startDoy=dateToDoy(parseInt(dp[0],10),parseInt(dp[1],10),parseInt(dp[2],10));
-  const examYrs=parseInt(document.getElementById("scrYears").value,10);
-  const daysRange=document.getElementById("scrDays").value.split("-").map(Number);
-  const cycleVal=document.getElementById("scrCycle").value||"all";
-  const dirEl=document.querySelector("input[name='scrDir']:checked");
-  const dir=dirEl?dirEl.value:"long";
-
-  st.scrResults = [];
-  st.scrPage = 1;
-  const toUpdateQueue = [];
-
-  for(const item of list){
-    if(hasAnyCache(item.s)){
-      const res = evaluateSymbol(item, st.cache[item.s], startDoy, daysRange, dir, cycleVal, examYrs);
-      if(res) st.scrResults.push(res);
-    }
-    if(!isCacheFresh(item.s)){
-      toUpdateQueue.push(item);
-    }
-  }
-  applyScrSort();
-  scrLiveStatus = "✅ DB Online Synced";
-  renderScreenerTable();
-
-  const pBar=document.getElementById("scrProgBar"),pFill=document.getElementById("scrProgFill");
-  const btn=document.getElementById("btnRunScr");
-
-  if(allowNetwork && toUpdateQueue.length > 0 && marketKey !== "cached"){
-    if(btn){btn.textContent="⏹ Stop Update";btn.style.background="#e0483e";}
-    if(pBar) pBar.style.display="block";
-    for(let i=0; i<toUpdateQueue.length; i+=5){
-      if(st.scrStopFlag) break;
-      const batch = toUpdateQueue.slice(i, i + 5);
-      const doneCnt = Math.min(i + batch.length, toUpdateQueue.length);
-      if(pFill) pFill.style.width = Math.round((doneCnt/toUpdateQueue.length)*100)+"%";
-
-      scrLiveStatus = "🔄 Actualizare (" + doneCnt + "/" + toUpdateQueue.length + "): " + batch.map(x=>x.s).join(", ") + "...";
-      renderScreenerTable();
-
-      await Promise.all(batch.map(async item => {
-        if(st.scrStopFlag) return;
-        try{
-          const pack = await fetchSymbolSeries(item.s, true);
-          const res = evaluateSymbol(item, pack, startDoy, daysRange, dir, cycleVal, examYrs);
-          if(res) upsertScreenerResult(res);
-        }catch(e){}
-      }));
-
-      applyScrSort();
-      renderScreenerTable();
-      await new Promise(r=>setTimeout(r, 300));
-    }
-    scrLiveStatus = "✅ Actualizare completă";
-  }
-
-  if(pBar) pBar.style.display="none";
-  if(btn){btn.textContent="Scan Market";btn.style.background="";}
-  st.scrScanning=false;
-  renderScreenerTable();
-}
+document.getElementById("screenerView").innerHTML = `
+  <div class="scr-banner"><h2>Seasonality Screener</h2><p>Spot better seasonal opportunities faster across all S&amp;P 500 companies. It only takes one click.</p></div>
+  <div class="scr-sx-wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
+      <div><span class="tag-sx">SEASONAX FILTERS</span> <span style="font-size:11px;color:#64748b;margin-left:6px">Parametri clasici de sezonalitate anuală &amp; ciclu electoral</span></div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;background:#f8fafc;border:1px solid #cbd5e1;padding:4px 8px;border-radius:5px">
+        <span style="font-size:11px;font-weight:700;color:#334155">📁 Profiluri:</span>
+        <select id="scrProfileSel" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:600;min-width:145px" onchange="applyScreenerProfile(this.value)"><option value="">-- Alege profil --</option></select>
+        <button class="btn" style="padding:3px 8px;background:#009bb0;color:#fff;border-color:#009bb0" onclick="saveCurrentProfile()">💾 Save Profile</button>
+        <button class="btn" style="padding:3px 7px;color:#e0483e" onclick="deleteCurrentProfile()" title="Șterge profilul selectat">🗑</button>
+        <button class="btn" id="btnGhSync" style="padding:3px 8px;border-color:#4f46e5;color:#4f46e5" onclick="setupGithubToken()" title="Conectează GitHub pentru sincronizare pe orice dispozitiv">🔑 Cloud Sync</button>
+      </div>
+    </div>
+    <div class="scr-filters">
+      <div class="sf-grp"><label>Market ⓘ</label><select id="scrMarket"><option value="all">S&P 500 (All Companies)</option><option value="cached">⚡ Cached Only (&lt;24h • Instant)</option><option value="top50">S&P 500 — Top 50 Mega-Cap</option><option value="tech">S&P 500 — Information Technology</option><option value="fin">S&P 500 — Financials</option><option value="hc">S&P 500 — Health Care</option><option value="cons">S&P 500 — Consumer &amp; Retail</option><option value="ind">S&P 500 — Industrials &amp; Energy</option></select></div>
+      <div class="sf-grp"><label>Start date ⓘ</label><input type="date" id="scrStartDate" value="2026-12-24"></div>
+      <div class="sf-grp"><label>Examination period ⓘ</label><select id="scrYears"><option value="10">10 years</option><option value="15">15 years</option><option value="20">20 years</option><option value="25">25 years</option><option value="30">30 years</option><option value="35">35 years</option><option value="40">40 years</option><option value="45">45 years</option><option value="50">50 years</option><option value="99" selected>All years (Max)</option></select></div>
+      <div class="sf-grp"><label>Time period ⓘ</label><select id="scrDays"><option value="1-30">1 - 30 days</option><option value="31-60">31 - 60 days</option><option value="61-90">61 - 90 days</option><option value="1-90" selected>1 - 90 days</option><option value="91-120">91 - 120 days</option></select></div>
+      <div class="sf-grp"><label>U.S. election cycle ⓘ</label><select id="scrCycle"><option value="all" selected>All years</option><option value="elec">Election years</option><option value="post">Post-election years</option><option value="mid">Midterm years</option><option value="pre">Pre-election years</option></select></div>
+      <div class="sf-grp"><label>Filter win % ⓘ</label><select id="scrWinFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="75">&gt;= 75%</option><option value="80">&gt;= 80%</option><option value="90">&gt;= 90%</option></select></div>
+      <div class="sf-grp"><label>Direction ⓘ</label><div class="dir-radios"><label><input type="radio" name="scrDir" value="long" checked> Long</label><label><input type="radio" name="scrDir" value="short"> Short</label><button class="btn teal-solid" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button></div></div>
+    </div>
+  </div>
+  <div class="scr-alpha-bar">
+    <span class="tag-al">ALPHA 4Y FILTERS</span>
+    <span>Data Source: <select id="scrDataSrc"><option value="auto" selected>Stooq + TwelveData (Auto)</option><option value="stooq">Stooq Only (Rapid • Nelimitat)</option><option value="td">TwelveData Only (API Key)</option></select></span>
+    <span>Recency: <select id="scrAcRec"><option value="auto" selected>Auto (Quant 55%)</option><option value="on">Always ON</option><option value="off">Always OFF (1:1)</option></select></span>
+    <span>Auto Vol: <select id="scrAcVol"><option value="on" selected>ON (Decay)</option><option value="off">OFF (1.0x)</option></select></span>
+    <span>Min. Real Odds: <select id="scrOddsFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="80">&gt;= 80%</option></select></span>
+    <span style="color:#c7d2fe">|</span>
+    <b style="color:#3730a3">4Y Cycles:</b>
+    <label><input type="checkbox" id="scrC1" checked> C1(4Y)</label>
+    <label><input type="checkbox" id="scrC2" checked> C2(8Y)</label>
+    <label><input type="checkbox" id="scrC3" checked> C3(12Y)</label>
+    <label><input type="checkbox" id="scrC4" checked> C4(16Y)</label>
+    <label><input type="checkbox" id="scrC5" checked> C5(20Y)</label>
+    <label><input type="checkbox" id="scrC6" checked> C6(24Y)</label>
+  </div>
+  <div class="scr-main">
+    <div class="prog-bar" id="scrProgBar"><div class="prog-fill" id="scrProgFill"></div></div>
+    <div class="scr-topbar">
+      <div class="scr-count" id="scrCountLbl">Found 0 patterns</div>
+      <div class="pg-btns">
+        <button class="btn" onclick="changeScrPage(-1)">&lt;</button><span id="scrPageInfo" style="font-weight:600;padding:0 6px">Page 1</span><button class="btn" onclick="changeScrPage(1)">&gt;</button>
+        <select id="scrPageSize" class="btn" onchange="st.scrPage=1;renderScreenerTable()"><option value="50">50</option><option value="100">100</option><option value="500" selected>All (500)</option></select>
+        <button class="btn" onclick="exportScreenerCSV()">⬇ Export CSV</button>
+        <button class="btn" id="btnAutoFile" style="border-color:#009bb0;color:#009bb0" onclick="linkDiskDBFile()">🔗 Auto-Save File</button>
+        <button class="btn" onclick="saveDBFile()">💾 Save DB</button>
+        <button class="btn" onclick="document.getElementById('dbFileIn').click()">📂 Load DB</button>
+        <input type="file" id="dbFileIn" accept=".js,.json" style="display:none" onchange="loadDBFile(this)">
+      </div>
+    </div>
+    <div class="card"><div class="twrap" style="max-height:none"><table><thead><tr></tr></thead><tbody id="scrTBody"></tbody></table></div></div>
+  </div>
+`;
