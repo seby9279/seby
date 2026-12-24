@@ -96,6 +96,6 @@ function renderScreenerTable(){
 }
 
 function openScreenerPattern(sym, sDoy, eDoy, dir, yrs, cycle){
-  switchView("chart");
-  loadLive(sym, sDoy, eDoy, dir, yrs, cycle);
+  const url = `${window.location.pathname}?sym=${encodeURIComponent(sym)}&sDoy=${sDoy}&eDoy=${eDoy}&dir=${dir}&yrs=${yrs}&cycle=${cycle}`;
+  window.open(url, "_blank");
 }
