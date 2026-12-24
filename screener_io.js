@@ -132,11 +132,9 @@ async function deleteCurrentProfile(){
 
 function exportScreenerCSV(){
   if(!st.scrResults.length) return;
-  const hd = ["Rank,Symbol,Instrument,Seasonax Target,4Y Alpha Target,Average %,4Y Quant %,4Y Real Odds %,4Y Hit %,Months,4Y Cycles,Annualized %,4Y Vol Factor,Median %,Start,End,Days,Win Rate %,Winners,Trades,Sharpe"];
+  const hd = ["Rank,Symbol,Instrument,Average %,4Y Quant %,4Y Real Odds %,4Y Hit %,Months,4Y Cycles,Annualized %,4Y Vol Factor,Median %,Start,End,Days,Win Rate %,Winners,Trades,Sharpe"];
   const ln = st.scrResults.map((r,i) => [
     i+1, r.sym, `"${r.name}"`,
-    r.sxTarget > 0 ? "$"+r.sxTarget.toFixed(2) : "-",
-    r.qTarget > 0 ? "$"+r.qTarget.toFixed(2) : "-",
     r.avg.toFixed(2)+"%", (r.qRet||0).toFixed(2)+"%",
     (r.rOdds||50).toFixed(0)+"%", (r.hitP||0).toFixed(0)+"%",
     (r.days/30.4375).toFixed(1), (r.cycCnt||0), r.ann.toFixed(2)+"%",
