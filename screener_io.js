@@ -70,7 +70,7 @@ async function saveCurrentProfile(){
     cycle: document.getElementById("scrCycle")?.value || "mid",
     winFilter: document.getElementById("scrWinFilter")?.value || "0",
     dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
-    dataSrc: document.getElementById("scrDataSrc")?.value || "auto",
+    dataSrc: document.getElementById("scrDataSrc")?.value || "stooq",
     acRec: document.getElementById("scrAcRec")?.value || "auto",
     acVol: document.getElementById("scrAcVol")?.value || "on",
     oddsFilter: document.getElementById("scrOddsFilter")?.value || "0",
@@ -186,6 +186,8 @@ async function bootScreenerApp(){
   if(daysEl) daysEl.value = "1-90";
   const yrsEl = document.getElementById("scrYears");
   if(yrsEl) yrsEl.value = "99";
+  const srcEl = document.getElementById("scrDataSrc");
+  if(srcEl) srcEl.value = "stooq";
   if(typeof syncCycleDropdownWithDate === "function") syncCycleDropdownWithDate(true);
   if(typeof refreshProfileDropdown === "function") refreshProfileDropdown();
   if(st.dbReady) await st.dbReady;
