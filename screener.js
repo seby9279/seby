@@ -118,7 +118,6 @@ function calcAlphaMetricsForSymbol(pack, startDoy, dur, dir, cycleVal, examYrs){
   if(!tot) return {qRet:0, vFac:fac, hitP:0, rOdds:50};
   const qRet = (Math.exp((slc/wsum)*fac) - 1)*100;
 
-  // Verificare strictă (100% din ținta Quant atinsă pe parcursul ferestrei)
   const targetAbs = Math.abs(qRet);
   cycRets.forEach(item=>{
     const slice = wraps ? [...item.a1.slice(item.i1), ...item.a2.slice(0, item.i2+1)] : item.a1.slice(item.i1, item.i2+1);
@@ -173,24 +172,6 @@ function upsertScreenerResult(row){
   else st.scrResults.push(row);
 }
 
-async function waitApiSlotIfNeeded(done, total){
-  const srcMode = (typeof getSelectedDataSource === "function") ? getSelectedDataSource() : "auto";
-  if(srcMode === "stooq" || srcMode === "auto"){
-    await new Promise(r=>setTimeout(r, 300));
-    return;
-  }
-  if(!st.apiCallTimestamps) st.apiCallTimestamps = [];
-  while(!st.scrStopFlag){
-    const now = Date.now();
-    st.apiCallTimestamps = st.apiCallTimestamps.filter(t => (now - t) < 61000);
-    if(st.apiCallTimestamps.length < 7) break;
-    const waitSec = Math.max(1, Math.ceil((61000 - (now - st.apiCallTimestamps[0])) / 1000));
-    scrLiveStatus = "⏳ Pauză " + waitSec + "s (limită TwelveData 8 req/min • " + done + "/" + total + ")";
-    renderScreenerTable();
-    await new Promise(r=>setTimeout(r,1000));
-  }
-}
-
 async function runScreener(allowNetwork = false){
   if(st.scrScanning)return;
   if(st.dbReady) await st.dbReady;
@@ -206,7 +187,6 @@ async function runScreener(allowNetwork = false){
   const dirEl=document.querySelector("input[name='scrDir']:checked");
   const dir=dirEl?dirEl.value:"long";
 
-  // FAZA 1: Calculează INSTANTANEU toate companiile din sp500_db.js
   st.scrResults = [];
   st.scrPage = 1;
   const toUpdateQueue = [];
@@ -224,25 +204,17 @@ async function runScreener(allowNetwork = false){
   scrLiveStatus = "✅ DB Online Synced";
   renderScreenerTable();
 
-  // FAZA 2: Descarcă de pe internet DOAR dacă apeși manual pe "Scan Market"
   const pBar=document.getElementById("scrProgBar"),pFill=document.getElementById("scrProgFill");
   const btn=document.getElementById("btnRunScr");
-  const srcMode = (typeof getSelectedDataSource === "function") ? getSelectedDataSource() : "auto";
-  const batchSize = (srcMode === "td") ? 1 : 5;
 
   if(allowNetwork && toUpdateQueue.length > 0 && marketKey !== "cached"){
     if(btn){btn.textContent="⏹ Stop Update";btn.style.background="#e0483e";}
     if(pBar) pBar.style.display="block";
-    for(let i=0; i<toUpdateQueue.length; i+=batchSize){
+    for(let i=0; i<toUpdateQueue.length; i+=5){
       if(st.scrStopFlag) break;
-      const batch = toUpdateQueue.slice(i, i + batchSize);
+      const batch = toUpdateQueue.slice(i, i + 5);
       const doneCnt = Math.min(i + batch.length, toUpdateQueue.length);
       if(pFill) pFill.style.width = Math.round((doneCnt/toUpdateQueue.length)*100)+"%";
-
-      if(srcMode === "td"){
-        await waitApiSlotIfNeeded(i+1, toUpdateQueue.length);
-        if(st.scrStopFlag) break;
-      }
 
       scrLiveStatus = "🔄 Actualizare (" + doneCnt + "/" + toUpdateQueue.length + "): " + batch.map(x=>x.s).join(", ") + "...";
       renderScreenerTable();
@@ -258,7 +230,7 @@ async function runScreener(allowNetwork = false){
 
       applyScrSort();
       renderScreenerTable();
-      if(srcMode !== "td") await new Promise(r=>setTimeout(r, 300));
+      await new Promise(r=>setTimeout(r, 300));
     }
     scrLiveStatus = "✅ Actualizare completă";
   }
