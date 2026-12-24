@@ -1,0 +1,46 @@
+document.getElementById("screenerView").innerHTML = `
+  <div class="scr-banner"><h2>Seasonality Screener</h2><p>Spot better seasonal opportunities faster across all S&amp;P 500 companies. It only takes one click.</p></div>
+  <div class="scr-sx-wrap">
+    <div><span class="tag-sx">SEASONAX FILTERS</span> <span style="font-size:11px;color:#64748b;margin-left:6px">Parametri clasici de sezonalitate anuală &amp; ciclu electoral</span></div>
+    <div class="scr-filters">
+      <div class="sf-grp"><label>Market ⓘ</label><select id="scrMarket"><option value="all">S&P 500 (All Companies)</option><option value="cached">⚡ Cached Only (&lt;24h • Instant)</option><option value="top50">S&P 500 — Top 50 Mega-Cap</option><option value="tech">S&P 500 — Information Technology</option><option value="fin">S&P 500 — Financials</option><option value="hc">S&P 500 — Health Care</option><option value="cons">S&P 500 — Consumer &amp; Retail</option><option value="ind">S&P 500 — Industrials &amp; Energy</option></select></div>
+      <div class="sf-grp"><label>Start date ⓘ</label><input type="date" id="scrStartDate" value="2026-12-24"></div>
+      <div class="sf-grp"><label>Examination period ⓘ</label><select id="scrYears"><option value="10">10 years</option><option value="15">15 years</option><option value="20" selected>20 years</option></select></div>
+      <div class="sf-grp"><label>Time period ⓘ</label><select id="scrDays"><option value="1-30">1 - 30 days</option><option value="31-60">31 - 60 days</option><option value="61-90" selected>61 - 90 days</option><option value="91-120">91 - 120 days</option></select></div>
+      <div class="sf-grp"><label>U.S. election cycle ⓘ</label><select id="scrCycle"><option value="all" selected>All years</option><option value="elec">Election years</option><option value="post">Post-election years</option><option value="mid">Midterm years</option><option value="pre">Pre-election years</option></select></div>
+      <div class="sf-grp"><label>Filter win % ⓘ</label><select id="scrWinFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="75">&gt;= 75%</option><option value="80">&gt;= 80%</option><option value="90">&gt;= 90%</option></select></div>
+      <div class="sf-grp"><label>Direction ⓘ</label><div class="dir-radios"><label><input type="radio" name="scrDir" value="long" checked> Long</label><label><input type="radio" name="scrDir" value="short"> Short</label><button class="btn teal-solid" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button></div></div>
+    </div>
+  </div>
+  <div class="scr-alpha-bar">
+    <span class="tag-al">ALPHA 4Y FILTERS</span>
+    <span>Data Source: <select id="scrDataSrc"><option value="auto" selected>Stooq + TwelveData (Auto)</option><option value="stooq">Stooq Only (Rapid • Nelimitat)</option><option value="td">TwelveData Only (API Key)</option></select></span>
+    <span>Recency: <select id="scrAcRec"><option value="auto" selected>Auto (Quant 55%)</option><option value="on">Always ON</option><option value="off">Always OFF (1:1)</option></select></span>
+    <span>Auto Vol: <select id="scrAcVol"><option value="on" selected>ON (Decay)</option><option value="off">OFF (1.0x)</option></select></span>
+    <span>Min. Real Odds: <select id="scrOddsFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="80">&gt;= 80%</option></select></span>
+    <span style="color:#c7d2fe">|</span>
+    <b style="color:#3730a3">4Y Cycles:</b>
+    <label><input type="checkbox" id="scrC1" checked> C1(4Y)</label>
+    <label><input type="checkbox" id="scrC2" checked> C2(8Y)</label>
+    <label><input type="checkbox" id="scrC3" checked> C3(12Y)</label>
+    <label><input type="checkbox" id="scrC4" checked> C4(16Y)</label>
+    <label><input type="checkbox" id="scrC5" checked> C5(20Y)</label>
+    <label><input type="checkbox" id="scrC6" checked> C6(24Y)</label>
+  </div>
+  <div class="scr-main">
+    <div class="prog-bar" id="scrProgBar"><div class="prog-fill" id="scrProgFill"></div></div>
+    <div class="scr-topbar">
+      <div class="scr-count" id="scrCountLbl">Found 0 patterns</div>
+      <div class="pg-btns">
+        <button class="btn" onclick="changeScrPage(-1)">&lt;</button><span id="scrPageInfo" style="font-weight:600;padding:0 6px">Page 1</span><button class="btn" onclick="changeScrPage(1)">&gt;</button>
+        <select id="scrPageSize" class="btn" onchange="st.scrPage=1;renderScreenerTable()"><option value="50">50</option><option value="100">100</option><option value="500" selected>All (500)</option></select>
+        <button class="btn" onclick="exportScreenerCSV()">⬇ Export CSV</button>
+        <button class="btn" id="btnAutoFile" style="border-color:#009bb0;color:#009bb0" onclick="linkDiskDBFile()">🔗 Auto-Save File</button>
+        <button class="btn" onclick="saveDBFile()">💾 Save DB</button>
+        <button class="btn" onclick="document.getElementById('dbFileIn').click()">📂 Load DB</button>
+        <input type="file" id="dbFileIn" accept=".js,.json" style="display:none" onchange="loadDBFile(this)">
+      </div>
+    </div>
+    <div class="card"><div class="twrap" style="max-height:none"><table><thead><tr></tr></thead><tbody id="scrTBody"></tbody></table></div></div>
+  </div>
+`;

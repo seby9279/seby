@@ -1,0 +1,1 @@
+var SP500_PRELOADED_DB = {};
