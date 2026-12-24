@@ -35,7 +35,7 @@ function setupGithubToken(){
 async function syncProfilesToGithub(){
   const tk = localStorage.getItem("seasonax_gh_token");
   if(!tk) return false;
-  const apiUrl = `https://github.com{GH_OWNER}/${GH_REPO}/contents/${GH_PATH}`;
+  const apiUrl = ["https://","github.com","/repos/",GH_OWNER,"/",GH_REPO,"/contents/",GH_PATH].join("");
   try{
     let sha = "";
     const getRes = await fetch(apiUrl, { headers: { Authorization: `Bearer ${tk}`, Accept: "application/vnd.github+json" } });
@@ -67,7 +67,7 @@ async function saveCurrentProfile(){
     startDate: document.getElementById("scrStartDate")?.value || "2026-12-24",
     years: document.getElementById("scrYears")?.value || "99",
     days: document.getElementById("scrDays")?.value || "1-90",
-    cycle: document.getElementById("scrCycle")?.value || "all",
+    cycle: document.getElementById("scrCycle")?.value || "mid",
     winFilter: document.getElementById("scrWinFilter")?.value || "0",
     dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
     dataSrc: document.getElementById("scrDataSrc")?.value || "auto",
@@ -171,7 +171,7 @@ function loadDBFile(inp){
   reader.readAsText(file);
 }
 
-// Inițializează profilurile, detectează anul curent din ciclul de 4 ani și rulează screener-ul
+// Inițializează setările default (1-90 days, Max years, data curentă, ciclul de 4 ani) și rulează screener-ul
 setTimeout(async ()=>{
   const dtEl = document.getElementById("scrStartDate");
   if(dtEl){
@@ -181,6 +181,10 @@ setTimeout(async ()=>{
     const dd = String(now.getDate()).padStart(2, "0");
     dtEl.value = `${yyyy}-${mm}-${dd}`;
   }
+  const daysEl = document.getElementById("scrDays");
+  if(daysEl) daysEl.value = "1-90";
+  const yrsEl = document.getElementById("scrYears");
+  if(yrsEl) yrsEl.value = "99";
   if(typeof syncCycleDropdownWithDate === "function") syncCycleDropdownWithDate(true);
   refreshProfileDropdown();
   if(st.dbReady) await st.dbReady;
