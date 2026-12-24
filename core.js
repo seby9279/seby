@@ -180,15 +180,19 @@ function switchView(v){
   document.getElementById("tabChart").className="nav-tab"+(v==="chart"?" active":"");
   document.getElementById("tabScreener").className="nav-tab"+(v==="screener"?" active":"");
 
+  if(v==="screener"){
+    try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
+    if((!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
+      runScreener(false);
+    }
+  }
+
   if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
     const scrCyc = document.getElementById("scrCycle")?.value || "all";
     const scrYrs = parseInt(document.getElementById("scrYears")?.value || "99", 10);
     const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
     const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
     loadLive(firstSym, undefined, undefined, scrDir, scrYrs, scrCyc);
-  }
-  if(v==="screener" && (!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
-    runScreener(false);
   }
 }
 
@@ -236,10 +240,10 @@ async function fetchFromFreeWeb(sym){
   const ySym = sym === "XAU/USD" ? "GC=F" : (sym === "EUR/USD" ? "EURUSD=X" : (sym === "BTC/USD" ? "BTC-USD" : sym.replace(".","-")));
   const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
   const p2 = Math.floor(Date.now() / 1000);
-  const yahooUrl = ["https://","query1.finance","about:sanitized",encodeURIComponent(ySym),"?period1=",p1,"&period2=",p2,"&interval=1d"].join("");
+  const yahooUrl = "https://yahoo.com" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
 
-  const pCors = ["https://","corsproxy",".io/?"].join("");
-  const pAll  = ["https://","api.allorigins",".win/raw?url="].join("");
+  const pCors = "https://corsproxy.io?";
+  const pAll  = "https://allorigins.win";
 
   try{
     return await Promise.any([
