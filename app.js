@@ -1,4 +1,4 @@
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 ore
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const mNames=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const mFull=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const mDays=[31,28,31,30,31,30,31,31,30,31,30,31];
@@ -61,7 +61,8 @@ let st={
   rows:[],cache:{},scrResults:[],scrScanning:false,scrStopFlag:false,scrPage:1,
   scrSortCol:"rOdds",scrSortAsc:false,
   apiCallTimestamps:[],
-  dbReady:null
+  dbReady:null,
+  viewStartDoy:null
 };
 
 let linkedFileHandle = null;
@@ -277,6 +278,7 @@ async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,custo
   if(customSDoy!==undefined)st.sDoy=customSDoy;
   if(customEDoy!==undefined)st.eDoy=customEDoy;
   if(customDir!==undefined){st.dir=customDir;updB();}
+  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
 
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
   const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
@@ -287,8 +289,7 @@ async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,custo
     const pack=await fetchSymbolSeries(sym);
     const validYrs=Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140).sort((a,b)=>a-b);
     st.exch=(pack.meta.exchange||"NYSE/NASDAQ")+" • "+(pack.meta.currency||"USD");st.byYear=pack.byYr;st.availYrs=validYrs;
-    const baseYrs=validYrs.filter(y=>y<=2025);
-    let sliceYrs=baseYrs.slice(-activeYrsCnt);
+    let sliceYrs=validYrs.slice(-activeYrsCnt);
     if(activeCycle && activeCycle!=="all")sliceYrs=sliceYrs.filter(y=>matchesElectionCycle(y,activeCycle));
     st.selectedYrs=new Set(sliceYrs);
     st.drStart={y:sliceYrs[0]||validYrs[0],m:0,d:1};st.drEnd={y:sliceYrs[sliceYrs.length-1]||validYrs[validYrs.length-1],m:11,d:31};
