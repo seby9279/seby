@@ -146,6 +146,19 @@ function clearCycleHighlights(){
   });
 }
 
+function highlightCycleOption(type){
+  clearCycleHighlights();
+  if(!type || type === "all") return;
+  document.querySelectorAll(".flt-row1 .flt-lnk").forEach(el => {
+    const oc = el.getAttribute("onclick") || "";
+    if(oc.includes("'" + type + "'")){
+      el.classList.add("on");
+      el.style.fontWeight = "800";
+      el.style.color = "#009bb0";
+    }
+  });
+}
+
 function setPresetYrs(cnt){
   clearCycleHighlights();
   const slice=cnt>=st.availYrs.length?st.availYrs:st.availYrs.slice(-cnt);
@@ -174,23 +187,17 @@ function toggleSingleYr(y,chk){clearCycleHighlights();if(chk)st.selectedYrs.add(
 function setAllYrs(on){clearCycleHighlights();st.selectedYrs=new Set(on?st.availYrs:[]);document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";renderYearCheckboxes();calc();}
 
 function filterCycle(type){
-  clearCycleHighlights();
-  document.querySelectorAll(".flt-row1 .flt-lnk").forEach(el => {
-    const oc = el.getAttribute("onclick") || "";
-    if(oc.includes("'" + type + "'")){
-      el.classList.add("on");
-      el.style.fontWeight = "800";
-      el.style.color = "#009bb0";
-    }
-  });
-
+  highlightCycleOption(type);
   const res=st.availYrs.filter(y=>{
     if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
     if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
     if(type==="mid")return y%4===2;if(type==="pre")return y%4===3;
     const a=st.byYear[y],ch=(a[a.length-1].c-a[0].c);return type==="bull"?ch>0:ch<=0;
   });
-  st.selectedYrs=new Set(res);document.getElementById("bY").textContent=res.length+" years ▾";renderYearCheckboxes();calc();
+  st.selectedYrs=new Set(res);
+  document.getElementById("bY").textContent=res.length+" years ("+type+") ▾";
+  renderYearCheckboxes();
+  calc();
 }
 
 function expCSV(){
