@@ -2,7 +2,7 @@ document.getElementById("root").innerHTML = `
 <style>
   :root{--bg:#f3f5f8;--card:#fff;--bdr:#dfe4ec;--txt:#1e293b;--mut:#64748b;--teal:#009bb0;--red:#e0483e;--alp:#4f46e5}
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:12px;user-select:none}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:12px;user-select:none;-webkit-text-size-adjust:100%}
   .top{min-height:44px;background:var(--card);border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;padding:5px 16px;gap:10px;flex-wrap:wrap}
   .top-l{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .logo{font-weight:800;font-size:17px;color:#0f172a;letter-spacing:-.5px;cursor:pointer}.logo span{color:var(--teal)}
@@ -51,7 +51,7 @@ document.getElementById("root").innerHTML = `
   .ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11.5px;color:var(--mut);font-weight:500;flex-wrap:wrap;gap:6px}
   .lcol{display:flex;flex-direction:column;gap:10px}.mchart{width:100%;height:330px;position:relative;cursor:crosshair}
   .tip{position:absolute;pointer-events:none;display:none;background:#1e293b;color:#fff;padding:4px 8px;border-radius:3px;font-size:10.5px;font-weight:700;z-index:15;white-space:nowrap}
-  .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.schart{width:100%;height:155px}.twrap{overflow-x:auto;max-height:460px}
+  .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.schart{width:100%;height:155px}.twrap{overflow-x:auto;max-height:460px;-webkit-overflow-scrolling:touch}
   table{width:100%;border-collapse:collapse;text-align:right;font-size:11.5px}
   th{background:#f8fafc;color:#475569;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--bdr);position:sticky;top:0;white-space:nowrap}
   th:first-child,td:first-child{text-align:left}td{padding:6px 8px;border-bottom:1px solid #f1f5f9;color:#334155;white-space:nowrap}
@@ -95,7 +95,42 @@ document.getElementById("root").innerHTML = `
   .scr-main{padding:14px 24px;max-width:1900px;margin:0 auto}.scr-topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px}
   .scr-count{font-size:15px;font-weight:600;color:#334155}.scr-row{cursor:pointer}.scr-row:hover{background:#e6f7f9!important}
   .prog-bar{height:5px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin-bottom:8px;display:none}.prog-fill{height:100%;background:var(--teal);width:0%;transition:width .25s}
-  .pg-btns{display:flex;gap:4px;align-items:center}
+  .pg-btns{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+
+  /* --- MOD TELEFON (MOBILE RESPONSIVE) --- */
+  @media(max-width:768px){
+    .top{padding:8px 10px;gap:6px}
+    .top-l{width:100%;justify-content:space-between;gap:6px}
+    .srch{flex:1;min-width:140px;padding:4px 6px}
+    .srch select,.srch input{width:100%;font-size:13px}
+    #statusBadge{width:100%;text-align:center;font-size:10.5px}
+    .sub{padding:8px 10px}
+    .ttl h1{font-size:16px}
+    .ctrls{width:100%;gap:5px}
+    .ctrls .btn{padding:6px 8px;font-size:11.5px;flex:1 1 auto;text-align:center}
+    .dr-body{grid-template-columns:1fr}
+    .cal-col{border-right:none;border-bottom:1px solid #e2e8f0}
+    .pat-cols{grid-template-columns:1fr}
+    .grid{padding:8px 8px;gap:8px}
+    .mchart{height:245px}
+    .sgrid{grid-template-columns:1fr}
+    .schart{height:145px}
+    .scr-banner{padding:12px 12px}
+    .scr-banner h2{font-size:16px}
+    .scr-sx-wrap{padding:10px 10px}
+    .scr-filters{grid-template-columns:1fr 1fr;gap:8px}
+    .scr-filters .sf-grp:last-child{grid-column:1 / -1}
+    .dir-radios{height:auto;flex-wrap:wrap;justify-content:space-between}
+    .dir-radios .btn.teal-solid{padding:7px 14px;font-size:12.5px}
+    .scr-alpha-bar{padding:8px 10px;gap:8px;font-size:11px}
+    .scr-alpha-bar > span{display:flex;align-items:center;justify-content:space-between;width:48%}
+    .scr-alpha-bar select{max-width:125px}
+    .scr-main{padding:10px 8px}
+    .scr-count{font-size:13px;width:100%}
+    .pg-btns{width:100%;justify-content:space-between}
+    #scrTBody td:nth-child(2),#screenerView thead th:nth-child(2){position:sticky;left:0;background:#fff;z-index:2;border-right:1px solid #e2e8f0}
+    #screenerView thead th:nth-child(2){background:#f8fafc;z-index:3}
+  }
 </style>
 <header class="top">
   <div class="top-l">
@@ -104,9 +139,9 @@ document.getElementById("root").innerHTML = `
     <button class="nav-tab active" id="tabScreener" onclick="switchView('screener')">Screener</button>
     <div class="srch"><span>📋</span>
       <select id="presetSel" onchange="switchView('chart');loadLive(this.value)">
-        <option value="SPY">S&P 500 ETF (SPY • 34 ani)</option><option value="QQQ">NASDAQ 100 ETF (QQQ • 27 ani)</option>
-        <option value="DIA">Dow Jones ETF (DIA • 28 ani)</option><option value="AAPL">Apple (AAPL • 46 ani)</option>
-        <option value="NVDA">NVIDIA (NVDA • 27 ani)</option><option value="MSFT">Microsoft (MSFT • 40 ani)</option>
+        <option value="SPY">S&P 500 ETF (SPY)</option><option value="QQQ">NASDAQ 100 ETF (QQQ)</option>
+        <option value="DIA">Dow Jones ETF (DIA)</option><option value="AAPL">Apple (AAPL)</option>
+        <option value="NVDA">NVIDIA (NVDA)</option><option value="MSFT">Microsoft (MSFT)</option>
         <option value="XAU/USD">Gold Spot (XAU/USD)</option><option value="EUR/USD">EUR / USD (EUR/USD)</option><option value="BTC/USD">Bitcoin (BTC/USD)</option>
       </select>
     </div>
