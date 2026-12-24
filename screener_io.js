@@ -35,10 +35,10 @@ function setupGithubToken(){
 async function syncProfilesToGithub(){
   const tk = localStorage.getItem("seasonax_gh_token");
   if(!tk) return false;
-  const apiUrl = ["https://","github.com","/repos/",GH_OWNER,"/",GH_REPO,"/contents/",GH_PATH].join("");
+  const apiUrl = "https://github.com" + GH_OWNER + "/" + GH_REPO + "/contents/" + GH_PATH;
   try{
     let sha = "";
-    const getRes = await fetch(apiUrl, { headers: { Authorization: `Bearer ${tk}`, Accept: "application/vnd.github+json" } });
+    const getRes = await fetch(apiUrl, { headers: { Authorization: "Bearer " + tk, Accept: "application/vnd.github+json" } });
     if(getRes.ok){
       const info = await getRes.json();
       sha = info.sha || "";
@@ -47,7 +47,7 @@ async function syncProfilesToGithub(){
     const b64 = btoa(unescape(encodeURIComponent(contentStr)));
     const putRes = await fetch(apiUrl, {
       method: "PUT",
-      headers: { Authorization: `Bearer ${tk}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + tk, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
       body: JSON.stringify({ message: "Update screener profiles", content: b64, sha: sha || undefined })
     });
     return putRes.ok;
@@ -173,8 +173,7 @@ function loadDBFile(inp){
   reader.readAsText(file);
 }
 
-// Inițializează setările default (1-90 days, Max years, data curentă, ciclul de 4 ani) și rulează screener-ul sau deschide simbolul din URL
-setTimeout(async ()=>{
+async function bootScreenerApp(){
   const dtEl = document.getElementById("scrStartDate");
   if(dtEl){
     const now = new Date();
@@ -188,7 +187,7 @@ setTimeout(async ()=>{
   const yrsEl = document.getElementById("scrYears");
   if(yrsEl) yrsEl.value = "99";
   if(typeof syncCycleDropdownWithDate === "function") syncCycleDropdownWithDate(true);
-  refreshProfileDropdown();
+  if(typeof refreshProfileDropdown === "function") refreshProfileDropdown();
   if(st.dbReady) await st.dbReady;
   const params = new URLSearchParams(window.location.search);
   const qSym = params.get("sym");
@@ -200,7 +199,13 @@ setTimeout(async ()=>{
     const qCycle = params.get("cycle") || undefined;
     switchView("chart");
     loadLive(qSym.toUpperCase(), qSDoy, qEDoy, qDir, qYrs, qCycle);
-  } else {
+  } else if(typeof runScreener === "function"){
     runScreener(false);
   }
-}, 120);
+}
+
+if(document.readyState === "complete"){
+  bootScreenerApp();
+} else {
+  window.addEventListener("load", bootScreenerApp);
+}
