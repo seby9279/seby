@@ -1,7 +1,27 @@
+const M_MAP = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+
+function parseItemMonthDay(pt){
+  if(pt && pt.dt){
+    const parts = pt.dt.split(" ");
+    if(parts.length >= 2 && M_MAP[parts[1]] !== undefined){
+      return { m: M_MAP[parts[1]], d: parseInt(parts[0], 10) };
+    }
+  }
+  return doyToMD(pt.doy);
+}
+
 function findTradingIdx(arr, targetDoy){
-  let best=0,bestDiff=999;
-  for(let i=0;i<arr.length;i++){const d=Math.abs(arr[i].doy-targetDoy);if(d<bestDiff){bestDiff=d;best=i;}}
-  return best;
+  if(!arr || !arr.length) return 0;
+  const tgt = doyToMD(targetDoy);
+  const tgtScore = tgt.m * 32 + tgt.d;
+
+  // Caută exact ziua calendaristică (Luna + Ziua) sau prima zi bursieră URMĂTOARE (>= target)
+  for(let i = 0; i < arr.length; i++){
+    const md = parseItemMonthDay(arr[i]);
+    const score = md.m * 32 + md.d;
+    if(score >= tgtScore) return i;
+  }
+  return arr.length - 1;
 }
 
 function doyToMD(doy){
