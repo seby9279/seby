@@ -91,7 +91,6 @@ function applyPatDates(){
   calc();
 }
 
-// Leagă calendarul și săgețile < > din bara de sus (mută tot graficul cu 2 săptămâni / 14 zile)
 setTimeout(()=>{
   const swEl = document.getElementById("sW");
   if(swEl) swEl.onclick = togglePatPop;
@@ -139,7 +138,16 @@ function pickCalDay(w,d){
   if(w==="s")st.drStart={y,m,d};else st.drEnd={y,m,d};renderCals();
 }
 
+function clearCycleHighlights(){
+  document.querySelectorAll(".flt-row1 .flt-lnk").forEach(el => {
+    el.classList.remove("on");
+    el.style.fontWeight = "";
+    el.style.color = "";
+  });
+}
+
 function setPresetYrs(cnt){
+  clearCycleHighlights();
   const slice=cnt>=st.availYrs.length?st.availYrs:st.availYrs.slice(-cnt);
   st.selectedYrs=new Set(slice);
   document.getElementById("bY").textContent=(cnt>=st.availYrs.length?"All ("+slice.length+")":slice.length+" years")+" ▾";
@@ -147,6 +155,7 @@ function setPresetYrs(cnt){
 }
 
 function applyDR(){
+  clearCycleHighlights();
   const y1=parseInt(document.getElementById("calSY").value,10),y2=parseInt(document.getElementById("calEY").value,10);
   const lo=Math.min(y1,y2),hi=Math.max(y1,y2);
   st.selectedYrs=new Set(st.availYrs.filter(y=>y>=lo&&y<=hi));
@@ -161,10 +170,20 @@ function renderYearCheckboxes(){
   box.innerHTML=st.availYrs.map(y=>"<label class='yr-item'><input type='checkbox' "+(st.selectedYrs.has(y)?"checked":"")+" onchange='toggleSingleYr("+y+",this.checked)'> "+y+"</label>").join("");
 }
 
-function toggleSingleYr(y,chk){if(chk)st.selectedYrs.add(y);else st.selectedYrs.delete(y);document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";calc();}
-function setAllYrs(on){st.selectedYrs=new Set(on?st.availYrs:[]);document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";renderYearCheckboxes();calc();}
+function toggleSingleYr(y,chk){clearCycleHighlights();if(chk)st.selectedYrs.add(y);else st.selectedYrs.delete(y);document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";calc();}
+function setAllYrs(on){clearCycleHighlights();st.selectedYrs=new Set(on?st.availYrs:[]);document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";renderYearCheckboxes();calc();}
 
 function filterCycle(type){
+  clearCycleHighlights();
+  document.querySelectorAll(".flt-row1 .flt-lnk").forEach(el => {
+    const oc = el.getAttribute("onclick") || "";
+    if(oc.includes("'" + type + "'")){
+      el.classList.add("on");
+      el.style.fontWeight = "800";
+      el.style.color = "#009bb0";
+    }
+  });
+
   const res=st.availYrs.filter(y=>{
     if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
     if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
