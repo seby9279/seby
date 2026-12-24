@@ -31,15 +31,34 @@ function renderCompanyHeader(){
 
   const pillsEl = document.getElementById("tMetaPills");
   if(pillsEl){
-    const pills = [
-      yrsCnt + "y",
-      exchRaw,
-      curr,
-      sector,
-      capTier
-    ];
+    const pills = [yrsCnt + "y", exchRaw, curr, sector, capTier];
     pillsEl.innerHTML = pills.map(p => `<span class="meta-pill">${p}</span>`).join("");
   }
+}
+
+function buildContinuous365Series(baseYr, startViewDoy){
+  const a0 = st.byYear[baseYr];
+  const a1 = st.byYear[baseYr + 1];
+  if(!a0 || !a0.length) return null;
+
+  const combined = [];
+  a0.forEach(pt => combined.push({ cDoy: pt.doy, c: pt.c }));
+  if(a1 && a1.length){
+    a1.forEach(pt => combined.push({ cDoy: pt.doy + 365, c: pt.c }));
+  }
+
+  const out = new Array(365);
+  let ptr = 0;
+  let lastC = combined[0].c;
+  for(let k = 0; k < 365; k++){
+    const target = startViewDoy + k;
+    while(ptr < combined.length && combined[ptr].cDoy <= target){
+      lastC = combined[ptr].c;
+      ptr++;
+    }
+    out[k] = lastC;
+  }
+  return out;
 }
 
 function calc(){
@@ -53,7 +72,13 @@ function calc(){
   setTxt("wLbl",doyToStr(sD)+" – "+doyToStr(eD));
   setTxt("sW",doyToStr(sD)+" – "+doyToStr(eD));
 
-  // Ponderi de recență (ultimul ciclu = 0.55, apoi 0.30, 0.15, 0.08, 0.05, 0.03)
+  // Centrează fereastra exact în mijlocul graficului de 365 de zile (exact ca în Seasonax)
+  const midOffset = Math.floor((365 - cdays) / 2);
+  const viewStartDoy = (sD - midOffset + 365 + (st.chartOffset || 0)) % 365;
+  st.viewStartDoy = viewStartDoy;
+  const winStartIdx = (sD - viewStartDoy + 365) % 365;
+  const winEndIdx   = Math.min(364, winStartIdx + cdays);
+
   const wgt=[0.55,0.30,0.15,0.08,0.05,0.03],revY=[...allY].reverse();
   let c1Lr=0,slr=0,sw=0;
   revY.forEach((y,idx)=>{
@@ -63,24 +88,33 @@ function calc(){
     else{const w=idx<6?wgt[idx]:0.03;slr+=lr*w;sw+=w;}
   });
 
-  // Factor de volatilitate temperat (rădăcină pătrată + plafon realist 0.75x – 1.25x)
   const rawRatio=(revY.length>=2&&sw>0&&slr>0)?(c1Lr/(slr/sw)):1.0;
   const vFac=Math.max(0.75,Math.min(1.25,Math.sqrt(rawRatio)));
 
-  // Curbe principale (Seasonax aritmetic vs 4Y Alpha ponderat pe recență)
-  let crv=new Array(365).fill(0),acCrv=new Array(365).fill(0),acWsum=0;
+  // Curbe continue pe 365 de zile, normalizate la 100 exact la data de start a ferestrei (sD = 100)
+  let crv=new Array(365).fill(0),acCrv=new Array(365).fill(0),acWsum=0,validCrvCnt=0;
   revY.forEach((y,idx)=>{
-    const arr=st.byYear[y],base=arr[0].c;let lastC=base,ptr=0;
-    const w=idx<6?wgt[idx]:0.03;
-    acWsum+=w;
-    for(let d=0;d<365;d++){
-      while(ptr<arr.length&&arr[ptr].doy<=d){lastC=arr[ptr].c;ptr++;}
-      crv[d]+=(lastC/base)*100;
-      acCrv[d]+=Math.log(Math.max(0.1,lastC/base))*w;
+    if(wraps && !st.byYear[y+1]) return;
+    const series = buildContinuous365Series(y, viewStartDoy);
+    if(!series) return;
+    const baseAtStart = series[winStartIdx] || series[0];
+    if(!baseAtStart) return;
+    const w = idx<6?wgt[idx]:0.03;
+    acWsum += w;
+    validCrvCnt++;
+    for(let k=0;k<365;k++){
+      const ratio = series[k] / baseAtStart;
+      crv[k] += ratio * 100;
+      acCrv[k] += Math.log(Math.max(0.1, ratio)) * w;
     }
   });
-  crv=crv.map(v=>v/allY.length);
-  acCrv=acCrv.map(v=>Math.exp((v/(acWsum||1))*vFac)*100);
+  if(validCrvCnt > 0){
+    crv = crv.map(v => v / validCrvCnt);
+    acCrv = acCrv.map(v => Math.exp((v / (acWsum || 1)) * vFac) * 100);
+  } else {
+    crv = crv.map(() => 100);
+    acCrv = acCrv.map(() => 100);
+  }
 
   const dm=st.dir==="long"?1:-1;let dailyCum=[100],eq=100,rows=[],rets=[],qRets=[],qPts=[],qWts=[],tdList=[];
   let qLogSum=0,qWSum=0;
@@ -116,7 +150,6 @@ function calc(){
   const avg=rets.reduce((s,v)=>s+v,0)/rets.length;
   const qTotalRet=qWSum>0?(Math.exp((qLogSum/qWSum)*vFac)-1)*100:0;
 
-  // Verificare strictă (100% din țintă atinsă de Max rise pe parcursul ferestrei)
   const sxTargetHit=Math.abs(avg);
   const targetHit=Math.abs(qTotalRet);
   let sxHits=0,hits=0,wHits=0,wDirHits=0;
@@ -139,7 +172,6 @@ function calc(){
   const ann=(Math.pow(Math.max(0.1,1+avg/100),365/cdays)-1)*100,annG=(Math.pow(Math.max(0.1,1+ag/100),365/cdays)-1)*100,annL=(Math.pow(Math.max(0.1,1+Math.abs(al)/100),365/cdays)-1)*100;
   const std=Math.sqrt(rets.reduce((s,v)=>s+Math.pow(v-avg,2),0)/rets.length)||0.01,avgTD=Math.round(tdList.reduce((s,v)=>s+v,0)/tdList.length),timeMkt=(cdays/365)*100;
 
-  // Statistici 4Y Alpha ponderate pe recență
   const qw=qRets.filter(r=>r>0),ql=qRets.filter(r=>r<=0),qWr=(qw.length/qRets.length)*100;
   const qAvg=qWSum>0?qRets.reduce((s,v,i)=>s+v*qWts[i],0)/qWSum:0;
   const qsrt=[...qRets].sort((x,y)=>x-y),qMed=qsrt.length%2!==0?qsrt[mid]:(qsrt[mid-1]+qsrt[mid])/2;
@@ -189,5 +221,6 @@ function calc(){
 
   const tB=document.getElementById("tB");
   if(tB)tB.innerHTML=rows.map(r=>{const c=r.pct>=0?"pos":"neg",qc=r.qPct>=0?"pos":"neg";return"<tr><td>"+r.sd+"</td><td>"+r.sp+"</td><td>"+r.ed+"</td><td>"+r.ep+"</td><td class='pos'>"+r.mr+"</td><td class='neg'>"+r.md+"</td><td class='"+c+"'>"+r.pt+"</td><td class='"+c+"' style='font-weight:800;font-size:12.5px'>"+fmtPct(r.pct)+"</td><td class='td-al "+qc+"' style='font-weight:800;font-size:12.5px'>"+fmtPct(r.qPct)+"</td><td class='td-al' style='color:#475569'>"+r.vFac.toFixed(2)+"x</td><td class='td-al' style='font-weight:700;color:"+(r.hit?"#009bb0":"#e0483e")+"'>"+(r.hit?"✅ Hit":"❌ Miss")+"</td></tr>";}).join("");
-  drawMain(crv,acCrv,sD,eD);drawSub(dailyCum,rows);
+  drawMain(crv,acCrv,winStartIdx,winEndIdx,viewStartDoy);
+  drawSub(dailyCum,rows);
 }
