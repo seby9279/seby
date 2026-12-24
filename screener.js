@@ -117,7 +117,9 @@ function calcAlphaMetricsForSymbol(pack, startDoy, dur, dir, cycleVal, examYrs){
   });
   if(!tot) return {qRet:0, vFac:fac, hitP:0, rOdds:50};
   const qRet = (Math.exp((slc/wsum)*fac) - 1)*100;
-  const targetAbs = Math.abs(qRet) * 0.85;
+
+  // Verificare strictă (100% din ținta Quant atinsă pe parcursul ferestrei)
+  const targetAbs = Math.abs(qRet);
   cycRets.forEach(item=>{
     const slice = wraps ? [...item.a1.slice(item.i1), ...item.a2.slice(0, item.i2+1)] : item.a1.slice(item.i1, item.i2+1);
     let maxExc = 0;
@@ -204,7 +206,7 @@ async function runScreener(allowNetwork = false){
   const dirEl=document.querySelector("input[name='scrDir']:checked");
   const dir=dirEl?dirEl.value:"long";
 
-  // FAZA 1: Calculează INSTANTANEU toate companiile din sp500_db.js (25.3 MB)
+  // FAZA 1: Calculează INSTANTANEU toate companiile din sp500_db.js
   st.scrResults = [];
   st.scrPage = 1;
   const toUpdateQueue = [];
