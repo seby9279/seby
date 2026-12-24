@@ -10,7 +10,9 @@ function drawMain(sxArr, alArr, viewAnchor){
   const box = document.getElementById("mC");
   if(!box) return;
   if(viewAnchor === undefined || viewAnchor === null){
-    viewAnchor = st.viewStartDoy !== undefined ? st.viewStartDoy : (st.sDoy - 140 + 365) % 365;
+    viewAnchor = st.viewStartDoy !== undefined && st.viewStartDoy !== null
+      ? st.viewStartDoy
+      : (st.sDoy - 140 + 365) % 365;
   }
 
   const W = Math.max(600, box.clientWidth || 900);
@@ -18,6 +20,7 @@ function drawMain(sxArr, alArr, viewAnchor){
   const padL = 42, padR = 16, padT = 16, padB = 26;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
+  const baseBottomY = padT + plotH;
 
   const allVals = [...sxArr, ...alArr];
   let minV = Math.min(...allVals, 98);
@@ -36,11 +39,11 @@ function drawMain(sxArr, alArr, viewAnchor){
 
   let selHighlight = "";
   if(eIdx >= sIdx){
-    selHighlight = `<rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(2, xE - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>`;
+    selHighlight = `<rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(2, xE - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.08"/>`;
   } else {
     selHighlight = `
-      <rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(1, padL + plotW - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>
-      <rect x="${padL}" y="${padT}" width="${Math.max(1, xE - padL).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>
+      <rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(1, padL + plotW - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.08"/>
+      <rect x="${padL}" y="${padT}" width="${Math.max(1, xE - padL).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.08"/>
     `;
   }
 
@@ -70,17 +73,25 @@ function drawMain(sxArr, alArr, viewAnchor){
 
   const ptsSx = sxArr.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
   const ptsAl = alArr.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+  const areaSx = `${xOf(0).toFixed(1)},${baseBottomY.toFixed(1)} ${ptsSx} ${xOf(364).toFixed(1)},${baseBottomY.toFixed(1)}`;
 
   box.innerHTML = `
     <div class="tip" id="tip"></div>
     <svg id="mainSvg" width="100%" height="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block">
+      <defs>
+        <linearGradient id="sxAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#009bb0" stop-opacity="0.26"/>
+          <stop offset="100%" stop-color="#009bb0" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
       ${gridLines}
       ${monthLabels}
       ${selHighlight}
-      <polyline fill="none" stroke="#009bb0" stroke-width="1.85" points="${ptsSx}"/>
-      <polyline fill="none" stroke="#4f46e5" stroke-width="1.85" points="${ptsAl}"/>
-      <line x1="${xS.toFixed(1)}" y1="${padT}" x2="${xS.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
-      <line x1="${xE.toFixed(1)}" y1="${padT}" x2="${xE.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
+      <polygon fill="url(#sxAreaGrad)" points="${areaSx}"/>
+      <polyline fill="none" stroke="#009bb0" stroke-width="1.9" points="${ptsSx}"/>
+      <polyline fill="none" stroke="#4f46e5" stroke-width="1.9" points="${ptsAl}"/>
+      <line x1="${xS.toFixed(1)}" y1="${padT}" x2="${xS.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.7"/>
+      <line x1="${xE.toFixed(1)}" y1="${padT}" x2="${xE.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.7"/>
       <line id="hoverLine" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2" style="display:none"/>
     </svg>
   `;
@@ -117,7 +128,7 @@ function drawMain(sxArr, alArr, viewAnchor){
       tip.style.display = "block";
       tip.textContent = `${fmtDoyLabel(doy)}: SX ${sxArr[idx].toFixed(2)} | 4Y ${alArr[idx].toFixed(2)}`;
       const rect = box.getBoundingClientRect();
-      const leftPx = Math.min(rect.width - 170, Math.max(10, e.clientX - rect.left + 10));
+      const leftPx = Math.min(rect.width - 175, Math.max(10, e.clientX - rect.left + 10));
       tip.style.left = leftPx + "px";
       tip.style.top = "8px";
     }
@@ -149,16 +160,20 @@ function drawSub(trades){
     return;
   }
 
+  // 1. Cumulative Profit Chart: Seasonax vs 4Y Alpha Quant
   const cW = Math.max(300, cumBox.clientWidth || 450);
   const cH = cumBox.clientHeight || 155;
   const pL = 36, pR = 12, pT = 12, pB = 22;
   const pw = cW - pL - pR, ph = cH - pT - pB;
 
+  const avgW = trades.reduce((a, b) => a + (b.wRec || 1), 0) / trades.length;
   let curSx = 100, curAl = 100;
   const cumSx = [100], cumAl = [100];
   trades.forEach(t => {
     curSx *= (1 + t.pct / 100);
-    curAl *= (1 + t.quantPct / 100);
+    const normW = avgW > 0 ? ((t.wRec || 1) / avgW) : 1;
+    const effQuantPct = t.quantPct * (0.65 + 0.35 * normW);
+    curAl *= (1 + effQuantPct / 100);
     cumSx.push(curSx);
     cumAl.push(curAl);
   });
@@ -179,12 +194,20 @@ function drawSub(trades){
   const cPtsSx = cumSx.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
   const cPtsAl = cumAl.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
 
+  let cDots = "";
+  cumSx.forEach((v, i) => {
+    cDots += `<circle cx="${cxOf(i).toFixed(1)}" cy="${cyOf(v).toFixed(1)}" r="2.3" fill="#009bb0"/>`;
+    cDots += `<circle cx="${cxOf(i).toFixed(1)}" cy="${cyOf(cumAl[i]).toFixed(1)}" r="2.3" fill="#4f46e5"/>`;
+  });
+
   cumBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${cW} ${cH}" preserveAspectRatio="none">
     ${cGrid}
-    <polyline fill="none" stroke="#009bb0" stroke-width="1.7" points="${cPtsSx}"/>
-    <polyline fill="none" stroke="#4f46e5" stroke-width="1.7" points="${cPtsAl}"/>
+    <polyline fill="none" stroke="#009bb0" stroke-width="1.9" points="${cPtsSx}"/>
+    <polyline fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-dasharray="4,2" points="${cPtsAl}"/>
+    ${cDots}
   </svg>`;
 
+  // 2. Individual Returns Bar Chart: Seasonax vs 4Y Alpha Quant
   const bW = Math.max(300, barBox.clientWidth || 450);
   const bH = barBox.clientHeight || 155;
   const bAll = trades.flatMap(t => [t.pct, t.quantPct, 0]);
