@@ -116,8 +116,9 @@ function calc(){
   const avg=rets.reduce((s,v)=>s+v,0)/rets.length;
   const qTotalRet=qWSum>0?(Math.exp((qLogSum/qWSum)*vFac)-1)*100:0;
 
-  const sxTargetHit=Math.abs(avg)*0.85;
-  const targetHit=Math.abs(qTotalRet)*0.85;
+  // Verificare strictă (100% din țintă atinsă de Max rise pe parcursul ferestrei)
+  const sxTargetHit=Math.abs(avg);
+  const targetHit=Math.abs(qTotalRet);
   let sxHits=0,hits=0,wHits=0,wDirHits=0;
   rows.forEach(r=>{
     r.sxHit=(r.rawMr>=sxTargetHit);
