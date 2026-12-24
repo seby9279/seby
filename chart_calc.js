@@ -45,42 +45,49 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
     return 0.75 + 0.55 * Math.exp(-0.30 * age);
   });
 
-  // Construim matricea zilnică (0..364) pentru fiecare an selectat
-  const yrDaily = yrs.map(yr => {
-    const arr = st.byYear[yr];
-    if(!arr || !arr.length) return null;
+  // Construim seria zilnică reală pentru fiecare an disponibil (inclusiv y + 1 pentru trecerea peste Revelion)
+  const dailyByYear = {};
+  Object.keys(st.byYear).forEach(yStr => {
+    const arr = st.byYear[yStr];
+    if(!arr || !arr.length) return;
+    const maxDoy = arr[arr.length - 1].doy;
     const dArr = new Array(365).fill(null);
     let lastC = arr[0].c;
     let ptr = 0;
-    for(let d = 0; d < 365; d++){
+    for(let d = 0; d <= maxDoy; d++){
       while(ptr < arr.length && arr[ptr].doy <= d){
         lastC = arr[ptr].c;
         ptr++;
       }
       dArr[d] = lastC;
     }
-    return dArr;
+    dailyByYear[Number(yStr)] = dArr;
   });
 
   const sxArr = new Array(365).fill(100);
   const alArr = new Array(365).fill(100);
 
   for(let k = 1; k < 365; k++){
-    const prevDoy = (anchorDoy + k - 1) % 365;
-    const currDoy = (anchorDoy + k) % 365;
+    const prevAbs = anchorDoy + k - 1;
+    const currAbs = anchorDoy + k;
+    const prevDoy = prevAbs % 365;
+    const currDoy = currAbs % 365;
+    const prevStep = Math.floor(prevAbs / 365);
+    const currStep = Math.floor(currAbs / 365);
 
     let sumSx = 0, cntSx = 0;
     let sumAl = 0, wSumAl = 0;
 
     for(let i = 0; i < totalYrs; i++){
-      const dArr = yrDaily[i];
-      if(!dArr) continue;
-      // La trecerea peste Revelion (31 Dec -> 1 Jan), păstrăm continuitatea intra-anuală Seasonax
-      if(currDoy === 0) continue;
+      const yPrev = yrs[i] + prevStep;
+      const yCurr = yrs[i] + currStep;
+      const dPrev = dailyByYear[yPrev];
+      const dCurr = dailyByYear[yCurr];
+      if(!dPrev || !dCurr) continue;
 
-      const p0 = dArr[prevDoy];
-      const p1 = dArr[currDoy];
-      if(p0 > 0 && p1 > 0){
+      const p0 = dPrev[prevDoy];
+      const p1 = dCurr[currDoy];
+      if(p0 != null && p1 != null && p0 > 0 && p1 > 0){
         const r = (p1 / p0) - 1;
         sumSx += r;
         cntSx++;
@@ -117,16 +124,8 @@ function calc(){
   }
   const viewAnchor = st.viewStartDoy;
 
+  // Curba pornește de la 100 în capătul stâng al graficului, exact ca pe Seasonax
   const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
-
-  // Renormalizăm ambele curbe astfel încât să treacă prin 100 exact la linia de start (st.sDoy)
-  const startIdx = (st.sDoy - viewAnchor + 365) % 365;
-  const baseSx = sxArr[startIdx] || 100;
-  const baseAl = alArr[startIdx] || 100;
-  for(let k = 0; k < 365; k++){
-    sxArr[k] = (sxArr[k] / baseSx) * 100;
-    alArr[k] = (alArr[k] / baseAl) * 100;
-  }
 
   const trades = [];
   const totalYrs = yrs.length;
