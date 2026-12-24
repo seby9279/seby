@@ -132,11 +132,15 @@ async function deleteCurrentProfile(){
 
 function exportScreenerCSV(){
   if(!st.scrResults.length) return;
-  const hd = ["Rank,Symbol,Instrument,Annualized %,Average %,4Y Quant %,4Y Vol Factor,4Y Hit %,4Y Real Odds %,Months,4Y Cycles,Median %,Start,End,Days,Win Rate %,Winners,Trades,Sharpe"];
+  const hd = ["Rank,Symbol,Instrument,Seasonax Target,4Y Alpha Target,Average %,4Y Quant %,4Y Real Odds %,4Y Hit %,Months,4Y Cycles,Annualized %,4Y Vol Factor,Median %,Start,End,Days,Win Rate %,Winners,Trades,Sharpe"];
   const ln = st.scrResults.map((r,i) => [
-    i+1, r.sym, `"${r.name}"`, r.ann.toFixed(2)+"%", r.avg.toFixed(2)+"%", (r.qRet||0).toFixed(2)+"%",
-    (r.vFac||1).toFixed(2)+"x", (r.hitP||0).toFixed(0)+"%", (r.rOdds||50).toFixed(0)+"%",
-    (r.days/30.4375).toFixed(1), (r.cycCnt||0), r.med.toFixed(2)+"%", r.startStr, r.endStr, r.days,
+    i+1, r.sym, `"${r.name}"`,
+    r.sxTarget > 0 ? "$"+r.sxTarget.toFixed(2) : "-",
+    r.qTarget > 0 ? "$"+r.qTarget.toFixed(2) : "-",
+    r.avg.toFixed(2)+"%", (r.qRet||0).toFixed(2)+"%",
+    (r.rOdds||50).toFixed(0)+"%", (r.hitP||0).toFixed(0)+"%",
+    (r.days/30.4375).toFixed(1), (r.cycCnt||0), r.ann.toFixed(2)+"%",
+    (r.vFac||1).toFixed(2)+"x", r.med.toFixed(2)+"%", r.startStr, r.endStr, r.days,
     r.winRatio.toFixed(1)+"%", r.winners, r.trades, r.sharpe.toFixed(2)
   ].join(","));
   const a = document.createElement("a");
@@ -171,7 +175,7 @@ function loadDBFile(inp){
   reader.readAsText(file);
 }
 
-// Inițializează setările default (1-90 days, Max years, data curentă, ciclul de 4 ani) și rulează screener-ul
+// Inițializează setările default (1-90 days, Max years, data curentă, ciclul de 4 ani) și rulează screener-ul sau deschide simbolul din URL
 setTimeout(async ()=>{
   const dtEl = document.getElementById("scrStartDate");
   if(dtEl){
@@ -191,8 +195,13 @@ setTimeout(async ()=>{
   const params = new URLSearchParams(window.location.search);
   const qSym = params.get("sym");
   if(qSym){
+    const qSDoy  = params.has("sDoy")  ? parseInt(params.get("sDoy"), 10)  : undefined;
+    const qEDoy  = params.has("eDoy")  ? parseInt(params.get("eDoy"), 10)  : undefined;
+    const qDir   = params.get("dir")   || undefined;
+    const qYrs   = params.has("yrs")   ? parseInt(params.get("yrs"), 10)   : undefined;
+    const qCycle = params.get("cycle") || undefined;
     switchView("chart");
-    loadLive(qSym.toUpperCase());
+    loadLive(qSym.toUpperCase(), qSDoy, qEDoy, qDir, qYrs, qCycle);
   } else {
     runScreener(false);
   }
