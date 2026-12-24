@@ -195,6 +195,14 @@ function switchView(v){
   document.getElementById("screenerView").style.display=v==="screener"?"block":"none";
   document.getElementById("tabChart").className="nav-tab"+(v==="chart"?" active":"");
   document.getElementById("tabScreener").className="nav-tab"+(v==="screener"?" active":"");
+
+  // Dacă treci pe tab-ul Seasonal Chart și nu e încărcat un simbol prin URL, preia filtrul curent din Screener
+  if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
+    const scrCyc = document.getElementById("scrCycle")?.value || "all";
+    const scrYrs = parseInt(document.getElementById("scrYears")?.value || "15", 10);
+    const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
+    loadLive(st.sym || "SPY", undefined, undefined, scrDir, scrYrs, scrCyc);
+  }
 }
 
 function getSelectedDataSource(){
@@ -258,7 +266,6 @@ async function fetchWithTimeout(url, ms=5000){
   }
 }
 
-// --- Descărcare rapidă în paralel prin Yahoo Finance + Stooq ---
 async function fetchFromFreeWeb(sym){
   const ySym = sym.includes("/") ? sym.replace("/","-") : sym.replace(".","-");
   const p1 = Math.floor(new Date("2002-01-01T00:00:00Z").getTime() / 1000);
@@ -344,6 +351,11 @@ async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,custo
   if(customSDoy!==undefined)st.sDoy=customSDoy;
   if(customEDoy!==undefined)st.eDoy=customEDoy;
   if(customDir!==undefined){st.dir=customDir;updB();}
+
+  // Preia automat filtrul din Screener dacă nu a fost specificat explicit
+  const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
+  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "15", 10));
+
   const cached = isCacheFresh(sym);
   badge.style.background="#fef3c7";badge.style.color="#92400e";
   badge.textContent=cached ? ("⚡ DB Local (<24h): "+sym+"...") : ("⏳ Se încarcă "+sym+"...");
@@ -351,14 +363,16 @@ async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,custo
     const pack=await fetchSymbolSeries(sym);
     const validYrs=Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140).sort((a,b)=>a-b);
     st.exch=(pack.meta.exchange||"LIVE")+" • "+(pack.meta.currency||"USD");st.byYear=pack.byYr;st.availYrs=validYrs;
-    const baseYrs=customYrsCount!==undefined?validYrs.filter(y=>y<=2025):validYrs;
-    let sliceYrs=baseYrs.slice(-(customYrsCount||10));
-    if(customCycle && customCycle!=="all")sliceYrs=sliceYrs.filter(y=>matchesElectionCycle(y,customCycle));
+    const baseYrs=validYrs.filter(y=>y<=2025);
+    let sliceYrs=baseYrs.slice(-activeYrsCnt);
+    if(activeCycle && activeCycle!=="all")sliceYrs=sliceYrs.filter(y=>matchesElectionCycle(y,activeCycle));
     st.selectedYrs=new Set(sliceYrs);
     st.drStart={y:sliceYrs[0]||validYrs[0],m:0,d:1};st.drEnd={y:sliceYrs[sliceYrs.length-1]||validYrs[validYrs.length-1],m:11,d:31};
-    document.getElementById("bY").textContent=sliceYrs.length+" years"+(customCycle&&customCycle!=="all"?" ("+customCycle+")":"")+" ▾";
+    document.getElementById("bY").textContent=sliceYrs.length+" years"+(activeCycle&&activeCycle!=="all"?" ("+activeCycle+")":"")+" ▾";
     document.getElementById("availCntLbl").textContent=validYrs.length+" ("+validYrs[0]+"–"+validYrs[validYrs.length-1]+")";
-    initCalControls();renderYearCheckboxes();
+    initCalControls();
+    renderYearCheckboxes();
+    if(typeof highlightCycleOption === "function") highlightCycleOption(activeCycle);
     badge.style.background="#dcfce7";badge.style.color="#166534";
     badge.textContent=(cached?"⚡ DB Local (<24h): ":"● Date Reale Live: ")+sym+" ("+sliceYrs.length+" ani selectați)";
     calc();
