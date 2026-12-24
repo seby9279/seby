@@ -29,7 +29,6 @@ function drawMain(sxArr, alArr, viewAnchor){
   const xOf = idx => padL + (idx / 364) * plotW;
   const yOf = val => padT + ((maxV - val) / (maxV - minV)) * plotH;
 
-  // Poziția celor 2 linii verticale paralele pe axa X fixă
   const sIdx = (st.sDoy - viewAnchor + 365) % 365;
   const eIdx = (st.eDoy - viewAnchor + 365) % 365;
   const xS = xOf(sIdx);
@@ -78,8 +77,8 @@ function drawMain(sxArr, alArr, viewAnchor){
       ${gridLines}
       ${monthLabels}
       ${selHighlight}
-      <polyline fill="none" stroke="#4f46e5" stroke-width="1.65" points="${ptsAl}"/>
       <polyline fill="none" stroke="#009bb0" stroke-width="1.85" points="${ptsSx}"/>
+      <polyline fill="none" stroke="#4f46e5" stroke-width="1.85" points="${ptsAl}"/>
       <line x1="${xS.toFixed(1)}" y1="${padT}" x2="${xS.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
       <line x1="${xE.toFixed(1)}" y1="${padT}" x2="${xE.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
       <line id="hoverLine" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2" style="display:none"/>
@@ -182,8 +181,8 @@ function drawSub(trades){
 
   cumBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${cW} ${cH}" preserveAspectRatio="none">
     ${cGrid}
-    <polyline fill="none" stroke="#4f46e5" stroke-width="1.5" points="${cPtsAl}"/>
     <polyline fill="none" stroke="#009bb0" stroke-width="1.7" points="${cPtsSx}"/>
+    <polyline fill="none" stroke="#4f46e5" stroke-width="1.7" points="${cPtsAl}"/>
   </svg>`;
 
   const bW = Math.max(300, barBox.clientWidth || 450);
