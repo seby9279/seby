@@ -1,232 +1,325 @@
-function setTxt(id, val){ const el=document.getElementById(id); if(el) el.textContent=val; }
-
-function renderCompanyHeader(){
-  const sym = st.sym;
-  const spList = (typeof SP500_ALL !== "undefined") ? SP500_ALL : [];
-  const idx = spList.findIndex(x => x.s === sym);
-  const info = idx >= 0 ? spList[idx] : null;
-  const pack = st.cache[sym] || {};
-  const meta = pack.meta || {};
-
-  const secNames = {
-    tech: "Information Technology",
-    fin:  "Financials",
-    hc:   "Health Care",
-    cons: "Consumer Discretionary",
-    ind:  "Industrials & Energy",
-    comm: "Communication Services",
-    mat:  "Materials & Real Estate",
-    util: "Utilities"
+function renderCompanyHeader(sym){
+  const item = (typeof SP500_ALL !== "undefined") ? SP500_ALL.find(x => x.s === sym) : null;
+  let companyName = item ? item.n : sym;
+  const macroNames = {
+    "SPY": "SPDR S&P 500 ETF Trust",
+    "QQQ": "Invesco QQQ Trust",
+    "DIA": "SPDR Dow Jones Industrial Average ETF",
+    "XAU/USD": "Gold Spot / US Dollar",
+    "EUR/USD": "Euro / US Dollar",
+    "BTC/USD": "Bitcoin / US Dollar"
   };
+  if(macroNames[sym]) companyName = macroNames[sym];
 
-  const fullName = info ? info.n : (meta.name || sym);
-  const yrsCnt = st.availYrs.length;
-  const exchRaw = (meta.exchange || "NYSE/NASDAQ").replace("US (Stooq)", "NYSE/NASDAQ");
-  const curr = meta.currency || "USD";
-  const sector = info ? (secNames[info.sec] || info.sec) : (meta.type || "Equity");
-  const capTier = idx >= 0 ? (idx < 70 ? "Mega-Cap" : (idx < 250 ? "Large-Cap" : "Mid-Cap")) : "S&P 500";
+  const tN = document.getElementById("tN");
+  const tSym = document.getElementById("tSym");
+  const tPills = document.getElementById("tMetaPills");
+  if(tN) tN.textContent = companyName;
+  if(tSym) tSym.textContent = sym;
 
-  setTxt("tN", fullName);
-  setTxt("tSym", sym);
+  if(tPills){
+    const pills = [];
+    if(item && item.sec) pills.push("Sector: " + item.sec);
+    if(sym === "XAU/USD" || sym === "EUR/USD" || sym === "BTC/USD") pills.push("Asset: Macro / Spot");
+    else if(sym === "SPY" || sym === "QQQ" || sym === "DIA") pills.push("Asset: Index ETF");
+    else pills.push("Index: S&P 500");
 
-  const pillsEl = document.getElementById("tMetaPills");
-  if(pillsEl){
-    const pills = [yrsCnt + "y", exchRaw, curr, sector, capTier];
-    pillsEl.innerHTML = pills.map(p => `<span class="meta-pill">${p}</span>`).join("");
+    const rawExch = (st.exch || "NYSE/NASDAQ • USD").split("•")[0].trim();
+    pills.push("Exchange: " + rawExch);
+    pills.push("Currency: USD");
+    tPills.innerHTML = pills.map(p => `<span class="meta-pill">${p}</span>`).join("");
   }
 }
 
-function buildContinuous365Series(baseYr, startViewDoy){
-  const a0 = st.byYear[baseYr];
-  const a1 = st.byYear[baseYr + 1];
-  if(!a0 || !a0.length) return null;
+function buildContinuous365Series(yrs, anchorDoy, recMode){
+  const totalYrs = yrs.length;
+  const useRec = (recMode === "on") || (recMode === "auto" && totalYrs >= 12);
+  const wArr = yrs.map((_, i) => useRec ? Math.exp(-0.045 * (totalYrs - 1 - i)) : 1.0);
 
-  const combined = [];
-  a0.forEach(pt => combined.push({ cDoy: pt.doy, c: pt.c }));
-  if(a1 && a1.length){
-    a1.forEach(pt => combined.push({ cDoy: pt.doy + 365, c: pt.c }));
-  }
+  const sxArr = new Array(365).fill(100);
+  const alArr = new Array(365).fill(100);
 
-  const out = new Array(365);
-  let ptr = 0;
-  let lastC = combined[0].c;
-  for(let k = 0; k < 365; k++){
-    const target = startViewDoy + k;
-    while(ptr < combined.length && combined[ptr].cDoy <= target){
-      lastC = combined[ptr].c;
-      ptr++;
+  for(let k = 1; k < 365; k++){
+    const prevDoy = (anchorDoy + k - 1) % 365;
+    const currDoy = (anchorDoy + k) % 365;
+    const yrStep = Math.floor((anchorDoy + k) / 365) - Math.floor((anchorDoy + k - 1) / 365);
+
+    let sumSx = 0, cntSx = 0;
+    let sumAl = 0, wSumAl = 0;
+
+    for(let i = 0; i < totalYrs; i++){
+      const y0 = yrs[i];
+      const y1 = y0 + yrStep;
+      const arr0 = st.byYear[y0];
+      const arr1 = st.byYear[y1];
+      if(!arr0 || !arr1 || !arr0.length || !arr1.length) continue;
+
+      let p0 = null;
+      for(let j = arr0.length - 1; j >= 0; j--){
+        if(arr0[j].doy <= prevDoy){ p0 = arr0[j].c; break; }
+      }
+      if(p0 === null) p0 = arr0[0].c;
+
+      let p1 = null;
+      for(let j = arr1.length - 1; j >= 0; j--){
+        if(arr1[j].doy <= currDoy){ p1 = arr1[j].c; break; }
+      }
+      if(p1 === null) p1 = arr1[0].c;
+
+      if(p0 > 0 && p1 > 0){
+        const r = (p1 / p0) - 1;
+        sumSx += r;
+        cntSx++;
+        sumAl += r * wArr[i];
+        wSumAl += wArr[i];
+      }
     }
-    out[k] = lastC;
+
+    const avgSx = cntSx > 0 ? (sumSx / cntSx) : 0;
+    const avgAl = wSumAl > 0 ? (sumAl / wSumAl) : avgSx;
+    sxArr[k] = sxArr[k - 1] * (1 + avgSx);
+    alArr[k] = alArr[k - 1] * (1 + avgAl);
   }
-  return out;
+
+  return { sxArr, alArr };
 }
 
 function calc(){
-  const allY=st.availYrs.filter(y=>st.selectedYrs.has(y)).sort((a,b)=>a-b);
-  if(!allY.length)return;
-  const sD=st.sDoy,eD=st.eDoy,wraps=eD<sD,cdays=Math.max(1,wraps?(365-sD+eD):(eD-sD));
-  const dec=st.byYear[allY[0]][0].c<10?4:2;
+  if(!st.availYrs.length) return;
+  const yrs = [...st.selectedYrs].sort((a, b) => a - b);
+  const wLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
 
-  renderCompanyHeader();
-  setTxt("cSub","Seasonal trend of "+st.sym+" over "+allY.length+" years ("+allY[0]+" – "+allY[allY.length-1]+")");
-  setTxt("wLbl",doyToStr(sD)+" – "+doyToStr(eD));
-  setTxt("sW",doyToStr(sD)+" – "+doyToStr(eD));
+  renderCompanyHeader(st.sym);
 
-  const midOffset = Math.floor((365 - cdays) / 2);
-  const viewStartDoy = (sD - midOffset + 365 + (st.chartOffset || 0)) % 365;
-  st.viewStartDoy = viewStartDoy;
-  const winStartIdx = (sD - viewStartDoy + 365) % 365;
-  const winEndIdx   = Math.min(364, winStartIdx + cdays);
+  document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy);
+  document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " ▾";
+  document.getElementById("cSub").textContent = "Seasonal trend of " + st.sym + " over " + yrs.length + " years (" + (yrs[0] || "") + " – " + (yrs[yrs.length - 1] || "") + ")";
 
-  const wgt=[0.55,0.30,0.15,0.08,0.05,0.03],revY=[...allY].reverse();
-  let c1Lr=0,slr=0,sw=0;
-  revY.forEach((y,idx)=>{
-    const a=st.byYear[y],amp=(Math.max(...a.map(p=>p.c))-a[0].c)/a[0].c;
-    const lr=Math.log(Math.max(1.01,1+amp));
-    if(idx===0){c1Lr=lr;}
-    else{const w=idx<6?wgt[idx]:0.03;slr+=lr*w;sw+=w;}
-  });
+  const recMode = document.getElementById("scrAcRec")?.value || "auto";
+  const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  const rawRatio=(revY.length>=2&&sw>0&&slr>0)?(c1Lr/(slr/sw)):1.0;
-  const vFac=Math.max(0.75,Math.min(1.25,Math.sqrt(rawRatio)));
+  // Ancora vizuală a axei X rămâne fixă în timpul tragerii cu mouse-ul
+  if(st.viewStartDoy === undefined || st.viewStartDoy === null){
+    st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+  }
+  const viewAnchor = st.viewStartDoy;
 
-  let crv=new Array(365).fill(0),acCrv=new Array(365).fill(0),acWsum=0,validCrvCnt=0;
-  revY.forEach((y,idx)=>{
-    if(wraps && !st.byYear[y+1]) return;
-    const series = buildContinuous365Series(y, viewStartDoy);
-    if(!series) return;
-    const baseAtStart = series[winStartIdx] || series[0];
-    if(!baseAtStart) return;
-    const w = idx<6?wgt[idx]:0.03;
-    acWsum += w;
-    validCrvCnt++;
-    for(let k=0;k<365;k++){
-      const ratio = series[k] / baseAtStart;
-      crv[k] += ratio * 100;
-      acCrv[k] += Math.log(Math.max(0.1, ratio)) * w;
-    }
-  });
-  if(validCrvCnt > 0){
-    crv = crv.map(v => v / validCrvCnt);
-    acCrv = acCrv.map(v => Math.exp((v / (acWsum || 1)) * vFac) * 100);
-  } else {
-    crv = crv.map(() => 100);
-    acCrv = acCrv.map(() => 100);
+  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode);
+
+  // Renormalizăm curbele astfel încât valoarea să fie exact 100 la linia de start (st.sDoy)
+  const startIdx = (st.sDoy - viewAnchor + 365) % 365;
+  const baseSx = sxArr[startIdx] || 100;
+  const baseAl = alArr[startIdx] || 100;
+  for(let k = 0; k < 365; k++){
+    sxArr[k] = (sxArr[k] / baseSx) * 100;
+    alArr[k] = (alArr[k] / baseAl) * 100;
   }
 
-  const dm=st.dir==="long"?1:-1;
-  let dailyCum=[100],acDailyCum=[100],eq=100,acEq=100;
-  let rows=[],rets=[],qRets=[],qPts=[],qWts=[],tdList=[];
-  let qLogSum=0,qWSum=0;
-  allY.forEach((y,yIdx)=>{
-    const y2=wraps?y+1:y;
-    if(!st.byYear[y]||!st.byYear[y2])return;
-    const a1=st.byYear[y],a2=st.byYear[y2];
-    const i1=findTradingIdx(a1,sD),i2=findTradingIdx(a2,eD);
-    if(!wraps&&i2<=i1)return;
-    const p1=a1[i1].c,p2=a2[i2].c,df=(p2-p1)*dm,pct=((p2-p1)/p1)*100*dm;
-    tdList.push(wraps?(a1.length-i1+i2):i2-i1);
-    const slice=wraps?[...a1.slice(i1),...a2.slice(0,i2+1)]:a1.slice(i1,i2+1);
-    for(let i=1;i<slice.length;i++){
-      const dRet = ((slice[i].c-slice[i-1].c)/slice[i-1].c)*dm;
-      eq = eq * (1 + dRet);
-      acEq = acEq * (1 + dRet * vFac);
-      dailyCum.push(eq);
-      acDailyCum.push(acEq);
+  const trades = [];
+  const totalYrs = yrs.length;
+
+  yrs.forEach((yr, yrIdx) => {
+    const arr = st.byYear[yr];
+    if(!arr) return;
+    let sPt = arr.find(p => p.doy >= st.sDoy);
+    if(!sPt) return;
+
+    let ePt = null, sub = [];
+    if(st.eDoy >= st.sDoy){
+      sub = arr.filter(p => p.doy >= st.sDoy && p.doy <= st.eDoy);
+      ePt = sub[sub.length - 1];
+    } else {
+      const nextArr = st.byYear[yr + 1];
+      if(!nextArr) return;
+      sub = [...arr.filter(p => p.doy >= st.sDoy), ...nextArr.filter(p => p.doy <= st.eDoy)];
+      ePt = sub[sub.length - 1];
     }
-    let mr=0,md=0;slice.forEach(pt=>{const mv=((pt.c-p1)/p1)*100*dm;if(mv>mr)mr=mv;if(mv<md)md=mv;});
+    if(!ePt || sub.length < 2) return;
 
-    const recIdx=allY.length-1-yIdx;
-    const w=recIdx<6?wgt[recIdx]:0.03;
-    const qYearPct=(Math.exp(Math.log(Math.max(0.1,1+pct/100))*vFac)-1)*100;
-    const qYearPt=p1*(qYearPct/100);
+    const sign = st.dir === "long" ? 1 : -1;
+    const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
+    const profPts = (ePt.c - sPt.c) * sign;
 
-    qLogSum+=Math.log(Math.max(0.1,1+pct/100))*w;
-    qWSum+=w;
-    rets.push(pct);qRets.push(qYearPct);qPts.push(qYearPt);qWts.push(w);
-    rows.push({
-      yr:y,sd:a1[i1].dt,sp:p1.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}),
-      ed:a2[i2].dt,ep:p2.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}),
-      pt:(df>=0?"+":"")+df.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}),
-      rawPt:df,pct:pct,mr:"+"+mr.toFixed(2)+"%",md:md.toFixed(2)+"%",rawMr:mr,rawMd:md,qPct:qYearPct,vFac:vFac,w:w
+    let mxR = 0, mxD = 0;
+    sub.forEach(p => {
+      const mv = ((p.c - sPt.c) / sPt.c) * 100 * sign;
+      if(mv > mxR) mxR = mv;
+      if(mv < mxD) mxD = mv;
+    });
+
+    const wRec = (recMode === "on" || (recMode === "auto" && totalYrs >= 12))
+      ? Math.exp(-0.045 * (totalYrs - 1 - yrIdx))
+      : 1.0;
+
+    trades.push({
+      yr, sDt: sPt.dt, sP: sPt.c, eDt: ePt.dt, eP: ePt.c,
+      pct: rawPct, prof: profPts, rise: mxR, drop: mxD, td: sub.length,
+      wRec
     });
   });
-  st.rows=rows;if(!rets.length)return;
 
-  const avg=rets.reduce((s,v)=>s+v,0)/rets.length;
-  const qTotalRet=qWSum>0?(Math.exp((qLogSum/qWSum)*vFac)-1)*100:0;
-
-  const sxTargetHit=Math.abs(avg);
-  const targetHit=Math.abs(qTotalRet);
-  let sxHits=0,hits=0,wHits=0,wDirHits=0;
-  rows.forEach(r=>{
-    r.sxHit=(r.rawMr>=sxTargetHit);
-    r.hit=(r.rawMr*vFac>=targetHit);
-    if(r.sxHit)sxHits++;
-    if(r.hit){hits++;wHits+=r.w;}
-    if(r.qPct>0){wDirHits+=r.w;}
-  });
-  const sxHitProb=(sxHits/rows.length)*100;
-  const hitProb=(hits/rows.length)*100;
-  const wHitProb=qWSum>0?(wHits/qWSum)*100:hitProb;
-  const wWinRate=qWSum>0?(wDirHits/qWSum)*100:0;
-
-  const w=rets.filter(r=>r>0),l=rets.filter(r=>r<=0),wr=(w.length/rets.length)*100;
-  const srt=[...rets].sort((x,y)=>x-y),mid=Math.floor(srt.length/2),med=srt.length%2!==0?srt[mid]:(srt[mid-1]+srt[mid])/2;
-  const totP=rows.reduce((s,r)=>s+r.rawPt,0),avgP=totP/rows.length;
-  const ag=w.length?w.reduce((s,v)=>s+v,0)/w.length:0,al=l.length?l.reduce((s,v)=>s+v,0)/l.length:0;
-  const ann=(Math.pow(Math.max(0.1,1+avg/100),365/cdays)-1)*100,annG=(Math.pow(Math.max(0.1,1+ag/100),365/cdays)-1)*100,annL=(Math.pow(Math.max(0.1,1+Math.abs(al)/100),365/cdays)-1)*100;
-  const std=Math.sqrt(rets.reduce((s,v)=>s+Math.pow(v-avg,2),0)/rets.length)||0.01,avgTD=Math.round(tdList.reduce((s,v)=>s+v,0)/tdList.length),timeMkt=(cdays/365)*100;
-
-  const qw=qRets.filter(r=>r>0),ql=qRets.filter(r=>r<=0),qWr=(qw.length/qRets.length)*100;
-  const qAvg=qWSum>0?qRets.reduce((s,v,i)=>s+v*qWts[i],0)/qWSum:0;
-  const qsrt=[...qRets].sort((x,y)=>x-y),qMed=qsrt.length%2!==0?qsrt[mid]:(qsrt[mid-1]+qsrt[mid])/2;
-  const qTotP=qPts.reduce((s,v)=>s+v,0),qAvgP=qWSum>0?qPts.reduce((s,v,i)=>s+v*qWts[i],0)/qWSum:0;
-  const qAg=qw.length?qw.reduce((s,v)=>s+v,0)/qw.length:0,qAl=ql.length?ql.reduce((s,v)=>s+v,0)/ql.length:0;
-  const qAnn=(Math.pow(Math.max(0.1,1+qAvg/100),365/cdays)-1)*100,qAnnG=(Math.pow(Math.max(0.1,1+qAg/100),365/cdays)-1)*100,qAnnL=(Math.pow(Math.max(0.1,1+Math.abs(qAl)/100),365/cdays)-1)*100;
-  const qStd=Math.sqrt(qRets.reduce((s,v,i)=>s+Math.pow(v-qAvg,2)*qWts[i],0)/(qWSum||1))||0.01;
-  const realOdds=Math.max(5,Math.min(95,0.55*wWinRate+0.35*wHitProb+10));
-
-  const dA=document.getElementById("dA");if(dA)dA.setAttribute("stroke-dasharray",wr.toFixed(0)+",100");
-  setTxt("dT",wr.toFixed(0)+"%");setTxt("wP",timeMkt.toFixed(2)+"%");setTxt("lP",(100-timeMkt).toFixed(2)+"%");
-
-  setV("kAnn",ann,"%");
-  setTxt("kWin",wr.toFixed(2)+"% • "+sxHitProb.toFixed(0)+"% Hit");
-  setTxt("k4Ann",fmtPct(qAnn));
-  setTxt("k4Win",qWr.toFixed(2)+"% • "+hitProb.toFixed(0)+"% Hit");
-
-  setV("kAvg",avg,"%");setV("kMed",med,"%");setV("kAG",annG,"%");setV("kAL",annL,"%");
-  setTxt("k4Avg",fmtPct(qAvg));setTxt("k4Med",fmtPct(qMed));setTxt("k4AG",fmtPct(qAnnG));setTxt("k4AL",fmtPct(qAnnL));
-
-  setTxt("kTot",(totP>=0?"+":"")+totP.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}));
-  setTxt("kAvP",(avgP>=0?"+":"")+avgP.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}));
-  setTxt("k4Tot",(qTotP>=0?"+":"")+qTotP.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}));
-  setTxt("k4AvP",(qAvgP>=0?"+":"")+qAvgP.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}));
-
-  setTxt("kGn",w.length);setTxt("kLs",l.length);setTxt("k4Gn",qw.length);setTxt("k4Ls",ql.length);
-  setTxt("kAvG","+"+ag.toFixed(2)+"%");setTxt("kAvL",al.toFixed(2)+"%");setTxt("k4AvG","+"+qAg.toFixed(2)+"%");setTxt("k4AvL",qAl.toFixed(2)+"%");
-  setTxt("kMxG","+"+Math.max(...rets).toFixed(2)+"%");setTxt("kMxL",Math.min(...rets).toFixed(2)+"%");
-  setTxt("k4MxG","+"+Math.max(...qRets).toFixed(2)+"%");setTxt("k4MxL",Math.min(...qRets).toFixed(2)+"%");
-
-  setTxt("kTrd",rows.length);setTxt("kTD",avgTD);setTxt("kDys",cdays);
-  setTxt("kVol",std.toFixed(2)+"%");setTxt("k4Vol",qStd.toFixed(2)+"%");
-  setTxt("kShp",((avg/std)*Math.sqrt(365/cdays)).toFixed(2));setTxt("k4Shp",((qAvg/qStd)*Math.sqrt(365/cdays)).toFixed(2));
-  setTxt("kDD",Math.min(...rows.map(r=>r.rawMd)).toFixed(2)+"%");setTxt("k4DD",Math.min(...rows.map(r=>r.rawMd*vFac)).toFixed(2)+"%");
-  setTxt("kAcQ",fmtPct(qTotalRet));setTxt("kAcV",vFac.toFixed(2)+"x");setTxt("kAcO",realOdds.toFixed(0)+"%");
-
-  const dirBadge=document.getElementById("recDirBadge");
-  if(dirBadge){
-    dirBadge.textContent=st.dir==="long"?"▲ BUY (LONG)":"▼ SELL (SHORT)";
-    dirBadge.style.background=st.dir==="long"?"#009bb0":"#e0483e";
+  if(trades.length > 0){
+    const absMoves = trades.map(t => Math.abs(t.pct)).filter(v => v > 0.01);
+    const meanMove = absMoves.length ? absMoves.reduce((a, b) => a + b, 0) / absMoves.length : 1;
+    trades.forEach((t, idx) => {
+      const age = trades.length - 1 - idx;
+      const ratio = meanMove > 0 ? Math.abs(t.pct) / meanMove : 1;
+      const clampedRatio = Math.max(0.55, Math.min(1.65, ratio));
+      const decayWeight = Math.exp(-0.18 * age);
+      t.volFactor = volMode === "on" ? (1.0 + (clampedRatio - 1.0) * decayWeight) : 1.0;
+      t.quantPct = t.pct * t.volFactor;
+    });
   }
-  const sxEl=document.getElementById("recSxPct"),alEl=document.getElementById("rec4yPct");
-  if(sxEl){sxEl.textContent=fmtPct(avg);sxEl.style.color=avg>=0?"#009bb0":"#e0483e";}
-  if(alEl){alEl.textContent=fmtPct(qTotalRet);alEl.style.color=qTotalRet>=0?"#4f46e5":"#e0483e";}
-  setTxt("recSxProb","Prob: "+wr.toFixed(0)+"% • "+sxHitProb.toFixed(0)+"% Hit");
-  setTxt("rec4yProb","Odds: "+realOdds.toFixed(0)+"% • "+hitProb.toFixed(0)+"% Hit");
 
-  const tB=document.getElementById("tB");
-  if(tB)tB.innerHTML=rows.map(r=>{const c=r.pct>=0?"pos":"neg",qc=r.qPct>=0?"pos":"neg";return"<tr><td>"+r.sd+"</td><td>"+r.sp+"</td><td>"+r.ed+"</td><td>"+r.ep+"</td><td class='pos'>"+r.mr+"</td><td class='neg'>"+r.md+"</td><td class='"+c+"'>"+r.pt+"</td><td class='"+c+"' style='font-weight:800;font-size:12.5px'>"+fmtPct(r.pct)+"</td><td class='td-al "+qc+"' style='font-weight:800;font-size:12.5px'>"+fmtPct(r.qPct)+"</td><td class='td-al' style='color:#475569'>"+r.vFac.toFixed(2)+"x</td><td class='td-al' style='font-weight:700;color:"+(r.hit?"#009bb0":"#e0483e")+"'>"+(r.hit?"✅ Hit":"❌ Miss")+"</td></tr>";}).join("");
-  drawMain(crv,acCrv,winStartIdx,winEndIdx,viewStartDoy);
-  drawSub(dailyCum,acDailyCum,rows);
+  st.rows = trades;
+  const n = trades.length;
+
+  const pcts = trades.map(t => t.pct);
+  const wins = trades.filter(t => t.pct > 0);
+  const losses = trades.filter(t => t.pct <= 0);
+  const avgPct = n ? pcts.reduce((a, b) => a + b, 0) / n : 0;
+  const sortedP = [...pcts].sort((a, b) => a - b);
+  const medPct = n ? (n % 2 ? sortedP[(n - 1) / 2] : (sortedP[n / 2 - 1] + sortedP[n / 2]) / 2) : 0;
+  const winRate = n ? (wins.length / n) * 100 : 0;
+  const annRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + avgPct / 100), 365 / wLen) - 1) * 100 : 0;
+  const avgGain = wins.length ? wins.reduce((a, b) => a + b.pct, 0) / wins.length : 0;
+  const avgLoss = losses.length ? losses.reduce((a, b) => a + b.pct, 0) / losses.length : 0;
+  const annGain = wLen > 0 && wins.length ? (Math.pow(Math.max(0.01, 1 + avgGain / 100), 365 / wLen) - 1) * 100 : 0;
+  const annLoss = wLen > 0 && losses.length ? (Math.pow(Math.max(0.01, 1 + avgLoss / 100), 365 / wLen) - 1) * 100 : 0;
+  const maxGain = wins.length ? Math.max(...wins.map(t => t.pct)) : 0;
+  const maxLoss = losses.length ? Math.min(...losses.map(t => t.pct)) : 0;
+  const totProf = trades.reduce((a, b) => a + b.prof, 0);
+  const avgProf = n ? totProf / n : 0;
+  const avgTD = n ? Math.round(trades.reduce((a, b) => a + b.td, 0) / n) : 0;
+  const maxDrop = n ? Math.min(...trades.map(t => t.drop)) : 0;
+  const stdDev = n > 1 ? Math.sqrt(pcts.reduce((a, b) => a + Math.pow(b - avgPct, 2), 0) / (n - 1)) : 0;
+  const sharpe = stdDev > 0 ? (avgPct / stdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
+
+  const qPcts = trades.map(t => t.quantPct);
+  const qWins = trades.filter(t => t.quantPct > 0);
+  const qLosses = trades.filter(t => t.quantPct <= 0);
+  const wSumTotal = trades.reduce((a, b) => a + b.wRec, 0);
+  const qAvgPct = wSumTotal > 0 ? trades.reduce((a, b) => a + b.quantPct * b.wRec, 0) / wSumTotal : 0;
+  const sortedQ = [...qPcts].sort((a, b) => a - b);
+  const qMedPct = n ? (n % 2 ? sortedQ[(n - 1) / 2] : (sortedQ[n / 2 - 1] + sortedQ[n / 2]) / 2) : 0;
+  const qAnnRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + qAvgPct / 100), 365 / wLen) - 1) * 100 : 0;
+  const qAvgGain = qWins.length ? qWins.reduce((a, b) => a + b.quantPct, 0) / qWins.length : 0;
+  const qAvgLoss = qLosses.length ? qLosses.reduce((a, b) => a + b.quantPct, 0) / qLosses.length : 0;
+  const qAnnGain = wLen > 0 && qWins.length ? (Math.pow(Math.max(0.01, 1 + qAvgGain / 100), 365 / wLen) - 1) * 100 : 0;
+  const qAnnLoss = wLen > 0 && qLosses.length ? (Math.pow(Math.max(0.01, 1 + qAvgLoss / 100), 365 / wLen) - 1) * 100 : 0;
+  const qMaxGain = qWins.length ? Math.max(...qWins.map(t => t.quantPct)) : 0;
+  const qMaxLoss = qLosses.length ? Math.min(...qLosses.map(t => t.quantPct)) : 0;
+  const qTotProf = trades.reduce((a, b) => a + b.prof * b.volFactor, 0);
+  const qAvgProf = n ? qTotProf / n : 0;
+  const qMaxDrop = n ? Math.min(...trades.map(t => t.drop * t.volFactor)) : 0;
+  const qStdDev = n > 1 ? Math.sqrt(qPcts.reduce((a, b) => a + Math.pow(b - qAvgPct, 2), 0) / (n - 1)) : 0;
+  const qSharpe = qStdDev > 0 ? (qAvgPct / qStdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
+  const avgVolFactor = n ? trades.reduce((a, b) => a + b.volFactor, 0) / n : 1.0;
+
+  const targetLevel = qAvgPct * 0.75;
+  let hitCount = 0;
+  trades.forEach(t => {
+    const hit = targetLevel >= 0 ? (t.rise >= targetLevel || t.pct >= targetLevel) : (t.pct >= targetLevel);
+    t.hitTarget = hit;
+    if(hit) hitCount++;
+  });
+  const qHitRate = n ? (hitCount / n) * 100 : 0;
+
+  const wPos = trades.filter(t => t.quantPct > 0).reduce((a, b) => a + b.wRec, 0);
+  const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
+  const realOdds = n > 0 ? ((rawProb * n + 50 * 2) / (n + 2)) : 0;
+
+  const setTxt = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
+  const patPct = (wLen / 365) * 100;
+  setTxt("dT", Math.round(winRate) + "%");
+  setTxt("wP", patPct.toFixed(2) + "%");
+  setTxt("lP", (100 - patPct).toFixed(2) + "%");
+  const dA = document.getElementById("dA");
+  if(dA) dA.setAttribute("stroke-dasharray", patPct.toFixed(1) + ",100");
+
+  setTxt("kAnn", fmtPct(annRet));
+  setTxt("kWin", winRate.toFixed(2) + "%");
+  setTxt("k4Ann", fmtPct(qAnnRet) + " (4Y)");
+  setTxt("k4Win", qHitRate.toFixed(2) + "% Hit");
+
+  setTxt("kAvg", fmtPct(avgPct));
+  setTxt("kMed", fmtPct(medPct));
+  setTxt("kAG", fmtPct(annGain));
+  setTxt("kAL", fmtPct(annLoss));
+  setTxt("k4Avg", fmtPct(qAvgPct));
+  setTxt("k4Med", fmtPct(qMedPct));
+  setTxt("k4AG", fmtPct(qAnnGain));
+  setTxt("k4AL", fmtPct(qAnnLoss));
+
+  setTxt("kTot", (totProf >= 0 ? "+" : "") + totProf.toFixed(2));
+  setTxt("kAvP", (avgProf >= 0 ? "+" : "") + avgProf.toFixed(2));
+  setTxt("k4Tot", (qTotProf >= 0 ? "+" : "") + qTotProf.toFixed(2));
+  setTxt("k4AvP", (qAvgProf >= 0 ? "+" : "") + qAvgProf.toFixed(2));
+
+  setTxt("kGn", wins.length);
+  setTxt("kLs", losses.length);
+  setTxt("kAvG", fmtPct(avgGain));
+  setTxt("kAvL", fmtPct(avgLoss));
+  setTxt("kMxG", fmtPct(maxGain));
+  setTxt("kMxL", fmtPct(maxLoss));
+
+  setTxt("k4Gn", qWins.length);
+  setTxt("k4Ls", qLosses.length);
+  setTxt("k4AvG", fmtPct(qAvgGain));
+  setTxt("k4AvL", fmtPct(qAvgLoss));
+  setTxt("k4MxG", fmtPct(qMaxGain));
+  setTxt("k4MxL", fmtPct(qMaxLoss));
+
+  setTxt("kTrd", n);
+  setTxt("kTD", avgTD);
+  setTxt("kDys", wLen);
+  setTxt("kVol", stdDev.toFixed(2) + "%");
+  setTxt("kShp", sharpe.toFixed(2));
+  setTxt("kDD", fmtPct(maxDrop));
+
+  setTxt("k4Vol", qStdDev.toFixed(2) + "%");
+  setTxt("k4Shp", qSharpe.toFixed(2));
+  setTxt("k4DD", fmtPct(qMaxDrop));
+  setTxt("kAcQ", fmtPct(qAvgPct));
+  setTxt("kAcV", avgVolFactor.toFixed(2) + "x");
+  setTxt("kAcO", Math.round(realOdds) + "%");
+
+  const recBadge = document.getElementById("recDirBadge");
+  if(recBadge){
+    recBadge.textContent = st.dir === "long" ? "▲ BUY (LONG)" : "▼ SELL (SHORT)";
+    recBadge.style.background = st.dir === "long" ? "#009bb0" : "#e0483e";
+  }
+  const sxPctEl = document.getElementById("recSxPct");
+  if(sxPctEl){
+    sxPctEl.textContent = fmtPct(avgPct);
+    sxPctEl.style.color = avgPct >= 0 ? "#009bb0" : "#e0483e";
+  }
+  setTxt("recSxProb", "Prob: " + Math.round(winRate) + "% • " + Math.round(winRate) + "% Hit");
+
+  const a4PctEl = document.getElementById("rec4yPct");
+  if(a4PctEl){
+    a4PctEl.textContent = fmtPct(qAvgPct);
+    a4PctEl.style.color = qAvgPct >= 0 ? "#4f46e5" : "#e0483e";
+  }
+  setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • " + Math.round(qHitRate) + "% Hit");
+
+  document.getElementById("tB").innerHTML = trades.map(t => {
+    const cls = t.pct >= 0 ? "pos" : "neg";
+    const qCls = t.quantPct >= 0 ? "pos" : "neg";
+    const hitBadge = t.hitTarget
+      ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit</span>'
+      : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss</span>';
+    return `<tr>
+      <td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td>
+      <td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td>
+      <td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
+      <td class="${cls}">${fmtPct(t.pct)}</td>
+      <td class="td-al ${qCls}">${fmtPct(t.quantPct)}</td>
+      <td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td>
+      <td class="td-al">${hitBadge}</td>
+    </tr>`;
+  }).join("");
+
+  if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
+  if(typeof drawSub === "function") drawSub(trades);
 }
