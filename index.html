@@ -4,21 +4,65 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
 <title>Seasonax Live — S&P 500 Screener & 4-Year Cycle Engine</title>
+<style>
+  #authGate{position:fixed;inset:0;background:#0f172a;display:flex;align-items:center;justify-content:center;z-index:9999;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .auth-card{background:#fff;padding:28px 24px;border-radius:8px;width:90%;max-width:340px;text-align:center;box-shadow:0 20px 40px rgba(0,0,0,.4)}
+  .auth-card h2{margin:0 0 6px;font-size:20px;color:#0f172a}.auth-card span{color:#009bb0}
+  .auth-card p{margin:0 0 16px;font-size:12.5px;color:#64748b}
+  .auth-card input{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:5px;font-size:14px;margin-bottom:12px;box-sizing:border-box;outline:none}
+  .auth-card input:focus{border-color:#009bb0}
+  .auth-card button{width:100%;padding:10px;background:#009bb0;color:#fff;border:none;border-radius:5px;font-size:14px;font-weight:700;cursor:pointer}
+  .auth-err{color:#e0483e;font-size:12px;margin-top:8px;display:none}
+</style>
 </head>
 <body>
-<div id="root"></div>
+<div id="authGate">
+  <div class="auth-card">
+    <h2>season<span>ax</span> private</h2>
+    <p>Introdu parola pentru acces (se salvează automat pe acest dispozitiv)</p>
+    <input type="password" id="authPass" placeholder="Parola..." onkeydown="if(event.key==='Enter')checkAuth()">
+    <button onclick="checkAuth()">Intră în aplicație</button>
+    <div class="auth-err" id="authErr">Parolă incorectă!</div>
+  </div>
+</div>
+<div id="root" style="display:none"></div>
+
+<script>
+const APP_SECRET = "Eucar1os!!";
+const AUTH_KEY   = "seasonax_unlocked_" + btoa(APP_SECRET);
+
+function unlockApp(){
+  document.getElementById("authGate").style.display = "none";
+  document.getElementById("root").style.display = "block";
+}
+
+function checkAuth(){
+  const val = document.getElementById("authPass").value;
+  if(val === APP_SECRET){
+    localStorage.setItem(AUTH_KEY, "1");
+    unlockApp();
+  } else {
+    document.getElementById("authErr").style.display = "block";
+  }
+}
+
+if(localStorage.getItem(AUTH_KEY) === "1"){
+  unlockApp();
+}
+</script>
+
 <script>document.write('<script src="profiles.js?t=' + Date.now() + '"><\/script>');</script>
 <script src="sp500_a.js"></script>
 <script src="sp500_b.js"></script>
-<script src="sp500_db.js?v=17"></script>
-<script src="ui_chart.js?v=17"></script>
-<script src="ui_screener.js?v=17"></script>
-<script src="core.js?v=17"></script>
-<script src="chart_ui.js?v=17"></script>
-<script src="chart_calc.js?v=17"></script>
-<script src="chart_svg.js?v=17"></script>
-<script src="screener.js?v=17"></script>
-<script src="screener_tbl.js?v=17"></script>
-<script src="screener_io.js?v=17"></script>
+<script src="sp500_db.js?v=18"></script>
+<script src="ui_chart.js?v=18"></script>
+<script src="ui_screener.js?v=18"></script>
+<script src="core.js?v=18"></script>
+<script src="chart_ui.js?v=18"></script>
+<script src="chart_calc.js?v=18"></script>
+<script src="chart_svg.js?v=18"></script>
+<script src="screener.js?v=18"></script>
+<script src="screener_tbl.js?v=18"></script>
+<script src="screener_io.js?v=18"></script>
 </body>
 </html>
