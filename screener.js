@@ -1,5 +1,6 @@
 const PRIORITY_SYMS=["NFLX","AMAT","FTNT","TPR","ON","DPZ","DXCM","MU","VLO","TSLA","NVDA","META","AVGO","CRM","V","AMZN","AAPL"];
 let scrLiveStatus = "";
+let scrRunToken = 0;
 
 function detectElectionCycleForDate(dateStr){
   const yr = parseInt((dateStr || "").split("-")[0], 10) || new Date().getFullYear();
@@ -41,22 +42,24 @@ function bindAutoFilters(){
       const cycEl = document.getElementById("scrCycle");
       if(cycEl) delete cycEl.dataset.manualOverride;
       syncCycleDropdownWithDate(true);
-      if(st.scrScanning){st.scrStopFlag=true;setTimeout(()=>runScreener(false),300);} else runScreener(false);
+      st.scrStopFlag = true;
+      runScreener(false);
     };
   }
   const cycEl = document.getElementById("scrCycle");
   if(cycEl){
     cycEl.onchange = () => {
       cycEl.dataset.manualOverride = "1";
-      if(st.scrScanning){st.scrStopFlag=true;setTimeout(()=>runScreener(false),300);} else runScreener(false);
+      st.scrStopFlag = true;
+      runScreener(false);
     };
   }
   ["scrMarket","scrYears","scrDays","scrDataSrc","scrAcRec","scrAcVol","scrC1","scrC2","scrC3","scrC4","scrC5","scrC6"].forEach(id=>{
     const el=document.getElementById(id);
-    if(el)el.onchange=()=>{ if(st.scrScanning){st.scrStopFlag=true;setTimeout(()=>runScreener(false),300);} else runScreener(false); };
+    if(el)el.onchange=()=>{ st.scrStopFlag=true; runScreener(false); };
   });
   document.querySelectorAll("input[name='scrDir']").forEach(r=>{
-    r.onchange=()=>{ if(st.scrScanning){st.scrStopFlag=true;setTimeout(()=>runScreener(false),300);} else runScreener(false); };
+    r.onchange=()=>{ st.scrStopFlag=true; runScreener(false); };
   });
 }
 setTimeout(bindAutoFilters,150);
@@ -90,15 +93,6 @@ function applyScrSort(){
 function changeScrPage(delta){
   st.scrPage = Math.max(1, (st.scrPage || 1) + delta);
   renderScreenerTable();
-}
-
-function getLatestClosePrice(pack){
-  const yrs = Object.keys(pack.byYr).map(Number).sort((a,b)=>b-a);
-  for(const y of yrs){
-    const arr = pack.byYr[y];
-    if(arr && arr.length) return arr[arr.length-1].c;
-  }
-  return 0;
 }
 
 function calcAlphaMetricsForSymbol(pack, startDoy, dur, dir, cycleVal, examYrs){
@@ -188,6 +182,14 @@ function calcAlphaMetricsForSymbol(pack, startDoy, dur, dir, cycleVal, examYrs){
 function evaluateSymbol(item, pack, startDoy, daysRange, dir, cycleVal, examYrs){
   const dm = dir==="long"?1:-1;
   const yrs = Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140&&y<=2025).sort((a,b)=>a-b).slice(-examYrs).filter(y=>matchesElectionCycle(y,cycleVal));
+  if(yrs.length < (cycleVal==="all"?5:2)) return null;
+
+  // Pre-calculează indexul de start o singură dată pe an (de 15x mai rapid!)
+  const startIdxs = {};
+  yrs.forEach(y1 => {
+    if(pack.byYr[y1]) startIdxs[y1] = findTradingIdx(pack.byYr[y1], startDoy);
+  });
+
   let bestForSymbol = null;
   for(let dur=daysRange[0]; dur<=daysRange[1]; dur++){
     const endDoy=(startDoy+dur)%365, wraps=(startDoy+dur)>=365;
@@ -195,7 +197,7 @@ function evaluateSymbol(item, pack, startDoy, daysRange, dir, cycleVal, examYrs)
     for(let yi=0; yi<yrs.length; yi++){
       const y1=yrs[yi], y2=wraps?y1+1:y1;
       if(!pack.byYr[y1]||!pack.byYr[y2]) continue;
-      const a1=pack.byYr[y1], a2=pack.byYr[y2], i1=findTradingIdx(a1,startDoy), i2=findTradingIdx(a2,endDoy);
+      const a1=pack.byYr[y1], a2=pack.byYr[y2], i1=startIdxs[y1], i2=findTradingIdx(a2,endDoy);
       rets.push(((a2[i2].c-a1[i1].c)/a1[i1].c)*100*dm);
     }
     if(rets.length<(cycleVal==="all"?5:2)) continue;
@@ -209,12 +211,7 @@ function evaluateSymbol(item, pack, startDoy, daysRange, dir, cycleVal, examYrs)
     if(!bestForSymbol || cand.sharpe > bestForSymbol.sharpe) bestForSymbol = cand;
   }
   if(bestForSymbol){
-    const alpha = calcAlphaMetricsForSymbol(pack, startDoy, bestForSymbol.days, dir, cycleVal, examYrs);
-    Object.assign(bestForSymbol, alpha);
-    const curP = getLatestClosePrice(pack);
-    bestForSymbol.curPrice = curP;
-    bestForSymbol.sxTarget = curP > 0 ? curP * (1 + (bestForSymbol.avg / 100) * dm) : 0;
-    bestForSymbol.qTarget  = curP > 0 ? curP * (1 + ((bestForSymbol.qRet || 0) / 100) * dm) : 0;
+    Object.assign(bestForSymbol, calcAlphaMetricsForSymbol(pack, startDoy, bestForSymbol.days, dir, cycleVal, examYrs));
   }
   return bestForSymbol;
 }
@@ -226,10 +223,12 @@ function upsertScreenerResult(row){
 }
 
 async function runScreener(allowNetwork = false){
-  if(st.scrScanning)return;
+  const myToken = ++scrRunToken;
   if(st.dbReady) await st.dbReady;
-  st.scrScanning=true;st.scrStopFlag=false;
+  if(myToken !== scrRunToken) return;
 
+  st.scrScanning = true;
+  st.scrStopFlag = false;
   syncCycleDropdownWithDate(false);
 
   const marketKey = document.getElementById("scrMarket").value;
@@ -246,16 +245,25 @@ async function runScreener(allowNetwork = false){
   st.scrPage = 1;
   const toUpdateQueue = [];
 
-  for(const item of list){
-    if(hasAnyCache(item.s)){
-      const res = evaluateSymbol(item, st.cache[item.s], startDoy, daysRange, dir, cycleVal, examYrs);
-      if(res) st.scrResults.push(res);
+  // FAZA 1: Procesează în loturi de câte 40 de companii ca browserul să NU înghețe niciodată
+  for(let i = 0; i < list.length; i += 40){
+    if(myToken !== scrRunToken) return;
+    const chunk = list.slice(i, i + 40);
+    for(const item of chunk){
+      if(hasAnyCache(item.s)){
+        const res = evaluateSymbol(item, st.cache[item.s], startDoy, daysRange, dir, cycleVal, examYrs);
+        if(res) st.scrResults.push(res);
+      }
+      if(!isCacheFresh(item.s)){
+        toUpdateQueue.push(item);
+      }
     }
-    if(!isCacheFresh(item.s)){
-      toUpdateQueue.push(item);
-    }
+    applyScrSort();
+    scrLiveStatus = `⏳ Calculare (${Math.min(i + 40, list.length)}/${list.length})...`;
+    renderScreenerTable();
+    await new Promise(r => setTimeout(r, 0));
   }
-  applyScrSort();
+
   scrLiveStatus = "✅ DB Online Synced";
   renderScreenerTable();
 
@@ -266,7 +274,7 @@ async function runScreener(allowNetwork = false){
     if(btn){btn.textContent="⏹ Stop Update";btn.style.background="#e0483e";}
     if(pBar) pBar.style.display="block";
     for(let i=0; i<toUpdateQueue.length; i+=5){
-      if(st.scrStopFlag) break;
+      if(st.scrStopFlag || myToken !== scrRunToken) break;
       const batch = toUpdateQueue.slice(i, i + 5);
       const doneCnt = Math.min(i + batch.length, toUpdateQueue.length);
       if(pFill) pFill.style.width = Math.round((doneCnt/toUpdateQueue.length)*100)+"%";
@@ -275,7 +283,7 @@ async function runScreener(allowNetwork = false){
       renderScreenerTable();
 
       await Promise.all(batch.map(async item => {
-        if(st.scrStopFlag) return;
+        if(st.scrStopFlag || myToken !== scrRunToken) return;
         try{
           const pack = await fetchSymbolSeries(item.s, true);
           const res = evaluateSymbol(item, pack, startDoy, daysRange, dir, cycleVal, examYrs);
@@ -290,8 +298,10 @@ async function runScreener(allowNetwork = false){
     scrLiveStatus = "✅ Actualizare completă";
   }
 
-  if(pBar) pBar.style.display="none";
-  if(btn){btn.textContent="Scan Market";btn.style.background="";}
-  st.scrScanning=false;
-  renderScreenerTable();
+  if(myToken === scrRunToken){
+    if(pBar) pBar.style.display="none";
+    if(btn){btn.textContent="Scan Market";btn.style.background="";}
+    st.scrScanning=false;
+    renderScreenerTable();
+  }
 }
