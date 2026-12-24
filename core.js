@@ -182,7 +182,7 @@ function switchView(v){
 
   if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
     const scrCyc = document.getElementById("scrCycle")?.value || "all";
-    const scrYrs = parseInt(document.getElementById("scrYears")?.value || "15", 10);
+    const scrYrs = parseInt(document.getElementById("scrYears")?.value || "99", 10);
     const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
     const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
     loadLive(firstSym, undefined, undefined, scrDir, scrYrs, scrCyc);
@@ -272,7 +272,7 @@ async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,custo
   if(customDir!==undefined){st.dir=customDir;updB();}
 
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
-  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "15", 10));
+  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
 
   badge.style.background="#fef3c7";badge.style.color="#92400e";
   badge.textContent="⚡ Se încarcă "+sym+"...";
