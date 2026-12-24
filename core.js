@@ -59,7 +59,7 @@ let st={
   byYear:{},availYrs:[],selectedYrs:new Set(),
   drStart:{y:2017,m:0,d:1},drEnd:{y:2026,m:11,d:24},
   rows:[],cache:{},scrResults:[],scrScanning:false,scrStopFlag:false,scrPage:1,
-  scrSortCol:"ann",scrSortAsc:false,
+  scrSortCol:"rOdds",scrSortAsc:false,
   apiCallTimestamps:[],
   dbReady:null
 };
