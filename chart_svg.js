@@ -35,7 +35,7 @@ function drawMain(crv,acCrv,x1,x2,viewStartDoy){
   const acPath = acCrv.map((v,i)=>(i===0?"M":"L")+xOf(i).toFixed(1)+","+yOf(v).toFixed(1)).join(" ");
 
   const tip = el.querySelector(".tip");
-  el.innerHTML = `<svg width="${W}" height="${H}">${grid}${bg}${mLbls}<path d="${path}" fill="none" stroke="#009bb0" stroke-width="2.1"/><path d="${acPath}" fill="none" stroke="#4f46e5" stroke-width="1.8" stroke-dasharray="4,2"/><line id="cL" x1="-10" y1="${pT}" x2="-10" y2="${H-pB}" stroke="#94a3b8" stroke-dasharray="3,3"/></svg>`;
+  el.innerHTML = `<svg width="${W}" height="${H}">${grid}${bg}${mLbls}<path d="${path}" fill="none" stroke="#009bb0" stroke-width="2.1"/><path d="${acPath}" fill="none" stroke="#4f46e5" stroke-width="1.9"/><line id="cL" x1="-10" y1="${pT}" x2="-10" y2="${H-pB}" stroke="#94a3b8" stroke-dasharray="3,3"/></svg>`;
   if(tip) el.appendChild(tip);
 
   const svg = el.querySelector("svg");
@@ -118,14 +118,12 @@ function drawSub(cum,acCum,rows){
     });
     rows.forEach((r,i)=>{
       const cx = pL + (i + 0.5) * grpW;
-      // Bara 1: Seasonax (turcoaz / rosu)
       const x1 = cx - bw - 1;
       const y1 = r.pct>=0 ? pT+gH-((r.pct-mn)/rng)*gH : zY;
       const h1 = Math.max(2, Math.abs((r.pct/rng)*gH));
       const c1 = r.pct>=0 ? '#009bb0' : '#e0483e';
       bars+=`<rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" fill="${c1}" rx="1"><title>${r.yr} SX: ${fmtPct(r.pct)}</title></rect>`;
 
-      // Bara 2: 4Y Alpha (mov)
       const x2 = cx + 1;
       const y2 = r.qPct>=0 ? pT+gH-((r.qPct-mn)/rng)*gH : zY;
       const h2 = Math.max(2, Math.abs((r.qPct/rng)*gH));
