@@ -23,7 +23,7 @@ document.getElementById("screenerView").innerHTML = `
   </div>
   <div class="scr-alpha-bar">
     <span class="tag-al">ALPHA 4Y FILTERS</span>
-    <span>Data Source: <select id="scrDataSrc"><option value="auto" selected>Stooq + TwelveData (Auto)</option><option value="stooq">Stooq Only (Rapid • Nelimitat)</option><option value="td">TwelveData Only (API Key)</option></select></span>
+    <span>Data Source: <select id="scrDataSrc"><option value="auto">Stooq + TwelveData (Auto)</option><option value="stooq" selected>Stooq Only (Rapid • Nelimitat)</option><option value="td">TwelveData Only (API Key)</option></select></span>
     <span>Recency: <select id="scrAcRec"><option value="auto" selected>Auto (Quant 55%)</option><option value="on">Always ON</option><option value="off">Always OFF (1:1)</option></select></span>
     <span>Auto Vol: <select id="scrAcVol"><option value="on" selected>ON (Decay)</option><option value="off">OFF (1.0x)</option></select></span>
     <span>Min. Real Odds: <select id="scrOddsFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="80">&gt;= 80%</option></select></span>
