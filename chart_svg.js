@@ -1,145 +1,227 @@
-function drawMain(crv,acCrv,x1,x2,viewStartDoy){
-  const el=document.getElementById("mC");if(!el)return;
-  const W=el.clientWidth||960,H=330,pL=44,pR=16,pT=16,pB=26,gW=W-pL-pR,gH=H-pT-pB;
-  const allPts=[...crv,...acCrv],mn=Math.min(...allPts)-1.5,mx=Math.max(...allPts)+1.5,rng=mx-mn||1;
-  const xOf=d=>pL+(d/364)*gW,yOf=v=>pT+gH-((v-mn)/rng)*gH;
+function fmtDoyLabel(doy){
+  const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const days = [31,28,31,30,31,30,31,31,30,31,30,31];
+  let d = ((doy % 365) + 365) % 365, m = 0;
+  while(m < 11 && d >= days[m]){ d -= days[m]; m++; }
+  return String(d + 1).padStart(2, "0") + " " + names[m];
+}
 
-  let grid="",step=(mx-mn)>45?10:((mx-mn)>20?5:2.5);
-  for(let v=Math.ceil(mn/step)*step;v<=mx;v+=step){
-    const y=yOf(v);
-    const isBase = Math.abs(v-100)<0.01;
-    grid+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="${isBase?'#94a3b8':'#f1f5f9'}" stroke-dasharray="${isBase?'3,3':''}"/>`;
-    grid+=`<text x="${pL-6}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="10">${v.toFixed(0)}</text>`;
+function drawMain(sxArr, alArr, viewAnchor){
+  const box = document.getElementById("mC");
+  if(!box) return;
+  if(viewAnchor === undefined || viewAnchor === null){
+    viewAnchor = st.viewStartDoy !== undefined ? st.viewStartDoy : (st.sDoy - 140 + 365) % 365;
   }
 
-  let mLbls="";
-  for(let k=0;k<365;k++){
-    const actualDoy = (viewStartDoy + k) % 365;
-    const md = doyToMD(actualDoy);
-    if(md.d === 15){
+  const W = Math.max(600, box.clientWidth || 900);
+  const H = box.clientHeight || 330;
+  const padL = 42, padR = 16, padT = 16, padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const allVals = [...sxArr, ...alArr];
+  let minV = Math.min(...allVals, 98);
+  let maxV = Math.max(...allVals, 102);
+  const margin = (maxV - minV) * 0.08 || 2;
+  minV -= margin;
+  maxV += margin;
+
+  const xOf = idx => padL + (idx / 364) * plotW;
+  const yOf = val => padT + ((maxV - val) / (maxV - minV)) * plotH;
+
+  // Poziția celor 2 linii verticale paralele pe axa X fixă
+  const sIdx = (st.sDoy - viewAnchor + 365) % 365;
+  const eIdx = (st.eDoy - viewAnchor + 365) % 365;
+  const xS = xOf(sIdx);
+  const xE = xOf(eIdx);
+
+  let selHighlight = "";
+  if(eIdx >= sIdx){
+    selHighlight = `<rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(2, xE - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>`;
+  } else {
+    selHighlight = `
+      <rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(1, padL + plotW - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>
+      <rect x="${padL}" y="${padT}" width="${Math.max(1, xE - padL).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>
+    `;
+  }
+
+  let gridLines = "";
+  const steps = 5;
+  for(let i = 0; i <= steps; i++){
+    const v = minV + (i / steps) * (maxV - minV);
+    const y = yOf(v);
+    gridLines += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + plotW}" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/>`;
+    gridLines += `<text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${Math.round(v)}</text>`;
+  }
+  const y100 = yOf(100);
+  gridLines += `<line x1="${padL}" y1="${y100.toFixed(1)}" x2="${padL + plotW}" y2="${y100.toFixed(1)}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3"/>`;
+
+  const mShort = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  let monthLabels = "";
+  for(let k = 0; k < 365; k++){
+    const doy = (viewAnchor + k) % 365;
+    const mIdx = monthStarts.indexOf(doy);
+    if(mIdx !== -1){
       const x = xOf(k);
-      mLbls += `<text x="${x}" y="${H-6}" text-anchor="middle" fill="#64748b" font-size="10.5">${mNames[md.m]}</text>`;
-    }
-    if(md.d === 1 && k > 0){
-      const x = xOf(k);
-      mLbls += `<line x1="${x}" y1="${pT}" x2="${x}" y2="${H-pB}" stroke="#f8fafc"/>`;
+      monthLabels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#f8fafc" stroke-width="1"/>`;
+      monthLabels += `<text x="${(x + 14).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#64748b">${mShort[mIdx]}</text>`;
     }
   }
 
-  const sx1 = xOf(x1), sx2 = xOf(x2);
-  const bg = `<rect x="${sx1}" y="${pT}" width="${Math.max(2,sx2-sx1)}" height="${gH}" fill="rgba(0,155,176,0.12)"/>` +
-             `<line x1="${sx1}" y1="${pT}" x2="${sx1}" y2="${H-pB}" stroke="#0f172a" stroke-width="1.5"/>` +
-             `<line x1="${sx2}" y1="${pT}" x2="${sx2}" y2="${H-pB}" stroke="#0f172a" stroke-width="1.5"/>`;
+  const ptsSx = sxArr.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+  const ptsAl = alArr.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
 
-  const path = crv.map((v,i)=>(i===0?"M":"L")+xOf(i).toFixed(1)+","+yOf(v).toFixed(1)).join(" ");
-  const acPath = acCrv.map((v,i)=>(i===0?"M":"L")+xOf(i).toFixed(1)+","+yOf(v).toFixed(1)).join(" ");
+  box.innerHTML = `
+    <div class="tip" id="tip"></div>
+    <svg id="mainSvg" width="100%" height="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block">
+      ${gridLines}
+      ${monthLabels}
+      ${selHighlight}
+      <polyline fill="none" stroke="#4f46e5" stroke-width="1.65" points="${ptsAl}"/>
+      <polyline fill="none" stroke="#009bb0" stroke-width="1.85" points="${ptsSx}"/>
+      <line x1="${xS.toFixed(1)}" y1="${padT}" x2="${xS.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
+      <line x1="${xE.toFixed(1)}" y1="${padT}" x2="${xE.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
+      <line id="hoverLine" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2" style="display:none"/>
+    </svg>
+  `;
 
-  const tip = el.querySelector(".tip");
-  el.innerHTML = `<svg width="${W}" height="${H}">${grid}${bg}${mLbls}<path d="${path}" fill="none" stroke="#009bb0" stroke-width="2.1"/><path d="${acPath}" fill="none" stroke="#4f46e5" stroke-width="1.9"/><line id="cL" x1="-10" y1="${pT}" x2="-10" y2="${H-pB}" stroke="#94a3b8" stroke-dasharray="3,3"/></svg>`;
-  if(tip) el.appendChild(tip);
+  const svg = document.getElementById("mainSvg");
+  const tip = document.getElementById("tip");
+  const hoverLine = document.getElementById("hoverLine");
 
-  const svg = el.querySelector("svg");
-  svg.onmousedown = e => {
-    const r = svg.getBoundingClientRect();
-    const k = Math.max(0, Math.min(364, Math.round(((e.clientX - r.left - pL) / gW) * 364)));
-    st.drag = true;
-    st.anc = (viewStartDoy + k) % 365;
+  const clientXToDoy = clientX => {
+    const rect = svg.getBoundingClientRect();
+    const relX = Math.max(padL, Math.min(padL + plotW, ((clientX - rect.left) / rect.width) * W));
+    const idx = Math.round(((relX - padL) / plotW) * 364);
+    return { idx, doy: (viewAnchor + idx) % 365, svgX: relX };
   };
+
+  svg.onmousedown = e => {
+    if(e.button !== 0) return;
+    const { doy } = clientXToDoy(e.clientX);
+    st.drag = true;
+    st.anc = doy;
+    st.sDoy = doy;
+    st.eDoy = (doy + 1) % 365;
+    calc();
+  };
+
   svg.onmousemove = e => {
-    const r = svg.getBoundingClientRect(), mxX = e.clientX - r.left;
-    const k = Math.max(0, Math.min(364, Math.round(((mxX - pL) / gW) * 364)));
-    const actualDoy = (viewStartDoy + k) % 365;
-    const cl = document.getElementById("cL");
-    if(cl){ cl.setAttribute("x1", mxX); cl.setAttribute("x2", mxX); }
-    const t = document.getElementById("tip");
-    if(t){
-      t.style.display = "block";
-      t.style.left = Math.min(W - 185, Math.max(8, mxX + 10)) + "px";
-      t.style.top = "18px";
-      t.textContent = `${doyToStr(actualDoy)}: SX ${crv[k].toFixed(2)} | 4Y ${acCrv[k].toFixed(2)}`;
+    const { idx, doy, svgX } = clientXToDoy(e.clientX);
+    if(hoverLine){
+      hoverLine.setAttribute("x1", svgX.toFixed(1));
+      hoverLine.setAttribute("x2", svgX.toFixed(1));
+      hoverLine.style.display = "block";
     }
-    if(st.drag && actualDoy !== st.anc){
-      st.sDoy = Math.min(st.anc, actualDoy);
-      st.eDoy = Math.max(st.anc, actualDoy);
+    if(tip){
+      tip.style.display = "block";
+      tip.textContent = `${fmtDoyLabel(doy)}: SX ${sxArr[idx].toFixed(2)} | 4Y ${alArr[idx].toFixed(2)}`;
+      const rect = box.getBoundingClientRect();
+      const leftPx = Math.min(rect.width - 170, Math.max(10, e.clientX - rect.left + 10));
+      tip.style.left = leftPx + "px";
+      tip.style.top = "8px";
+    }
+    if(st.drag && doy !== st.anc){
+      st.sDoy = st.anc;
+      st.eDoy = doy;
       calc();
     }
   };
+
   svg.onmouseleave = () => {
-    const t = document.getElementById("tip");
-    if(t) t.style.display = "none";
+    if(tip) tip.style.display = "none";
+    if(hoverLine) hoverLine.style.display = "none";
   };
 }
 
-window.addEventListener("mouseup", () => { st.drag = false; });
+window.addEventListener("mouseup", () => {
+  if(st.drag) st.drag = false;
+});
 
-function drawSub(cum,acCum,rows){
-  const cEl=document.getElementById("cumC");
-  if(cEl&&cum.length>1){
-    const cHdr = cEl.previousElementSibling;
-    if(cHdr){
-      cHdr.innerHTML = `Cumulative profit &nbsp;<span style="color:#009bb0;font-weight:800">●</span> vs <span style="color:#4f46e5;font-weight:800">●</span> <b style="color:#4f46e5">4Y Alpha</b>`;
-    }
-    const W=cEl.clientWidth||450,H=155,pL=38,pR=12,pT=12,pB=22,gW=W-pL-pR,gH=H-pT-pB;
-    const both=[...cum,...(acCum||cum)],mn=Math.min(...both)-2,mx=Math.max(...both)+2,rng=mx-mn||1;
-    const pts=cum.map((v,i)=>(i===0?"M":"L")+(pL+(i/(cum.length-1))*gW).toFixed(1)+","+(pT+gH-((v-mn)/rng)*gH).toFixed(1)).join(" ");
-    const acPts=(acCum&&acCum.length===cum.length)?acCum.map((v,i)=>(i===0?"M":"L")+(pL+(i/(acCum.length-1))*gW).toFixed(1)+","+(pT+gH-((v-mn)/rng)*gH).toFixed(1)).join(" "):"";
-    let yLbl="",stY=Math.max(10,Math.round((mx-mn)/4));
-    for(let v=Math.ceil(mn/stY)*stY;v<=mx;v+=stY){
-      const y=pT+gH-((v-mn)/rng)*gH;
-      yLbl+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="#f1f5f9"/><text x="${pL-5}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="9">${v.toFixed(0)}</text>`;
-    }
-    let xLbl="";const stepX=Math.max(1,Math.ceil(rows.length/8));
-    rows.forEach((r,i)=>{
-      if(i%stepX===0){
-        const x=pL+((i+0.5)/rows.length)*gW;
-        xLbl+=`<text x="${x}" y="${H-5}" text-anchor="middle" fill="#64748b" font-size="9">${String(r.yr).slice(-2)}</text>`;
-      }
-    });
-    cEl.innerHTML=`<svg width="${W}" height="${H}">${yLbl}${xLbl}<path d="${pts}" fill="none" stroke="#009bb0" stroke-width="1.9"/>${acPts?`<path d="${acPts}" fill="none" stroke="#4f46e5" stroke-width="1.8"/>`:""}</svg>`;
+function drawSub(trades){
+  const cumBox = document.getElementById("cumC");
+  const barBox = document.getElementById("barC");
+  if(!cumBox || !barBox) return;
+
+  if(!trades || !trades.length){
+    cumBox.innerHTML = "";
+    barBox.innerHTML = "";
+    return;
   }
 
-  const bEl=document.getElementById("barC");
-  if(bEl&&rows.length){
-    const bHdr = bEl.previousElementSibling;
-    if(bHdr){
-      bHdr.innerHTML = `Individual returns &nbsp;<span style="color:#009bb0;font-weight:800">■</span> vs <span style="color:#4f46e5;font-weight:800">■</span> <b style="color:#4f46e5">4Y Alpha</b>`;
-    }
-    const W=bEl.clientWidth||450,H=155,pL=38,pR=12,pT=18,pB=22,gW=W-pL-pR,gH=H-pT-pB;
-    const allV=[...rows.map(r=>r.pct),...rows.map(r=>r.qPct)];
-    const mx=Math.max(10,...allV)*1.15,mn=Math.min(0,...allV)*1.15,rng=mx-mn||1,zY=pT+gH-((0-mn)/rng)*gH;
-    const grpW=gW/rows.length;
-    const bw=Math.max(5,Math.min(26,grpW*0.36));
-    const stepX=Math.max(1,Math.ceil(rows.length/10));
-    let bars=`<line x1="${pL}" y1="${zY}" x2="${W-pR}" y2="${zY}" stroke="#cbd5e1"/>`;
-    [mx/1.15,0,mn/1.15].forEach(v=>{
-      if(v===0&&mn===0)return;
-      const y=pT+gH-((v-mn)/rng)*gH;
-      bars+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="#f1f5f9"/><text x="${pL-5}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="9">${v.toFixed(0)}%</text>`;
-    });
-    rows.forEach((r,i)=>{
-      const cx = pL + (i + 0.5) * grpW;
-      const x1 = cx - bw - 1;
-      const y1 = r.pct>=0 ? pT+gH-((r.pct-mn)/rng)*gH : zY;
-      const h1 = Math.max(2, Math.abs((r.pct/rng)*gH));
-      const c1 = r.pct>=0 ? '#009bb0' : '#e0483e';
-      bars+=`<rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" fill="${c1}" rx="1"><title>${r.yr} SX: ${fmtPct(r.pct)}</title></rect>`;
+  const cW = Math.max(300, cumBox.clientWidth || 450);
+  const cH = cumBox.clientHeight || 155;
+  const pL = 36, pR = 12, pT = 12, pB = 22;
+  const pw = cW - pL - pR, ph = cH - pT - pB;
 
-      const x2 = cx + 1;
-      const y2 = r.qPct>=0 ? pT+gH-((r.qPct-mn)/rng)*gH : zY;
-      const h2 = Math.max(2, Math.abs((r.qPct/rng)*gH));
-      const c2 = r.qPct>=0 ? '#4f46e5' : '#be123c';
-      bars+=`<rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" fill="${c2}" rx="1"><title>${r.yr} 4Y: ${fmtPct(r.qPct)}</title></rect>`;
+  let curSx = 100, curAl = 100;
+  const cumSx = [100], cumAl = [100];
+  trades.forEach(t => {
+    curSx *= (1 + t.pct / 100);
+    curAl *= (1 + t.quantPct / 100);
+    cumSx.push(curSx);
+    cumAl.push(curAl);
+  });
 
-      if(rows.length <= 12){
-        const lY1 = r.pct>=0 ? Math.max(pT+8, y1-3) : Math.min(H-pB-2, y1+h1+8);
-        const lY2 = r.qPct>=0 ? Math.max(pT+8, y2-3) : Math.min(H-pB-2, y2+h2+8);
-        bars+=`<text x="${(x1+bw/2).toFixed(1)}" y="${lY1.toFixed(1)}" text-anchor="middle" fill="${c1}" font-weight="700" font-size="7.5">${fmtPct(r.pct)}</text>`;
-        bars+=`<text x="${(x2+bw/2).toFixed(1)}" y="${lY2.toFixed(1)}" text-anchor="middle" fill="${c2}" font-weight="700" font-size="7.5">${fmtPct(r.qPct)}</text>`;
-      }
-      if(i%stepX===0)bars+=`<text x="${cx.toFixed(1)}" y="${H-5}" text-anchor="middle" fill="#475569" font-size="9">${String(r.yr).slice(-2)}</text>`;
-    });
-    bEl.innerHTML=`<svg width="${W}" height="${H}">${bars}</svg>`;
+  const cAll = [...cumSx, ...cumAl];
+  const cMin = Math.min(...cAll) * 0.98;
+  const cMax = Math.max(...cAll) * 1.02;
+  const cxOf = i => pL + (i / Math.max(1, cumSx.length - 1)) * pw;
+  const cyOf = v => pT + ((cMax - v) / Math.max(0.01, cMax - cMin)) * ph;
+
+  let cGrid = "";
+  for(let i = 0; i <= 3; i++){
+    const v = cMin + (i / 3) * (cMax - cMin);
+    const y = cyOf(v);
+    cGrid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${pL + pw}" y2="${y.toFixed(1)}" stroke="#f1f5f9"/>`;
+    cGrid += `<text x="${pL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#94a3b8">${Math.round(v)}</text>`;
   }
+  const cPtsSx = cumSx.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
+  const cPtsAl = cumAl.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
+
+  cumBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${cW} ${cH}" preserveAspectRatio="none">
+    ${cGrid}
+    <polyline fill="none" stroke="#4f46e5" stroke-width="1.5" points="${cPtsAl}"/>
+    <polyline fill="none" stroke="#009bb0" stroke-width="1.7" points="${cPtsSx}"/>
+  </svg>`;
+
+  const bW = Math.max(300, barBox.clientWidth || 450);
+  const bH = barBox.clientHeight || 155;
+  const bAll = trades.flatMap(t => [t.pct, t.quantPct, 0]);
+  const bMin = Math.min(...bAll) * 1.12;
+  const bMax = Math.max(...bAll) * 1.12;
+  const byOf = v => pT + ((bMax - v) / Math.max(0.01, bMax - bMin)) * ph;
+  const y0 = byOf(0);
+
+  let bGrid = `<line x1="${pL}" y1="${y0.toFixed(1)}" x2="${pL + pw}" y2="${y0.toFixed(1)}" stroke="#cbd5e1" stroke-width="1"/>`;
+  [bMin, bMax].forEach(v => {
+    const y = byOf(v);
+    bGrid += `<text x="${pL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#94a3b8">${Math.round(v)}%</text>`;
+  });
+
+  const slotW = pw / trades.length;
+  const barW = Math.max(2, Math.min(14, slotW * 0.36));
+  let bars = "";
+  trades.forEach((t, i) => {
+    const centerX = pL + (i + 0.5) * slotW;
+    const ySx = t.pct >= 0 ? byOf(t.pct) : y0;
+    const hSx = Math.max(1, Math.abs(byOf(t.pct) - y0));
+    const colSx = t.pct >= 0 ? "#009bb0" : "#e0483e";
+    bars += `<rect x="${(centerX - barW - 0.5).toFixed(1)}" y="${ySx.toFixed(1)}" width="${barW.toFixed(1)}" height="${hSx.toFixed(1)}" fill="${colSx}"/>`;
+
+    const yAl = t.quantPct >= 0 ? byOf(t.quantPct) : y0;
+    const hAl = Math.max(1, Math.abs(byOf(t.quantPct) - y0));
+    const colAl = t.quantPct >= 0 ? "#4f46e5" : "#f43f5e";
+    bars += `<rect x="${(centerX + 0.5).toFixed(1)}" y="${yAl.toFixed(1)}" width="${barW.toFixed(1)}" height="${hAl.toFixed(1)}" fill="${colAl}"/>`;
+
+    if(trades.length <= 25 || i % Math.ceil(trades.length / 15) === 0){
+      bars += `<text x="${centerX.toFixed(1)}" y="${bH - 6}" text-anchor="middle" font-size="9.5" fill="#64748b">${String(t.yr).slice(-2)}</text>`;
+    }
+  });
+
+  barBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${bW} ${bH}" preserveAspectRatio="none">
+    ${bGrid}
+    ${bars}
+  </svg>`;
 }
-
-window.addEventListener("resize", () => { if(st.availYrs && st.availYrs.length) calc(); });
