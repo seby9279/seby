@@ -1,4 +1,3 @@
-const API_KEY = "437d60511570400591e43c49b40139fb";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 ore
 const mNames=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const mFull=["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -33,10 +32,7 @@ function hasAnyCache(sym){
 }
 
 function isCacheFresh(sym){
-  if(!hasAnyCache(sym)) return false;
-  const item = st.cache[sym];
-  if(!item.ts) return false;
-  return (Date.now() - item.ts) < CACHE_TTL_MS;
+  return hasAnyCache(sym);
 }
 
 function packToSlim(pack){
@@ -58,7 +54,7 @@ function slimToPack(slim){
 }
 
 let st={
-  sym:"SPY",exch:"NYSE/NASDAQ",
+  sym:"AAPL",exch:"NYSE/NASDAQ",
   sDoy:120,eDoy:229,chartOffset:0,dir:"long",drag:false,anc:0,
   byYear:{},availYrs:[],selectedYrs:new Set(),
   drStart:{y:2017,m:0,d:1},drEnd:{y:2026,m:11,d:24},
@@ -137,7 +133,7 @@ async function linkDiskDBFile(){
     await writeLinkedDBFile();
     const btn = document.getElementById("btnAutoFile");
     if(btn){ btn.textContent = "✅ Auto-Save: " + handle.name; btn.style.background = "#dcfce7"; }
-    alert("Conectat! Toate companiile descărcate se salvează acum automat direct în " + handle.name);
+    alert("Conectat! Toate companiile se salvează automat direct în " + handle.name);
   }catch(e){}
 }
 
@@ -145,15 +141,6 @@ st.dbReady = (async ()=>{
   if(typeof SP500_PRELOADED_DB !== "undefined"){
     Object.keys(SP500_PRELOADED_DB).forEach(sym=>{ st.cache[sym]=slimToPack(SP500_PRELOADED_DB[sym]); });
   }
-  try{
-    const slimRaw=localStorage.getItem("seasonax_sp500_slim_v4");
-    if(slimRaw){
-      const obj=JSON.parse(slimRaw);
-      Object.keys(obj).forEach(sym=>{ if(!st.cache[sym]) st.cache[sym]=slimToPack(obj[sym]); });
-      await saveAllToDB();
-      localStorage.removeItem("seasonax_sp500_slim_v4");
-    }
-  }catch(e){}
   try{
     const db = await openSeasonaxDB();
     await new Promise(res=>{
@@ -165,11 +152,8 @@ st.dbReady = (async ()=>{
         if(cursor){
           if(cursor.key === "__FILE_HANDLE__"){
             linkedFileHandle = cursor.value;
-          } else {
-            const dbPack = slimToPack(cursor.value);
-            if(!st.cache[cursor.key] || (dbPack.ts||0) > (st.cache[cursor.key].ts||0)){
-              st.cache[cursor.key] = dbPack;
-            }
+          } else if(!st.cache[cursor.key]){
+            st.cache[cursor.key] = slimToPack(cursor.value);
           }
           cursor.continue();
         } else {
@@ -196,12 +180,12 @@ function switchView(v){
   document.getElementById("tabChart").className="nav-tab"+(v==="chart"?" active":"");
   document.getElementById("tabScreener").className="nav-tab"+(v==="screener"?" active":"");
 
-  // Dacă treci pe tab-ul Seasonal Chart și nu e încărcat un simbol prin URL, preia filtrul curent din Screener
   if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
     const scrCyc = document.getElementById("scrCycle")?.value || "all";
     const scrYrs = parseInt(document.getElementById("scrYears")?.value || "15", 10);
     const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
-    loadLive(st.sym || "SPY", undefined, undefined, scrDir, scrYrs, scrCyc);
+    const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
+    loadLive(firstSym, undefined, undefined, scrDir, scrYrs, scrCyc);
   }
 }
 
@@ -210,46 +194,25 @@ function getSelectedDataSource(){
   return el ? el.value : "auto";
 }
 
-function parseStooqCsv(csv){
-  if(!csv || !csv.includes("Date,Open")) return null;
-  const lines = csv.trim().split("\n");
-  if(lines.length < 150) return null;
+function parseYahooJson(rawTxt){
+  const json = JSON.parse(rawTxt);
+  const res = json?.chart?.result?.[0];
+  if(!res || !res.timestamp || !res.indicators?.quote?.[0]?.close) return null;
+  const tsArr = res.timestamp;
+  const closeArr = res.indicators.quote[0].close;
   const byYr = {};
-  for(let i=1; i<lines.length; i++){
-    const cols = lines[i].split(",");
-    if(cols.length < 5) continue;
-    const dtStr = cols[0].trim(), close = parseFloat(cols[4]);
-    if(!dtStr || isNaN(close)) continue;
-    const p = dtStr.split("-"), yr = parseInt(p[0],10), mo = parseInt(p[1],10), dy = parseInt(p[2],10);
-    if(yr < 2002) continue;
+  for(let i=0; i<tsArr.length; i++){
+    const close = closeArr[i];
+    if(close == null || isNaN(close)) continue;
+    const d = new Date(tsArr[i] * 1000);
+    const yr = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, dy = d.getUTCDate();
+    if(yr < 1970) continue;
     const doy = dateToDoy(yr,mo,dy), label = String(dy).padStart(2,"0")+" "+mNames[mo-1]+" "+yr;
     if(!byYr[yr]) byYr[yr] = [];
     byYr[yr].push({doy, dt:label, c:Math.round(close*100)/100});
   }
   if(Object.keys(byYr).length < 2) return null;
   return {byYr, meta:{exchange:"NYSE/NASDAQ", currency:"USD"}, ts:Date.now()};
-}
-
-function parseYahooJson(rawTxt){
-  const json = JSON.parse(rawTxt);
-  const res = json?.chart?.result?.[0];
-  if(!res || !res.timestamp || !res.indicators?.quote?.[0]?.close) return null;
-  const tsArr = res.timestamp;
-  const adjArr = res.indicators?.adjclose?.[0]?.adjclose || res.indicators.quote[0].close;
-  const byYr = {};
-  for(let i=0; i<tsArr.length; i++){
-    const close = adjArr[i];
-    if(close == null || isNaN(close)) continue;
-    const d = new Date(tsArr[i] * 1000);
-    const yr = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, dy = d.getUTCDate();
-    if(yr < 2002) continue;
-    const doy = dateToDoy(yr,mo,dy), label = String(dy).padStart(2,"0")+" "+mNames[mo-1]+" "+yr;
-    if(!byYr[yr]) byYr[yr] = [];
-    byYr[yr].push({doy, dt:label, c:Math.round(close*100)/100});
-  }
-  if(Object.keys(byYr).length < 2) return null;
-  const exch = res.meta?.exchangeName || "NYSE/NASDAQ";
-  return {byYr, meta:{exchange:exch, currency:res.meta?.currency || "USD"}, ts:Date.now()};
 }
 
 async function fetchWithTimeout(url, ms=5000){
@@ -267,76 +230,32 @@ async function fetchWithTimeout(url, ms=5000){
 }
 
 async function fetchFromFreeWeb(sym){
-  const ySym = sym.includes("/") ? sym.replace("/","-") : sym.replace(".","-");
-  const p1 = Math.floor(new Date("2002-01-01T00:00:00Z").getTime() / 1000);
+  const ySym = sym === "XAU/USD" ? "GC=F" : (sym === "EUR/USD" ? "EURUSD=X" : (sym === "BTC/USD" ? "BTC-USD" : sym.replace(".","-")));
+  const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
   const p2 = Math.floor(Date.now() / 1000);
   const yahooUrl = ["https://","query1.finance","about:sanitized",encodeURIComponent(ySym),"?period1=",p1,"&period2=",p2,"&interval=1d"].join("");
 
-  const stooqSym = sym.includes("/") ? sym.replace("/","").toLowerCase() : (sym.replace(".","-").toLowerCase() + ".us");
-  const stooqUrl = ["https://","stooq",".com/q/d/l/?s=",encodeURIComponent(stooqSym),"&i=d"].join("");
-
   const pCors = ["https://","corsproxy",".io/?"].join("");
   const pAll  = ["https://","api.allorigins",".win/raw?url="].join("");
-  const pCode = ["https://","api.codetabs",".com/v1/proxy?quest="].join("");
-
-  const tasks = [
-    fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-    fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-    fetchWithTimeout(pCode + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-    fetchWithTimeout(pCors + encodeURIComponent(stooqUrl), 5000).then(t=>{ const p=parseStooqCsv(t); if(!p) throw 0; return p; }),
-    fetchWithTimeout(pCode + encodeURIComponent(stooqUrl), 5000).then(t=>{ const p=parseStooqCsv(t); if(!p) throw 0; return p; })
-  ];
 
   try{
-    return await Promise.any(tasks);
+    return await Promise.any([
+      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
+      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
+    ]);
   }catch(e){
     return null;
   }
 }
 
-async function fetchFromTwelveData(sym){
-  st.apiCallTimestamps.push(Date.now());
-  const host=["https://","api.","twelvedata",".com"].join("");
-  const base="/time_"+"series?symbol="+encodeURIComponent(sym)+"&interval=1day&outputsize=5000&order=ASC&apikey="+API_KEY;
-  const res=await fetch(host+base);
-  const data=await res.json();
-  if(data.status==="error"||!data.values||!data.values.length){
-    throw new Error(data.message||"Limită API atinsă pentru "+sym);
-  }
-  const byYr={};
-  for(const row of data.values){
-    const dtStr=row.datetime,close=parseFloat(row.close);
-    if(!dtStr||isNaN(close))continue;
-    const p=dtStr.split("-"),yr=parseInt(p[0],10),mo=parseInt(p[1],10),dy=parseInt(p[2],10);
-    if(yr<2002)continue;
-    const doy=dateToDoy(yr,mo,dy),label=String(dy).padStart(2,"0")+" "+mNames[mo-1]+" "+yr;
-    if(!byYr[yr])byYr[yr]=[];
-    byYr[yr].push({doy,dt:label,c:Math.round(close*100)/100});
-  }
-  return {byYr, meta:data.meta||{}, ts:Date.now()};
-}
-
 async function fetchSymbolSeries(sym, forceRefresh=false){
   if(st.dbReady) await st.dbReady;
-  if(!forceRefresh && isCacheFresh(sym)) return st.cache[sym];
+  if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
 
-  const srcMode = getSelectedDataSource();
-  let pack = null;
-
-  if(srcMode === "stooq" || srcMode === "auto"){
-    pack = await fetchFromFreeWeb(sym);
-  }
-  if(!pack && (srcMode === "td" || srcMode === "auto")){
-    try{
-      pack = await fetchFromTwelveData(sym);
-    }catch(err){
-      if(st.cache[sym]) return st.cache[sym];
-      throw err;
-    }
-  }
+  const pack = await fetchFromFreeWeb(sym);
   if(!pack){
-    if(st.cache[sym]) return st.cache[sym];
-    throw new Error("Nu s-au putut prelua datele pentru " + sym);
+    if(hasAnyCache(sym)) return st.cache[sym];
+    throw new Error("Simbolul " + sym + " nu este în baza de date locală.");
   }
 
   st.cache[sym] = pack;
@@ -352,17 +271,15 @@ async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,custo
   if(customEDoy!==undefined)st.eDoy=customEDoy;
   if(customDir!==undefined){st.dir=customDir;updB();}
 
-  // Preia automat filtrul din Screener dacă nu a fost specificat explicit
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
   const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "15", 10));
 
-  const cached = isCacheFresh(sym);
   badge.style.background="#fef3c7";badge.style.color="#92400e";
-  badge.textContent=cached ? ("⚡ DB Local (<24h): "+sym+"...") : ("⏳ Se încarcă "+sym+"...");
+  badge.textContent="⚡ Se încarcă "+sym+"...";
   try{
     const pack=await fetchSymbolSeries(sym);
     const validYrs=Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140).sort((a,b)=>a-b);
-    st.exch=(pack.meta.exchange||"LIVE")+" • "+(pack.meta.currency||"USD");st.byYear=pack.byYr;st.availYrs=validYrs;
+    st.exch=(pack.meta.exchange||"NYSE/NASDAQ")+" • "+(pack.meta.currency||"USD");st.byYear=pack.byYr;st.availYrs=validYrs;
     const baseYrs=validYrs.filter(y=>y<=2025);
     let sliceYrs=baseYrs.slice(-activeYrsCnt);
     if(activeCycle && activeCycle!=="all")sliceYrs=sliceYrs.filter(y=>matchesElectionCycle(y,activeCycle));
@@ -374,7 +291,10 @@ async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,custo
     renderYearCheckboxes();
     if(typeof highlightCycleOption === "function") highlightCycleOption(activeCycle);
     badge.style.background="#dcfce7";badge.style.color="#166534";
-    badge.textContent=(cached?"⚡ DB Local (<24h): ":"● Date Reale Live: ")+sym+" ("+sliceYrs.length+" ani selectați)";
+    badge.textContent="● DB Online: "+sym+" ("+sliceYrs.length+" ani selectați)";
     calc();
-  }catch(err){badge.style.background="#fee2e2";badge.style.color="#991b1b";badge.textContent="❌ "+err.message;}
+  }catch(err){
+    badge.style.background="#fef3c7";badge.style.color="#92400e";
+    badge.textContent="⚠️ "+err.message;
+  }
 }
