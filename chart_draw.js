@@ -1,6 +1,18 @@
+function fmtDoyLabel(doy){
+  const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const days = [31,28,31,30,31,30,31,31,30,31,30,31];
+  let d = ((doy % 365) + 365) % 365, m = 0;
+  while(m < 11 && d >= days[m]){ d -= days[m]; m++; }
+  return String(d + 1).padStart(2, "0") + " " + names[m];
+}
+
 function drawMain(sxArr, alArr, viewAnchor){
   const box = document.getElementById("mC");
   if(!box) return;
+  if(viewAnchor === undefined || viewAnchor === null){
+    viewAnchor = st.viewStartDoy !== undefined ? st.viewStartDoy : (st.sDoy - 140 + 365) % 365;
+  }
+
   const W = Math.max(600, box.clientWidth || 900);
   const H = box.clientHeight || 330;
   const padL = 42, padR = 16, padT = 16, padB = 26;
@@ -17,7 +29,7 @@ function drawMain(sxArr, alArr, viewAnchor){
   const xOf = idx => padL + (idx / 364) * plotW;
   const yOf = val => padT + ((maxV - val) / (maxV - minV)) * plotH;
 
-  // Calculăm poziția celor 2 linii verticale paralele pe axa X fixă
+  // Poziția celor 2 linii verticale paralele pe axa X fixă
   const sIdx = (st.sDoy - viewAnchor + 365) % 365;
   const eIdx = (st.eDoy - viewAnchor + 365) % 365;
   const xS = xOf(sIdx);
@@ -33,7 +45,6 @@ function drawMain(sxArr, alArr, viewAnchor){
     `;
   }
 
-  // Linii orizontale Y + linia de bază 100
   let gridLines = "";
   const steps = 5;
   for(let i = 0; i <= steps; i++){
@@ -45,16 +56,16 @@ function drawMain(sxArr, alArr, viewAnchor){
   const y100 = yOf(100);
   gridLines += `<line x1="${padL}" y1="${y100.toFixed(1)}" x2="${padL + plotW}" y2="${y100.toFixed(1)}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3"/>`;
 
-  // Etichetele lunilor fixe pe axa X
-  let monthLabels = "";
+  const mShort = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   const monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  let monthLabels = "";
   for(let k = 0; k < 365; k++){
     const doy = (viewAnchor + k) % 365;
     const mIdx = monthStarts.indexOf(doy);
     if(mIdx !== -1){
       const x = xOf(k);
       monthLabels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#f8fafc" stroke-width="1"/>`;
-      monthLabels += `<text x="${(x + 14).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#64748b">${mNames[mIdx]}</text>`;
+      monthLabels += `<text x="${(x + 14).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#64748b">${mShort[mIdx]}</text>`;
     }
   }
 
@@ -69,7 +80,6 @@ function drawMain(sxArr, alArr, viewAnchor){
       ${selHighlight}
       <polyline fill="none" stroke="#4f46e5" stroke-width="1.65" points="${ptsAl}"/>
       <polyline fill="none" stroke="#009bb0" stroke-width="1.85" points="${ptsSx}"/>
-      <!-- Cele 2 linii verticale paralele de selecție -->
       <line x1="${xS.toFixed(1)}" y1="${padT}" x2="${xS.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
       <line x1="${xE.toFixed(1)}" y1="${padT}" x2="${xE.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
       <line id="hoverLine" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2" style="display:none"/>
@@ -106,18 +116,16 @@ function drawMain(sxArr, alArr, viewAnchor){
     }
     if(tip){
       tip.style.display = "block";
-      tip.textContent = `${doyToStr(doy)}: SX ${sxArr[idx].toFixed(2)} | 4Y ${alArr[idx].toFixed(2)}`;
+      tip.textContent = `${fmtDoyLabel(doy)}: SX ${sxArr[idx].toFixed(2)} | 4Y ${alArr[idx].toFixed(2)}`;
       const rect = box.getBoundingClientRect();
       const leftPx = Math.min(rect.width - 170, Math.max(10, e.clientX - rect.left + 10));
       tip.style.left = leftPx + "px";
       tip.style.top = "8px";
     }
-    if(st.drag){
-      if(doy !== st.anc){
-        st.sDoy = st.anc;
-        st.eDoy = doy;
-        calc();
-      }
+    if(st.drag && doy !== st.anc){
+      st.sDoy = st.anc;
+      st.eDoy = doy;
+      calc();
     }
   };
 
@@ -142,7 +150,6 @@ function drawSub(trades){
     return;
   }
 
-  // 1. Cumulative Profit Chart (Seasonax vs 4Y Alpha)
   const cW = Math.max(300, cumBox.clientWidth || 450);
   const cH = cumBox.clientHeight || 155;
   const pL = 36, pR = 12, pT = 12, pB = 22;
@@ -179,7 +186,6 @@ function drawSub(trades){
     <polyline fill="none" stroke="#009bb0" stroke-width="1.7" points="${cPtsSx}"/>
   </svg>`;
 
-  // 2. Individual Returns Bar Chart (Seasonax vs 4Y Alpha)
   const bW = Math.max(300, barBox.clientWidth || 450);
   const bH = barBox.clientHeight || 155;
   const bAll = trades.flatMap(t => [t.pct, t.quantPct, 0]);
@@ -199,13 +205,11 @@ function drawSub(trades){
   let bars = "";
   trades.forEach((t, i) => {
     const centerX = pL + (i + 0.5) * slotW;
-    // Bara Seasonax
     const ySx = t.pct >= 0 ? byOf(t.pct) : y0;
     const hSx = Math.max(1, Math.abs(byOf(t.pct) - y0));
     const colSx = t.pct >= 0 ? "#009bb0" : "#e0483e";
     bars += `<rect x="${(centerX - barW - 0.5).toFixed(1)}" y="${ySx.toFixed(1)}" width="${barW.toFixed(1)}" height="${hSx.toFixed(1)}" fill="${colSx}"/>`;
 
-    // Bara 4Y Alpha
     const yAl = t.quantPct >= 0 ? byOf(t.quantPct) : y0;
     const hAl = Math.max(1, Math.abs(byOf(t.quantPct) - y0));
     const colAl = t.quantPct >= 0 ? "#4f46e5" : "#f43f5e";
