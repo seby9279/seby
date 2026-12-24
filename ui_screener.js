@@ -1,12 +1,21 @@
 document.getElementById("screenerView").innerHTML = `
   <div class="scr-banner"><h2>Seasonality Screener</h2><p>Spot better seasonal opportunities faster across all S&amp;P 500 companies. It only takes one click.</p></div>
   <div class="scr-sx-wrap">
-    <div><span class="tag-sx">SEASONAX FILTERS</span> <span style="font-size:11px;color:#64748b;margin-left:6px">Parametri clasici de sezonalitate anuală &amp; ciclu electoral</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
+      <div><span class="tag-sx">SEASONAX FILTERS</span> <span style="font-size:11px;color:#64748b;margin-left:6px">Parametri clasici de sezonalitate anuală &amp; ciclu electoral</span></div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;background:#f8fafc;border:1px solid #cbd5e1;padding:4px 8px;border-radius:5px">
+        <span style="font-size:11px;font-weight:700;color:#334155">📁 Profiluri:</span>
+        <select id="scrProfileSel" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:600;min-width:145px" onchange="applyScreenerProfile(this.value)"><option value="">-- Alege profil --</option></select>
+        <button class="btn" style="padding:3px 8px;background:#009bb0;color:#fff;border-color:#009bb0" onclick="saveCurrentProfile()">💾 Save Profile</button>
+        <button class="btn" style="padding:3px 7px;color:#e0483e" onclick="deleteCurrentProfile()" title="Șterge profilul selectat">🗑</button>
+        <button class="btn" id="btnGhSync" style="padding:3px 8px;border-color:#4f46e5;color:#4f46e5" onclick="setupGithubToken()" title="Conectează GitHub pentru sincronizare pe orice dispozitiv">🔑 Cloud Sync</button>
+      </div>
+    </div>
     <div class="scr-filters">
       <div class="sf-grp"><label>Market ⓘ</label><select id="scrMarket"><option value="all">S&P 500 (All Companies)</option><option value="cached">⚡ Cached Only (&lt;24h • Instant)</option><option value="top50">S&P 500 — Top 50 Mega-Cap</option><option value="tech">S&P 500 — Information Technology</option><option value="fin">S&P 500 — Financials</option><option value="hc">S&P 500 — Health Care</option><option value="cons">S&P 500 — Consumer &amp; Retail</option><option value="ind">S&P 500 — Industrials &amp; Energy</option></select></div>
       <div class="sf-grp"><label>Start date ⓘ</label><input type="date" id="scrStartDate" value="2026-12-24"></div>
       <div class="sf-grp"><label>Examination period ⓘ</label><select id="scrYears"><option value="10">10 years</option><option value="15">15 years</option><option value="20" selected>20 years</option><option value="25">25 years</option><option value="30">30 years</option><option value="35">35 years</option><option value="40">40 years</option><option value="45">45 years</option><option value="50">50 years</option><option value="99">All years (Max)</option></select></div>
-      <div class="sf-grp"><label>Time period ⓘ</label><select id="scrDays"><option value="1-30">1 - 30 days</option><option value="31-60">31 - 60 days</option><option value="61-90" selected>61 - 90 days</option><option value="91-120">91 - 120 days</option></select></div>
+      <div class="sf-grp"><label>Time period ⓘ</label><select id="scrDays"><option value="1-30">1 - 30 days</option><option value="31-60">31 - 60 days</option><option value="61-90" selected>61 - 90 days</option><option value="1-90">1 - 90 days</option><option value="91-120">91 - 120 days</option></select></div>
       <div class="sf-grp"><label>U.S. election cycle ⓘ</label><select id="scrCycle"><option value="all" selected>All years</option><option value="elec">Election years</option><option value="post">Post-election years</option><option value="mid">Midterm years</option><option value="pre">Pre-election years</option></select></div>
       <div class="sf-grp"><label>Filter win % ⓘ</label><select id="scrWinFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="75">&gt;= 75%</option><option value="80">&gt;= 80%</option><option value="90">&gt;= 90%</option></select></div>
       <div class="sf-grp"><label>Direction ⓘ</label><div class="dir-radios"><label><input type="radio" name="scrDir" value="long" checked> Long</label><label><input type="radio" name="scrDir" value="short"> Short</label><button class="btn teal-solid" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button></div></div>
