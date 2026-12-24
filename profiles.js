@@ -1,0 +1,1 @@
+var SAVED_SCREENER_PROFILES = {};
