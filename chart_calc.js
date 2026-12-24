@@ -45,36 +45,41 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
     return 0.75 + 0.55 * Math.exp(-0.30 * age);
   });
 
+  // Construim matricea zilnică (0..364) pentru fiecare an selectat
+  const yrDaily = yrs.map(yr => {
+    const arr = st.byYear[yr];
+    if(!arr || !arr.length) return null;
+    const dArr = new Array(365).fill(null);
+    let lastC = arr[0].c;
+    let ptr = 0;
+    for(let d = 0; d < 365; d++){
+      while(ptr < arr.length && arr[ptr].doy <= d){
+        lastC = arr[ptr].c;
+        ptr++;
+      }
+      dArr[d] = lastC;
+    }
+    return dArr;
+  });
+
   const sxArr = new Array(365).fill(100);
   const alArr = new Array(365).fill(100);
 
   for(let k = 1; k < 365; k++){
     const prevDoy = (anchorDoy + k - 1) % 365;
     const currDoy = (anchorDoy + k) % 365;
-    const yrStep = Math.floor((anchorDoy + k) / 365) - Math.floor((anchorDoy + k - 1) / 365);
 
     let sumSx = 0, cntSx = 0;
     let sumAl = 0, wSumAl = 0;
 
     for(let i = 0; i < totalYrs; i++){
-      const y0 = yrs[i];
-      const y1 = y0 + yrStep;
-      const arr0 = st.byYear[y0];
-      const arr1 = st.byYear[y1];
-      if(!arr0 || !arr1 || !arr0.length || !arr1.length) continue;
+      const dArr = yrDaily[i];
+      if(!dArr) continue;
+      // La trecerea peste Revelion (31 Dec -> 1 Jan), păstrăm continuitatea intra-anuală Seasonax
+      if(currDoy === 0) continue;
 
-      let p0 = null;
-      for(let j = arr0.length - 1; j >= 0; j--){
-        if(arr0[j].doy <= prevDoy){ p0 = arr0[j].c; break; }
-      }
-      if(p0 === null) p0 = arr0[0].c;
-
-      let p1 = null;
-      for(let j = arr1.length - 1; j >= 0; j--){
-        if(arr1[j].doy <= currDoy){ p1 = arr1[j].c; break; }
-      }
-      if(p1 === null) p1 = arr1[0].c;
-
+      const p0 = dArr[prevDoy];
+      const p1 = dArr[currDoy];
       if(p0 > 0 && p1 > 0){
         const r = (p1 / p0) - 1;
         sumSx += r;
@@ -114,7 +119,7 @@ function calc(){
 
   const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
 
-  // Renormalizăm ambele curbe astfel încât ambele să treacă prin 100 exact la linia de start (st.sDoy)
+  // Renormalizăm ambele curbe astfel încât să treacă prin 100 exact la linia de start (st.sDoy)
   const startIdx = (st.sDoy - viewAnchor + 365) % 365;
   const baseSx = sxArr[startIdx] || 100;
   const baseAl = alArr[startIdx] || 100;
