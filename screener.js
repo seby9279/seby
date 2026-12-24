@@ -79,12 +79,26 @@ function sortScreenerBy(col){
 
 function applyScrSort(){
   const col=st.scrSortCol,m=st.scrSortAsc?1:-1;
-  st.scrResults.sort((a,b)=>typeof a[col]==="string"?a[col].localeCompare(b[col])*m:(a[col]-b[col])*m);
+  st.scrResults.sort((a,b)=>{
+    if(typeof a[col]==="string") return a[col].localeCompare(b[col])*m;
+    const diff = (a[col]-b[col])*m;
+    if(Math.abs(diff) < 0.001 && col === "rOdds") return (b.qRet - a.qRet);
+    return diff;
+  });
 }
 
 function changeScrPage(delta){
   st.scrPage = Math.max(1, (st.scrPage || 1) + delta);
   renderScreenerTable();
+}
+
+function getLatestClosePrice(pack){
+  const yrs = Object.keys(pack.byYr).map(Number).sort((a,b)=>b-a);
+  for(const y of yrs){
+    const arr = pack.byYr[y];
+    if(arr && arr.length) return arr[arr.length-1].c;
+  }
+  return 0;
 }
 
 function calcAlphaMetricsForSymbol(pack, startDoy, dur, dir, cycleVal, examYrs){
@@ -195,7 +209,12 @@ function evaluateSymbol(item, pack, startDoy, daysRange, dir, cycleVal, examYrs)
     if(!bestForSymbol || cand.sharpe > bestForSymbol.sharpe) bestForSymbol = cand;
   }
   if(bestForSymbol){
-    Object.assign(bestForSymbol, calcAlphaMetricsForSymbol(pack, startDoy, bestForSymbol.days, dir, cycleVal, examYrs));
+    const alpha = calcAlphaMetricsForSymbol(pack, startDoy, bestForSymbol.days, dir, cycleVal, examYrs);
+    Object.assign(bestForSymbol, alpha);
+    const curP = getLatestClosePrice(pack);
+    bestForSymbol.curPrice = curP;
+    bestForSymbol.sxTarget = curP > 0 ? curP * (1 + (bestForSymbol.avg / 100) * dm) : 0;
+    bestForSymbol.qTarget  = curP > 0 ? curP * (1 + ((bestForSymbol.qRet || 0) / 100) * dm) : 0;
   }
   return bestForSymbol;
 }
