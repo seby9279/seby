@@ -72,7 +72,6 @@ function calc(){
   setTxt("wLbl",doyToStr(sD)+" – "+doyToStr(eD));
   setTxt("sW",doyToStr(sD)+" – "+doyToStr(eD));
 
-  // Centrează fereastra exact în mijlocul graficului de 365 de zile (exact ca în Seasonax)
   const midOffset = Math.floor((365 - cdays) / 2);
   const viewStartDoy = (sD - midOffset + 365 + (st.chartOffset || 0)) % 365;
   st.viewStartDoy = viewStartDoy;
@@ -91,7 +90,6 @@ function calc(){
   const rawRatio=(revY.length>=2&&sw>0&&slr>0)?(c1Lr/(slr/sw)):1.0;
   const vFac=Math.max(0.75,Math.min(1.25,Math.sqrt(rawRatio)));
 
-  // Curbe continue pe 365 de zile, normalizate la 100 exact la data de start a ferestrei (sD = 100)
   let crv=new Array(365).fill(0),acCrv=new Array(365).fill(0),acWsum=0,validCrvCnt=0;
   revY.forEach((y,idx)=>{
     if(wraps && !st.byYear[y+1]) return;
@@ -116,7 +114,9 @@ function calc(){
     acCrv = acCrv.map(() => 100);
   }
 
-  const dm=st.dir==="long"?1:-1;let dailyCum=[100],eq=100,rows=[],rets=[],qRets=[],qPts=[],qWts=[],tdList=[];
+  const dm=st.dir==="long"?1:-1;
+  let dailyCum=[100],acDailyCum=[100],eq=100,acEq=100;
+  let rows=[],rets=[],qRets=[],qPts=[],qWts=[],tdList=[];
   let qLogSum=0,qWSum=0;
   allY.forEach((y,yIdx)=>{
     const y2=wraps?y+1:y;
@@ -127,7 +127,13 @@ function calc(){
     const p1=a1[i1].c,p2=a2[i2].c,df=(p2-p1)*dm,pct=((p2-p1)/p1)*100*dm;
     tdList.push(wraps?(a1.length-i1+i2):i2-i1);
     const slice=wraps?[...a1.slice(i1),...a2.slice(0,i2+1)]:a1.slice(i1,i2+1);
-    for(let i=1;i<slice.length;i++){eq=eq*(1+((slice[i].c-slice[i-1].c)/slice[i-1].c)*dm);dailyCum.push(eq);}
+    for(let i=1;i<slice.length;i++){
+      const dRet = ((slice[i].c-slice[i-1].c)/slice[i-1].c)*dm;
+      eq = eq * (1 + dRet);
+      acEq = acEq * (1 + dRet * vFac);
+      dailyCum.push(eq);
+      acDailyCum.push(acEq);
+    }
     let mr=0,md=0;slice.forEach(pt=>{const mv=((pt.c-p1)/p1)*100*dm;if(mv>mr)mr=mv;if(mv<md)md=mv;});
 
     const recIdx=allY.length-1-yIdx;
@@ -222,5 +228,5 @@ function calc(){
   const tB=document.getElementById("tB");
   if(tB)tB.innerHTML=rows.map(r=>{const c=r.pct>=0?"pos":"neg",qc=r.qPct>=0?"pos":"neg";return"<tr><td>"+r.sd+"</td><td>"+r.sp+"</td><td>"+r.ed+"</td><td>"+r.ep+"</td><td class='pos'>"+r.mr+"</td><td class='neg'>"+r.md+"</td><td class='"+c+"'>"+r.pt+"</td><td class='"+c+"' style='font-weight:800;font-size:12.5px'>"+fmtPct(r.pct)+"</td><td class='td-al "+qc+"' style='font-weight:800;font-size:12.5px'>"+fmtPct(r.qPct)+"</td><td class='td-al' style='color:#475569'>"+r.vFac.toFixed(2)+"x</td><td class='td-al' style='font-weight:700;color:"+(r.hit?"#009bb0":"#e0483e")+"'>"+(r.hit?"✅ Hit":"❌ Miss")+"</td></tr>";}).join("");
   drawMain(crv,acCrv,winStartIdx,winEndIdx,viewStartDoy);
-  drawSub(dailyCum,rows);
+  drawSub(dailyCum,acDailyCum,rows);
 }
