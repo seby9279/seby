@@ -25,7 +25,6 @@ function toggleFlt(){document.getElementById("fltBar").classList.toggle("open");
 function toggleDR(){document.getElementById("drPop").classList.toggle("open");closePatPop()}
 function closeDR(){document.getElementById("drPop").classList.remove("open")}
 
-// --- POP-UP CALENDAR START / END PENTRU SELECȚIA PATTERN-ULUI ---
 let patTmpS = 120, patTmpE = 229;
 
 function togglePatPop(){
@@ -138,8 +137,8 @@ function renderCals(){
 }
 function pickDay(side,d){(side==="s"?st.drStart:st.drEnd).d=d;renderCals()}
 function setPresetYrs(n){
-  const base=st.availYrs.filter(y=>y<=2025);const sub=base.slice(-n);
-  st.drStart={y:sub[0]||st.availYrs[0],m:0,d:1};st.drEnd={y:sub[sub.length-1]||2025,m:11,d:31};
+  const sub=st.availYrs.slice(-n);
+  st.drStart={y:sub[0]||st.availYrs[0],m:0,d:1};st.drEnd={y:sub[sub.length-1]||st.availYrs[st.availYrs.length-1],m:11,d:31};
   syncCalDropdowns();renderCals();
 }
 function applyDR(){
@@ -160,8 +159,7 @@ function setAllYrs(all){
   renderYearCheckboxes();calc();
 }
 function filterCycle(type){
-  const base=st.availYrs.filter(y=>y<=2025);
-  st.selectedYrs=new Set(base.filter(y=>{
+  st.selectedYrs=new Set(st.availYrs.filter(y=>{
     if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
     if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
     if(type==="mid")return y%4===2;if(type==="pre")return y%4===3;
