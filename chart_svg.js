@@ -1,13 +1,14 @@
 function drawMain(crv,acCrv,x1,x2,viewStartDoy){
   const el=document.getElementById("mC");if(!el)return;
-  const W=el.clientWidth||960,H=330,pL=42,pR=14,pT=14,pB=24,gW=W-pL-pR,gH=H-pT-pB;
+  const W=el.clientWidth||960,H=330,pL=44,pR=16,pT=16,pB=26,gW=W-pL-pR,gH=H-pT-pB;
   const allPts=[...crv,...acCrv],mn=Math.min(...allPts)-1.5,mx=Math.max(...allPts)+1.5,rng=mx-mn||1;
   const xOf=d=>pL+(d/364)*gW,yOf=v=>pT+gH-((v-mn)/rng)*gH;
 
   let grid="",step=(mx-mn)>45?10:((mx-mn)>20?5:2.5);
   for(let v=Math.ceil(mn/step)*step;v<=mx;v+=step){
     const y=yOf(v);
-    grid+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="${Math.abs(v-100)<0.01?'#94a3b8':'#f1f5f9'}" stroke-dasharray="${Math.abs(v-100)<0.01?'3,3':''}"/>`;
+    const isBase = Math.abs(v-100)<0.01;
+    grid+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="${isBase?'#94a3b8':'#f1f5f9'}" stroke-dasharray="${isBase?'3,3':''}"/>`;
     grid+=`<text x="${pL-6}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="10">${v.toFixed(0)}</text>`;
   }
 
@@ -71,12 +72,17 @@ function drawMain(crv,acCrv,x1,x2,viewStartDoy){
 
 window.addEventListener("mouseup", () => { st.drag = false; });
 
-function drawSub(cum,rows){
+function drawSub(cum,acCum,rows){
   const cEl=document.getElementById("cumC");
   if(cEl&&cum.length>1){
-    const W=cEl.clientWidth||450,H=155,pL=36,pR=10,pT=10,pB=22,gW=W-pL-pR,gH=H-pT-pB;
-    const mn=Math.min(...cum)-2,mx=Math.max(...cum)+2,rng=mx-mn||1;
+    const cHdr = cEl.previousElementSibling;
+    if(cHdr){
+      cHdr.innerHTML = `Cumulative profit &nbsp;<span style="color:#009bb0;font-weight:800">●</span> vs <span style="color:#4f46e5;font-weight:800">●</span> <b style="color:#4f46e5">4Y Alpha</b>`;
+    }
+    const W=cEl.clientWidth||450,H=155,pL=38,pR=12,pT=12,pB=22,gW=W-pL-pR,gH=H-pT-pB;
+    const both=[...cum,...(acCum||cum)],mn=Math.min(...both)-2,mx=Math.max(...both)+2,rng=mx-mn||1;
     const pts=cum.map((v,i)=>(i===0?"M":"L")+(pL+(i/(cum.length-1))*gW).toFixed(1)+","+(pT+gH-((v-mn)/rng)*gH).toFixed(1)).join(" ");
+    const acPts=(acCum&&acCum.length===cum.length)?acCum.map((v,i)=>(i===0?"M":"L")+(pL+(i/(acCum.length-1))*gW).toFixed(1)+","+(pT+gH-((v-mn)/rng)*gH).toFixed(1)).join(" "):"";
     let yLbl="",stY=Math.max(10,Math.round((mx-mn)/4));
     for(let v=Math.ceil(mn/stY)*stY;v<=mx;v+=stY){
       const y=pT+gH-((v-mn)/rng)*gH;
@@ -89,24 +95,50 @@ function drawSub(cum,rows){
         xLbl+=`<text x="${x}" y="${H-5}" text-anchor="middle" fill="#64748b" font-size="9">${String(r.yr).slice(-2)}</text>`;
       }
     });
-    cEl.innerHTML=`<svg width="${W}" height="${H}">${yLbl}${xLbl}<path d="${pts}" fill="none" stroke="#009bb0" stroke-width="1.8"/></svg>`;
+    cEl.innerHTML=`<svg width="${W}" height="${H}">${yLbl}${xLbl}<path d="${pts}" fill="none" stroke="#009bb0" stroke-width="1.9"/>${acPts?`<path d="${acPts}" fill="none" stroke="#4f46e5" stroke-width="1.8"/>`:""}</svg>`;
   }
 
   const bEl=document.getElementById("barC");
   if(bEl&&rows.length){
-    const W=bEl.clientWidth||450,H=155,pL=36,pR=10,pT=10,pB=22,gW=W-pL-pR,gH=H-pT-pB;
-    const vals=rows.map(r=>r.pct),mx=Math.max(10,...vals),mn=Math.min(0,...vals),rng=mx-mn||1,zY=pT+gH-((0-mn)/rng)*gH;
-    const bw=Math.max(4,Math.min(28,(gW/rows.length)*0.62)),stepX=Math.max(1,Math.ceil(rows.length/10));
+    const bHdr = bEl.previousElementSibling;
+    if(bHdr){
+      bHdr.innerHTML = `Individual returns &nbsp;<span style="color:#009bb0;font-weight:800">■</span> vs <span style="color:#4f46e5;font-weight:800">■</span> <b style="color:#4f46e5">4Y Alpha</b>`;
+    }
+    const W=bEl.clientWidth||450,H=155,pL=38,pR=12,pT=18,pB=22,gW=W-pL-pR,gH=H-pT-pB;
+    const allV=[...rows.map(r=>r.pct),...rows.map(r=>r.qPct)];
+    const mx=Math.max(10,...allV)*1.15,mn=Math.min(0,...allV)*1.15,rng=mx-mn||1,zY=pT+gH-((0-mn)/rng)*gH;
+    const grpW=gW/rows.length;
+    const bw=Math.max(5,Math.min(26,grpW*0.36));
+    const stepX=Math.max(1,Math.ceil(rows.length/10));
     let bars=`<line x1="${pL}" y1="${zY}" x2="${W-pR}" y2="${zY}" stroke="#cbd5e1"/>`;
-    [mx,0,mn].forEach(v=>{
+    [mx/1.15,0,mn/1.15].forEach(v=>{
       if(v===0&&mn===0)return;
       const y=pT+gH-((v-mn)/rng)*gH;
-      bars+=`<text x="${pL-5}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="9">${v.toFixed(0)}%</text>`;
+      bars+=`<line x1="${pL}" y1="${y}" x2="${W-pR}" y2="${y}" stroke="#f1f5f9"/><text x="${pL-5}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="9">${v.toFixed(0)}%</text>`;
     });
     rows.forEach((r,i)=>{
-      const x=pL+(i+0.5)*(gW/rows.length)-bw/2,y=r.pct>=0?pT+gH-((r.pct-mn)/rng)*gH:zY,h=Math.max(2,Math.abs(((r.pct)/rng)*gH));
-      bars+=`<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${r.pct>=0?'#009bb0':'#e0483e'}" rx="1"><title>${r.yr}: ${fmtPct(r.pct)}</title></rect>`;
-      if(i%stepX===0)bars+=`<text x="${x+bw/2}" y="${H-5}" text-anchor="middle" fill="#64748b" font-size="9">${String(r.yr).slice(-2)}</text>`;
+      const cx = pL + (i + 0.5) * grpW;
+      // Bara 1: Seasonax (turcoaz / rosu)
+      const x1 = cx - bw - 1;
+      const y1 = r.pct>=0 ? pT+gH-((r.pct-mn)/rng)*gH : zY;
+      const h1 = Math.max(2, Math.abs((r.pct/rng)*gH));
+      const c1 = r.pct>=0 ? '#009bb0' : '#e0483e';
+      bars+=`<rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" fill="${c1}" rx="1"><title>${r.yr} SX: ${fmtPct(r.pct)}</title></rect>`;
+
+      // Bara 2: 4Y Alpha (mov)
+      const x2 = cx + 1;
+      const y2 = r.qPct>=0 ? pT+gH-((r.qPct-mn)/rng)*gH : zY;
+      const h2 = Math.max(2, Math.abs((r.qPct/rng)*gH));
+      const c2 = r.qPct>=0 ? '#4f46e5' : '#be123c';
+      bars+=`<rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" fill="${c2}" rx="1"><title>${r.yr} 4Y: ${fmtPct(r.qPct)}</title></rect>`;
+
+      if(rows.length <= 12){
+        const lY1 = r.pct>=0 ? Math.max(pT+8, y1-3) : Math.min(H-pB-2, y1+h1+8);
+        const lY2 = r.qPct>=0 ? Math.max(pT+8, y2-3) : Math.min(H-pB-2, y2+h2+8);
+        bars+=`<text x="${(x1+bw/2).toFixed(1)}" y="${lY1.toFixed(1)}" text-anchor="middle" fill="${c1}" font-weight="700" font-size="7.5">${fmtPct(r.pct)}</text>`;
+        bars+=`<text x="${(x2+bw/2).toFixed(1)}" y="${lY2.toFixed(1)}" text-anchor="middle" fill="${c2}" font-weight="700" font-size="7.5">${fmtPct(r.qPct)}</text>`;
+      }
+      if(i%stepX===0)bars+=`<text x="${cx.toFixed(1)}" y="${H-5}" text-anchor="middle" fill="#475569" font-size="9">${String(r.yr).slice(-2)}</text>`;
     });
     bEl.innerHTML=`<svg width="${W}" height="${H}">${bars}</svg>`;
   }
