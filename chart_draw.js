@@ -1,59 +1,223 @@
-function calc(){
-  const allY=st.availYrs.filter(y=>st.selectedYrs.has(y)).sort((a,b)=>a-b);
-  if(!allY.length)return;
-  const sD=st.sDoy,eD=st.eDoy,wraps=eD<sD,cdays=Math.max(1,wraps?(365-sD+eD):(eD-sD));
-  const dec=st.byYear[allY[0]][0].c<10?4:2;
+function drawMain(sxArr, alArr, viewAnchor){
+  const box = document.getElementById("mC");
+  if(!box) return;
+  const W = Math.max(600, box.clientWidth || 900);
+  const H = box.clientHeight || 330;
+  const padL = 42, padR = 16, padT = 16, padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
 
-  document.getElementById("tN").textContent=st.sym;
-  document.getElementById("tT").textContent=st.sym+" • "+st.exch;
-  document.getElementById("cSub").textContent="Seasonal trend of "+st.sym+" over "+allY.length+" years ("+allY[0]+" – "+allY[allY.length-1]+")";
-  document.getElementById("wLbl").textContent=doyToStr(sD)+" – "+doyToStr(eD);
-  document.getElementById("sW").textContent=doyToStr(sD)+" – "+doyToStr(eD);
+  const allVals = [...sxArr, ...alArr];
+  let minV = Math.min(...allVals, 98);
+  let maxV = Math.max(...allVals, 102);
+  const margin = (maxV - minV) * 0.08 || 2;
+  minV -= margin;
+  maxV += margin;
 
-  let crv=new Array(365).fill(0);
-  allY.forEach(y=>{
-    const arr=st.byYear[y],base=arr[0].c;let lastC=base,ptr=0;
-    for(let d=0;d<365;d++){while(ptr<arr.length&&arr[ptr].doy<=d){lastC=arr[ptr].c;ptr++;}crv[d]+=(lastC/base)*100;}
+  const xOf = idx => padL + (idx / 364) * plotW;
+  const yOf = val => padT + ((maxV - val) / (maxV - minV)) * plotH;
+
+  // Calculăm poziția celor 2 linii verticale paralele pe axa X fixă
+  const sIdx = (st.sDoy - viewAnchor + 365) % 365;
+  const eIdx = (st.eDoy - viewAnchor + 365) % 365;
+  const xS = xOf(sIdx);
+  const xE = xOf(eIdx);
+
+  let selHighlight = "";
+  if(eIdx >= sIdx){
+    selHighlight = `<rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(2, xE - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>`;
+  } else {
+    selHighlight = `
+      <rect x="${xS.toFixed(1)}" y="${padT}" width="${Math.max(1, padL + plotW - xS).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>
+      <rect x="${padL}" y="${padT}" width="${Math.max(1, xE - padL).toFixed(1)}" height="${plotH}" fill="#009bb0" fill-opacity="0.11"/>
+    `;
+  }
+
+  // Linii orizontale Y + linia de bază 100
+  let gridLines = "";
+  const steps = 5;
+  for(let i = 0; i <= steps; i++){
+    const v = minV + (i / steps) * (maxV - minV);
+    const y = yOf(v);
+    gridLines += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + plotW}" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/>`;
+    gridLines += `<text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#94a3b8">${Math.round(v)}</text>`;
+  }
+  const y100 = yOf(100);
+  gridLines += `<line x1="${padL}" y1="${y100.toFixed(1)}" x2="${padL + plotW}" y2="${y100.toFixed(1)}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,3"/>`;
+
+  // Etichetele lunilor fixe pe axa X
+  let monthLabels = "";
+  const monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  for(let k = 0; k < 365; k++){
+    const doy = (viewAnchor + k) % 365;
+    const mIdx = monthStarts.indexOf(doy);
+    if(mIdx !== -1){
+      const x = xOf(k);
+      monthLabels += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="#f8fafc" stroke-width="1"/>`;
+      monthLabels += `<text x="${(x + 14).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#64748b">${mNames[mIdx]}</text>`;
+    }
+  }
+
+  const ptsSx = sxArr.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+  const ptsAl = alArr.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+
+  box.innerHTML = `
+    <div class="tip" id="tip"></div>
+    <svg id="mainSvg" width="100%" height="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block">
+      ${gridLines}
+      ${monthLabels}
+      ${selHighlight}
+      <polyline fill="none" stroke="#4f46e5" stroke-width="1.65" points="${ptsAl}"/>
+      <polyline fill="none" stroke="#009bb0" stroke-width="1.85" points="${ptsSx}"/>
+      <!-- Cele 2 linii verticale paralele de selecție -->
+      <line x1="${xS.toFixed(1)}" y1="${padT}" x2="${xS.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
+      <line x1="${xE.toFixed(1)}" y1="${padT}" x2="${xE.toFixed(1)}" y2="${padT + plotH}" stroke="#0f172a" stroke-width="1.6"/>
+      <line id="hoverLine" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2" style="display:none"/>
+    </svg>
+  `;
+
+  const svg = document.getElementById("mainSvg");
+  const tip = document.getElementById("tip");
+  const hoverLine = document.getElementById("hoverLine");
+
+  const clientXToDoy = clientX => {
+    const rect = svg.getBoundingClientRect();
+    const relX = Math.max(padL, Math.min(padL + plotW, ((clientX - rect.left) / rect.width) * W));
+    const idx = Math.round(((relX - padL) / plotW) * 364);
+    return { idx, doy: (viewAnchor + idx) % 365, svgX: relX };
+  };
+
+  svg.onmousedown = e => {
+    if(e.button !== 0) return;
+    const { doy } = clientXToDoy(e.clientX);
+    st.drag = true;
+    st.anc = doy;
+    st.sDoy = doy;
+    st.eDoy = (doy + 1) % 365;
+    calc();
+  };
+
+  svg.onmousemove = e => {
+    const { idx, doy, svgX } = clientXToDoy(e.clientX);
+    if(hoverLine){
+      hoverLine.setAttribute("x1", svgX.toFixed(1));
+      hoverLine.setAttribute("x2", svgX.toFixed(1));
+      hoverLine.style.display = "block";
+    }
+    if(tip){
+      tip.style.display = "block";
+      tip.textContent = `${doyToStr(doy)}: SX ${sxArr[idx].toFixed(2)} | 4Y ${alArr[idx].toFixed(2)}`;
+      const rect = box.getBoundingClientRect();
+      const leftPx = Math.min(rect.width - 170, Math.max(10, e.clientX - rect.left + 10));
+      tip.style.left = leftPx + "px";
+      tip.style.top = "8px";
+    }
+    if(st.drag){
+      if(doy !== st.anc){
+        st.sDoy = st.anc;
+        st.eDoy = doy;
+        calc();
+      }
+    }
+  };
+
+  svg.onmouseleave = () => {
+    if(tip) tip.style.display = "none";
+    if(hoverLine) hoverLine.style.display = "none";
+  };
+}
+
+window.addEventListener("mouseup", () => {
+  if(st.drag) st.drag = false;
+});
+
+function drawSub(trades){
+  const cumBox = document.getElementById("cumC");
+  const barBox = document.getElementById("barC");
+  if(!cumBox || !barBox) return;
+
+  if(!trades || !trades.length){
+    cumBox.innerHTML = "";
+    barBox.innerHTML = "";
+    return;
+  }
+
+  // 1. Cumulative Profit Chart (Seasonax vs 4Y Alpha)
+  const cW = Math.max(300, cumBox.clientWidth || 450);
+  const cH = cumBox.clientHeight || 155;
+  const pL = 36, pR = 12, pT = 12, pB = 22;
+  const pw = cW - pL - pR, ph = cH - pT - pB;
+
+  let curSx = 100, curAl = 100;
+  const cumSx = [100], cumAl = [100];
+  trades.forEach(t => {
+    curSx *= (1 + t.pct / 100);
+    curAl *= (1 + t.quantPct / 100);
+    cumSx.push(curSx);
+    cumAl.push(curAl);
   });
-  crv=crv.map(v=>v/allY.length);
 
-  const dm=st.dir==="long"?1:-1;let dailyCum=[100],eq=100,rows=[],rets=[],tdList=[];
-  allY.forEach(y=>{
-    const y2=wraps?y+1:y;
-    if(!st.byYear[y]||!st.byYear[y2])return;
-    const a1=st.byYear[y],a2=st.byYear[y2];
-    const i1=findTradingIdx(a1,sD),i2=findTradingIdx(a2,eD);
-    if(!wraps&&i2<=i1)return;
-    const p1=a1[i1].c,p2=a2[i2].c,df=(p2-p1)*dm,pct=((p2-p1)/p1)*100*dm;
-    tdList.push(wraps?(a1.length-i1+i2):i2-i1);
-    const slice=wraps?[...a1.slice(i1),...a2.slice(0,i2+1)]:a1.slice(i1,i2+1);
-    for(let i=1;i<slice.length;i++){eq=eq*(1+((slice[i].c-slice[i-1].c)/slice[i-1].c)*dm);dailyCum.push(eq);}
-    let mr=0,md=0;slice.forEach(pt=>{const mv=((pt.c-p1)/p1)*100*dm;if(mv>mr)mr=mv;if(mv<md)md=mv;});
-    rets.push(pct);
-    rows.push({yr:y,sd:a1[i1].dt,sp:p1.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}),ed:a2[i2].dt,ep:p2.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}),pt:(df>=0?"+":"")+df.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}),rawPt:df,pct:pct,mr:"+"+mr.toFixed(2)+"%",md:md.toFixed(2)+"%"});
+  const cAll = [...cumSx, ...cumAl];
+  const cMin = Math.min(...cAll) * 0.98;
+  const cMax = Math.max(...cAll) * 1.02;
+  const cxOf = i => pL + (i / Math.max(1, cumSx.length - 1)) * pw;
+  const cyOf = v => pT + ((cMax - v) / Math.max(0.01, cMax - cMin)) * ph;
+
+  let cGrid = "";
+  for(let i = 0; i <= 3; i++){
+    const v = cMin + (i / 3) * (cMax - cMin);
+    const y = cyOf(v);
+    cGrid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${pL + pw}" y2="${y.toFixed(1)}" stroke="#f1f5f9"/>`;
+    cGrid += `<text x="${pL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#94a3b8">${Math.round(v)}</text>`;
+  }
+  const cPtsSx = cumSx.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
+  const cPtsAl = cumAl.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
+
+  cumBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${cW} ${cH}" preserveAspectRatio="none">
+    ${cGrid}
+    <polyline fill="none" stroke="#4f46e5" stroke-width="1.5" points="${cPtsAl}"/>
+    <polyline fill="none" stroke="#009bb0" stroke-width="1.7" points="${cPtsSx}"/>
+  </svg>`;
+
+  // 2. Individual Returns Bar Chart (Seasonax vs 4Y Alpha)
+  const bW = Math.max(300, barBox.clientWidth || 450);
+  const bH = barBox.clientHeight || 155;
+  const bAll = trades.flatMap(t => [t.pct, t.quantPct, 0]);
+  const bMin = Math.min(...bAll) * 1.12;
+  const bMax = Math.max(...bAll) * 1.12;
+  const byOf = v => pT + ((bMax - v) / Math.max(0.01, bMax - bMin)) * ph;
+  const y0 = byOf(0);
+
+  let bGrid = `<line x1="${pL}" y1="${y0.toFixed(1)}" x2="${pL + pw}" y2="${y0.toFixed(1)}" stroke="#cbd5e1" stroke-width="1"/>`;
+  [bMin, bMax].forEach(v => {
+    const y = byOf(v);
+    bGrid += `<text x="${pL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#94a3b8">${Math.round(v)}%</text>`;
   });
-  st.rows=rows;if(!rets.length)return;
 
-  const w=rets.filter(r=>r>0),l=rets.filter(r=>r<=0),wr=(w.length/rets.length)*100;
-  const avg=rets.reduce((s,v)=>s+v,0)/rets.length;
-  const srt=[...rets].sort((x,y)=>x-y),mid=Math.floor(srt.length/2),med=srt.length%2!==0?srt[mid]:(srt[mid-1]+srt[mid])/2;
-  const totP=rows.reduce((s,r)=>s+r.rawPt,0),avgP=totP/rows.length;
-  const ag=w.length?w.reduce((s,v)=>s+v,0)/w.length:0,al=l.length?l.reduce((s,v)=>s+v,0)/l.length:0;
-  const ann=(Math.pow(Math.max(0.1,1+avg/100),365/cdays)-1)*100,annG=(Math.pow(Math.max(0.1,1+ag/100),365/cdays)-1)*100,annL=(Math.pow(Math.max(0.1,1+Math.abs(al)/100),365/cdays)-1)*100;
-  const std=Math.sqrt(rets.reduce((s,v)=>s+Math.pow(v-avg,2),0)/rets.length)||0.01,avgTD=Math.round(tdList.reduce((s,v)=>s+v,0)/tdList.length),timeMkt=(cdays/365)*100;
+  const slotW = pw / trades.length;
+  const barW = Math.max(2, Math.min(14, slotW * 0.36));
+  let bars = "";
+  trades.forEach((t, i) => {
+    const centerX = pL + (i + 0.5) * slotW;
+    // Bara Seasonax
+    const ySx = t.pct >= 0 ? byOf(t.pct) : y0;
+    const hSx = Math.max(1, Math.abs(byOf(t.pct) - y0));
+    const colSx = t.pct >= 0 ? "#009bb0" : "#e0483e";
+    bars += `<rect x="${(centerX - barW - 0.5).toFixed(1)}" y="${ySx.toFixed(1)}" width="${barW.toFixed(1)}" height="${hSx.toFixed(1)}" fill="${colSx}"/>`;
 
-  document.getElementById("dA").setAttribute("stroke-dasharray",wr.toFixed(0)+",100");
-  document.getElementById("dT").textContent=wr.toFixed(0)+"%";
-  document.getElementById("wP").textContent=timeMkt.toFixed(2)+"%";
-  document.getElementById("lP").textContent=(100-timeMkt).toFixed(2)+"%";
-  setV("kAnn",ann,"%");document.getElementById("kWin").textContent=wr.toFixed(2)+"%";setV("kAvg",avg,"%");setV("kMed",med,"%");setV("kAG",annG,"%");setV("kAL",annL,"%");
-  document.getElementById("kTot").textContent=(totP>=0?"+":"")+totP.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec});
-  document.getElementById("kAvP").textContent=(avgP>=0?"+":"")+avgP.toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec});
-  document.getElementById("kGn").textContent=w.length;document.getElementById("kLs").textContent=l.length;
-  document.getElementById("kAvG").textContent="+"+ag.toFixed(2)+"%";document.getElementById("kAvL").textContent=al.toFixed(2)+"%";
-  document.getElementById("kMxG").textContent="+"+Math.max(...rets).toFixed(2)+"%";document.getElementById("kMxL").textContent=Math.min(...rets).toFixed(2)+"%";
-  document.getElementById("kTrd").textContent=rows.length;document.getElementById("kTD").textContent=avgTD;document.getElementById("kDys").textContent=cdays;
-  document.getElementById("kVol").textContent=std.toFixed(2)+"%";document.getElementById("kShp").textContent=((avg/std)*Math.sqrt(365/cdays)).toFixed(2);
-  document.getElementById("kDD").textContent=Math.min(...rows.map(r=>parseFloat(r.md))).toFixed(2)+"%";
+    // Bara 4Y Alpha
+    const yAl = t.quantPct >= 0 ? byOf(t.quantPct) : y0;
+    const hAl = Math.max(1, Math.abs(byOf(t.quantPct) - y0));
+    const colAl = t.quantPct >= 0 ? "#4f46e5" : "#f43f5e";
+    bars += `<rect x="${(centerX + 0.5).toFixed(1)}" y="${yAl.toFixed(1)}" width="${barW.toFixed(1)}" height="${hAl.toFixed(1)}" fill="${colAl}"/>`;
 
-  document.getElementById("tB").innerHTML=rows.map(r=>{const c=r.pct>=0?"pos":"neg";return"<tr><td>"+r.sd+"</td><td>"+r.sp+"</td><td>"+r.ed+"</td><td>"+r.ep+"</td><td class='"+
+    if(trades.length <= 25 || i % Math.ceil(trades.length / 15) === 0){
+      bars += `<text x="${centerX.toFixed(1)}" y="${bH - 6}" text-anchor="middle" font-size="9.5" fill="#64748b">${String(t.yr).slice(-2)}</text>`;
+    }
+  });
+
+  barBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${bW} ${bH}" preserveAspectRatio="none">
+    ${bGrid}
+    ${bars}
+  </svg>`;
+}
