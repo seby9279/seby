@@ -45,7 +45,6 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
     return 0.75 + 0.55 * Math.exp(-0.30 * age);
   });
 
-  // Construim seria zilnică reală pentru fiecare an disponibil (inclusiv y + 1 pentru trecerea peste Revelion)
   const dailyByYear = {};
   Object.keys(st.byYear).forEach(yStr => {
     const arr = st.byYear[yStr];
@@ -124,7 +123,6 @@ function calc(){
   }
   const viewAnchor = st.viewStartDoy;
 
-  // Curba pornește de la 100 în capătul stâng al graficului, exact ca pe Seasonax
   const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
 
   const trades = [];
@@ -136,15 +134,17 @@ function calc(){
     let sPt = arr.find(p => p.doy >= st.sDoy);
     if(!sPt) return;
 
-    let ePt = null, sub = [];
+    let ePt = null, sub = [], endYr = yr;
     if(st.eDoy >= st.sDoy){
       sub = arr.filter(p => p.doy >= st.sDoy && p.doy <= st.eDoy);
       ePt = sub[sub.length - 1];
+      endYr = yr;
     } else {
       const nextArr = st.byYear[yr + 1];
       if(!nextArr) return;
       sub = [...arr.filter(p => p.doy >= st.sDoy), ...nextArr.filter(p => p.doy <= st.eDoy)];
       ePt = sub[sub.length - 1];
+      endYr = yr + 1;
     }
     if(!ePt || sub.length < 2) return;
 
@@ -153,10 +153,12 @@ function calc(){
     const profPts = (ePt.c - sPt.c) * sign;
 
     let mxR = 0, mxD = 0;
+    const pathPcts = [];
     sub.forEach(p => {
       const mv = ((p.c - sPt.c) / sPt.c) * 100 * sign;
       if(mv > mxR) mxR = mv;
       if(mv < mxD) mxD = mv;
+      pathPcts.push(mv);
     });
 
     const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
@@ -165,9 +167,9 @@ function calc(){
       : 1.0;
 
     trades.push({
-      yr, sDt: sPt.dt, sP: sPt.c, eDt: ePt.dt, eP: ePt.c,
+      yr, endYr, sDt: sPt.dt, sP: sPt.c, eDt: ePt.dt, eP: ePt.c,
       pct: rawPct, prof: profPts, rise: mxR, drop: mxD, td: sub.length,
-      wRec
+      wRec, pathPcts
     });
   });
 
