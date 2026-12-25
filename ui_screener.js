@@ -1,5 +1,5 @@
 document.getElementById("screenerView").innerHTML = `
-  <div class="scr-banner"><h2>Seasonality Screener</h2><p>Spot better seasonal opportunities faster across S&amp;P 500 &amp; FTSE All-World companies. It only takes one click.</p></div>
+  <div class="scr-banner"><h2>Seasonality Screener</h2><p>Spot better seasonal opportunities faster across FTSE All-World &amp; S&amp;P 500 companies. It only takes one click.</p></div>
   <div class="scr-sx-wrap">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">
       <div><span class="tag-sx">SEASONAX FILTERS</span> <span style="font-size:11px;color:#64748b;margin-left:6px">Parametri clasici de sezonalitate anuală &amp; ciclu electoral</span></div>
@@ -12,7 +12,7 @@ document.getElementById("screenerView").innerHTML = `
       </div>
     </div>
     <div class="scr-filters">
-      <div class="sf-grp"><label>Market ⓘ</label><select id="scrMarket" onchange="runScreener(false)"><option value="all" selected>S&P 500 (All Companies)</option><option value="ftse_all">🌍 FTSE All-World (Global + S&P 500)</option><option value="ftse_intl">🌍 FTSE All-World (Ex-US / International)</option><option value="cached">⚡ Cached Only (&lt;24h • Instant)</option><option value="top50">S&P 500 — Top 50 Mega-Cap</option><option value="tech">S&P 500 — Information Technology</option><option value="fin">S&P 500 — Financials</option><option value="hc">S&P 500 — Health Care</option><option value="cons">S&P 500 — Consumer &amp; Retail</option><option value="ind">S&P 500 — Industrials &amp; Energy</option></select></div>
+      <div class="sf-grp"><label>Market ⓘ</label><select id="scrMarket" onchange="runScreener(false)"><option value="ftse_all" selected>🌍 FTSE All-World (Complete Global)</option><option value="ftse_intl">🌍 FTSE All-World (Ex-US / International)</option><option value="all">S&P 500 (US Only)</option><option value="cached">⚡ Cached Only (&lt;24h • Instant)</option><option value="top50">S&P 500 — Top 50 Mega-Cap</option><option value="tech">S&P 500 — Information Technology</option><option value="fin">S&P 500 — Financials</option><option value="hc">S&P 500 — Health Care</option><option value="cons">S&P 500 — Consumer &amp; Retail</option><option value="ind">S&P 500 — Industrials &amp; Energy</option></select></div>
       <div class="sf-grp"><label>Start date ⓘ</label><input type="date" id="scrStartDate" value="2026-12-24"></div>
       <div class="sf-grp"><label>Examination period ⓘ</label><select id="scrYears"><option value="10">10 years</option><option value="15">15 years</option><option value="20">20 years</option><option value="25">25 years</option><option value="30">30 years</option><option value="35" selected>35 years</option><option value="40">40 years</option><option value="45">45 years</option><option value="50">50 years</option><option value="99">All years (Max)</option></select></div>
       <div class="sf-grp"><label>Time period ⓘ</label><select id="scrDays"><option value="1-30">1 - 30 days</option><option value="31-60">31 - 60 days</option><option value="61-90">61 - 90 days</option><option value="1-90" selected>1 - 90 days</option><option value="91-120">91 - 120 days</option></select></div>
@@ -39,9 +39,9 @@ document.getElementById("screenerView").innerHTML = `
         <span id="scrPageInfo" style="font-weight:600;padding:0 6px">Page 1</span>
         <button class="btn" onclick="changeScrPage(1)">&gt;</button>
         <select id="scrPageSize" class="btn" onchange="st.scrPage=1;renderScreenerTable()">
-          <option value="100">Top 100 / pag</option>
+          <option value="100" selected>Top 100 / pag</option>
           <option value="250">Top 250 / pag</option>
-          <option value="500" selected>Top 500 / pag</option>
+          <option value="500">Top 500 / pag</option>
           <option value="1000">Top 1000 / pag</option>
           <option value="2000">Top 2000 / pag</option>
           <option value="99999">All</option>
