@@ -27,6 +27,12 @@ document.getElementById("root").innerHTML = `
   .cyc-opt{cursor:pointer;font-size:11.5px;color:#64748b;font-weight:400;padding:1px 4px;border-radius:3px;transition:color .15s}
   .cyc-opt:hover{color:var(--teal);text-decoration:underline}
   .cyc-opt.active{font-weight:800;color:#0f172a;background:#e6f7f9;border:1px solid #bae6fd;color:#0e7490}
+  .inline-yrs-bar{background:#fff;border-bottom:1px solid var(--bdr);padding:6px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;color:#334155}
+  .inline-yrs-hdr{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .inline-yrs-list{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .iyr-item{display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:11.5px;color:#475569;font-weight:500}
+  .iyr-item input[type="checkbox"]{accent-color:var(--teal);width:14px;height:14px;cursor:pointer;border-radius:3px}
+  .iyr-item.chk{color:#0f172a;font-weight:600}
   .dr-pop{display:none;position:absolute;right:0;top:36px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;box-shadow:0 12px 30px rgba(15,23,42,.18);z-index:60;width:540px;max-width:95vw}
   .dr-pop.open{display:block}.dr-head{padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;font-weight:600;color:#334155}
   .dr-body{display:grid;grid-template-columns:1fr 1fr 125px}.cal-col{padding:10px;border-right:1px solid #e2e8f0}
@@ -208,6 +214,14 @@ document.getElementById("root").innerHTML = `
       </div>
     </div>
   </div>
+  <div class="inline-yrs-bar" id="inlineYrsBar">
+    <div class="inline-yrs-hdr">
+      <b style="color:#334155">Select years to display:</b>
+      <span class="flt-lnk" style="color:var(--teal);font-weight:600;margin-right:4px" onclick="toggleInlineAllYrs(true)">All</span>
+      <span class="flt-lnk" style="color:var(--teal);font-weight:600;margin-right:4px" onclick="toggleInlineAllYrs(false)">None</span>
+    </div>
+    <div class="inline-yrs-list" id="inlineYrCheckboxes"></div>
+  </div>
   <div class="flt-bar" id="fltBar">
     <div class="flt-row1">
       <div class="flt-grp"><b>Market trend:</b><span class="flt-lnk" onclick="filterCycle('bull')">Bullish</span><span class="flt-lnk" onclick="filterCycle('bear')">Bearish</span></div>
@@ -351,5 +365,33 @@ function selectChartElectionCycle(cyc){
     cb.checked = st.selectedYrs.includes(Number(cb.value));
   });
   if(typeof syncActiveElectionCycleUI === "function") syncActiveElectionCycleUI(st.selectedYrs);
+  if(typeof calc === "function") calc();
+}
+
+function toggleInlineYear(yr, checked){
+  if(typeof st === "undefined") return;
+  st.activeChartCycle = "custom";
+  const yNum = Number(yr);
+  if(checked){
+    if(!st.selectedYrs.includes(yNum)) st.selectedYrs.push(yNum);
+  } else {
+    st.selectedYrs = st.selectedYrs.filter(y => y !== yNum);
+  }
+  st.selectedYrs.sort((a, b) => a - b);
+  document.querySelectorAll("#yrCheckboxes input[type='checkbox']").forEach(cb => {
+    cb.checked = st.selectedYrs.includes(Number(cb.value));
+  });
+  if(typeof calc === "function") calc();
+}
+
+function toggleInlineAllYrs(flag){
+  if(typeof st === "undefined" || !st.availYrs) return;
+  const maxSpan = st.activeYearsSpan || st.availYrs.length;
+  const scopeYrs = st.availYrs.slice(-maxSpan);
+  st.selectedYrs = flag ? [...scopeYrs] : [];
+  st.activeChartCycle = flag ? "all" : "custom";
+  document.querySelectorAll("#yrCheckboxes input[type='checkbox']").forEach(cb => {
+    cb.checked = st.selectedYrs.includes(Number(cb.value));
+  });
   if(typeof calc === "function") calc();
 }
