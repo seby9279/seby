@@ -74,17 +74,13 @@ function renderCompanyHeader(sym){
 function getEffectiveYrOffset(){
   const qp = new URLSearchParams(window.location.search);
   const explicitOff = parseInt(qp.get("yoff") || "0", 10);
-  if(explicitOff === 1 && st.sDoy < 150 && st.eDoy >= st.sDoy) return 1;
-
   const origS = parseInt(qp.get("s") || "-1", 10);
   const origE = parseInt(qp.get("e") || "-1", 10);
-  const refStr = qp.get("ref") || "";
-  const refMonth = refStr ? Number(refStr.split("-")[1] || 0) : 0;
-
   const crossedYearBoundary = (origS >= 0 && origE >= 0 && origE < origS);
-  const viewCrossesNewYear = (st.viewStartDoy !== undefined && st.viewStartDoy !== null && st.viewStartDoy > 180);
 
-  if((crossedYearBoundary || refMonth >= 7 || viewCrossesNewYear) && st.sDoy < 150 && st.eDoy >= st.sDoy){
+  // Aplică +1Y DOAR dacă am intrat din Screener pe o fereastră ce traversează Anul Nou (Dec -> Ian/Feb)
+  // și selecția curentă rămâne în acea zonă de început de an (st.sDoy < 55, adică Ianuarie - mijlocul lui Februarie)
+  if((explicitOff === 1 || crossedYearBoundary) && st.sDoy < 55 && st.eDoy >= st.sDoy){
     return 1;
   }
   return 0;
