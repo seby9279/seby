@@ -19,11 +19,12 @@ function getFilteredScreenerRows(){
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "3", 10);
   const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
   const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
+  const maxResults = parseInt(document.getElementById("scrMaxCompanies")?.value || "100", 10);
 
   const col = st.scrSortCol || "months";
   const mult = st.scrSortAsc ? 1 : -1;
 
-  return st.scrResults
+  const sorted = st.scrResults
     .filter(r => {
       const cycVal = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
       const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
@@ -39,6 +40,8 @@ function getFilteredScreenerRows(){
       const tB = b.avgTarget !== undefined ? b.avgTarget : 0;
       return tB - tA;
     });
+
+  return maxResults > 0 ? sorted.slice(0, maxResults) : sorted;
 }
 
 function changeScrPage(delta){
@@ -70,7 +73,8 @@ function renderScreenerTable(){
   const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
   if(st.scrPage > maxP) st.scrPage = maxP;
 
-  document.getElementById("scrCountLbl").textContent = "Found " + rows.length + " patterns";
+  const totalScanned = st.scrResults.length;
+  document.getElementById("scrCountLbl").textContent = "Showing Top " + rows.length + " patterns (din " + totalScanned + " simboluri scanate)";
   document.getElementById("scrPageInfo").textContent = "Page " + st.scrPage + " of " + maxP;
 
   const arrow = col => st.scrSortCol === col ? (st.scrSortAsc ? " ▲" : " ▼") : "";
@@ -81,7 +85,9 @@ function renderScreenerTable(){
       <th style="cursor:pointer" onclick="toggleScrSort('sym')">Symbol${arrow('sym')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('name')">Instrument${arrow('name')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('avgRet')">Average return${arrow('avgRet')}</th>
+      <th class="th-sx" style="cursor:pointer" onclick="toggleScrSort('sxHitRate')" title="Point-in-Time Seasonax Hit Rate">SX Hit %${arrow('sxHitRate')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Alpha Target${arrow('quantRet')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('qHitRate')" title="Point-in-Time 4Y Alpha Hit Rate">[4Y] Hit %${arrow('qHitRate')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('avgTarget')">Target Avg${arrow('avgTarget')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('rOdds')">[4Y] Real Odds${arrow('rOdds')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('volFactor')">[4Y] Vol. Factor${arrow('volFactor')}</th>
@@ -109,6 +115,8 @@ function renderScreenerTable(){
     const odds = Math.round(r.rOdds || 0);
     const oddsCol = odds >= 75 ? "#166534" : (odds >= 60 ? "#3730a3" : "#64748b");
     const oddsBg = odds >= 75 ? "#dcfce7" : (odds >= 60 ? "#eef2ff" : "#f1f5f9");
+    const sxHit = Math.round(r.sxHitRate || 0);
+    const qHit = Math.round(r.qHitRate || 0);
     const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
     const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
     return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrsCount},'${r.cycle}')">
@@ -116,7 +124,9 @@ function renderScreenerTable(){
       <td><b>${r.sym}</b></td>
       <td>${r.name}</td>
       <td class="${cls}">${fmtPct(r.avgRet)}</td>
+      <td class="td-sx" style="font-weight:700;color:#0e7490">${sxHit}%</td>
       <td class="td-al ${qCls}">${fmtPct(r.quantRet || 0)}</td>
+      <td class="td-al" style="font-weight:700;color:#4f46e5">${qHit}%</td>
       <td class="td-al ${tCls}" style="font-weight:800"><b>${fmtPct(avgTVal)}</b></td>
       <td class="td-al"><span style="background:${oddsBg};color:${oddsCol};padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px">${odds}%</span></td>
       <td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor || 1).toFixed(2)}x</td>
@@ -135,13 +145,13 @@ function renderScreenerTable(){
 
 function exportScreenerCSV(){
   const rows = getFilteredScreenerRows();
-  let csv = "Rank,Symbol,Instrument,Average Return %,4Y Alpha Target %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Target Price EUR,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
+  let csv = "Rank,Symbol,Instrument,Average Return %,SX Hit %,4Y Alpha Target %,4Y Hit %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Target Price EUR,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
     rows.map((r,i)=>{
       const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
       const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
       const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
       const tpEur = (r.targetPriceEur && r.targetPriceEur > 0) ? r.targetPriceEur.toFixed(2) : "";
-      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${tpEur},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
+      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${Math.round(r.sxHitRate||0)},${(r.quantRet||0).toFixed(2)},${Math.round(r.qHitRate||0)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${tpEur},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
     }).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
