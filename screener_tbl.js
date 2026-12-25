@@ -13,6 +13,13 @@ function toggleScrSort(col){
   renderScreenerTable();
 }
 
+function formatMarketCapB(mcB){
+  if(!mcB || mcB <= 0) return "—";
+  if(mcB >= 1000) return (mcB / 1000).toFixed(2) + " T$";
+  if(mcB >= 10) return Math.round(mcB) + " B$";
+  return mcB.toFixed(1) + " B$";
+}
+
 function getFilteredScreenerRows(){
   const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
@@ -84,6 +91,7 @@ function renderScreenerTable(){
       <th>Rank</th>
       <th style="cursor:pointer" onclick="toggleScrSort('sym')">Symbol${arrow('sym')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('name')">Instrument${arrow('name')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('marketCapB')">Market Cap${arrow('marketCapB')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('avgRet')">Average return${arrow('avgRet')}</th>
       <th class="th-sx" style="cursor:pointer" onclick="toggleScrSort('sxHitRate')" title="Point-in-Time Seasonax Hit Rate">SX Hit %${arrow('sxHitRate')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Alpha Target${arrow('quantRet')}</th>
@@ -119,10 +127,12 @@ function renderScreenerTable(){
     const qHit = Math.round(r.qHitRate || 0);
     const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
     const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
+    const mcStr = formatMarketCapB(r.marketCapB);
     return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrsCount},'${r.cycle}')">
       <td>${startIdx + idx + 1}</td>
       <td><b>${r.sym}</b></td>
       <td>${r.name}</td>
+      <td style="color:#475569;font-weight:600">${mcStr}</td>
       <td class="${cls}">${fmtPct(r.avgRet)}</td>
       <td class="td-sx" style="font-weight:700;color:#0e7490">${sxHit}%</td>
       <td class="td-al ${qCls}">${fmtPct(r.quantRet || 0)}</td>
@@ -145,13 +155,14 @@ function renderScreenerTable(){
 
 function exportScreenerCSV(){
   const rows = getFilteredScreenerRows();
-  let csv = "Rank,Symbol,Instrument,Average Return %,SX Hit %,4Y Alpha Target %,4Y Hit %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Target Price EUR,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
+  let csv = "Rank,Symbol,Instrument,Market Cap (B USD),Average Return %,SX Hit %,4Y Alpha Target %,4Y Hit %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Target Price EUR,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
     rows.map((r,i)=>{
       const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
       const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
       const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
       const tpEur = (r.targetPriceEur && r.targetPriceEur > 0) ? r.targetPriceEur.toFixed(2) : "";
-      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${Math.round(r.sxHitRate||0)},${(r.quantRet||0).toFixed(2)},${Math.round(r.qHitRate||0)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${tpEur},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
+      const mcVal = (r.marketCapB && r.marketCapB > 0) ? r.marketCapB.toFixed(2) : "";
+      return `${i+1},${r.sym},"${r.name}",${mcVal},${r.avgRet.toFixed(2)},${Math.round(r.sxHitRate||0)},${(r.quantRet||0).toFixed(2)},${Math.round(r.qHitRate||0)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${tpEur},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
     }).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
