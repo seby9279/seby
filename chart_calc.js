@@ -27,7 +27,7 @@ function renderCompanyHeader(sym){
     const rawExch = (st.exch || "NYSE/NASDAQ • USD").split("•")[0].trim();
     pills.push("Exchange: " + rawExch);
     pills.push("Currency: USD");
-    tPills.innerHTML = pills.map(p => `<span class="meta-pill">${p}</span>`).join("");
+    tPills.innerHTML = pills.map(p => `<span class="meta-pill">\${p}</span>`).join("");
   }
 }
 
@@ -173,6 +173,8 @@ function calc(){
     });
   });
 
+  // Calculăm factorul de volatilitate individual pentru fiecare an real, fără a altera randamentul real `pct`
+  let avgVolFactor = 1.0;
   if(trades.length > 0){
     const absMoves = trades.map(t => Math.abs(t.pct)).filter(v => v > 0.01);
     const meanMove = absMoves.length ? absMoves.reduce((a, b) => a + b, 0) / absMoves.length : 1;
@@ -182,13 +184,18 @@ function calc(){
       const clampedRatio = Math.max(0.55, Math.min(1.65, ratio));
       const decayWeight = Math.exp(-0.18 * age);
       t.volFactor = volMode === "on" ? (1.0 + (clampedRatio - 1.0) * decayWeight) : 1.0;
-      t.quantPct = t.pct * t.volFactor;
+      t.quantPct = t.pct;
     });
+    const wVolSum = trades.reduce((a, b) => a + b.wRec, 0);
+    avgVolFactor = wVolSum > 0
+      ? trades.reduce((a, b) => a + b.volFactor * b.wRec, 0) / wVolSum
+      : 1.0;
   }
 
   st.rows = trades;
   const n = trades.length;
 
+  // 1. Metrici clasice Seasonax (medie aritmetică pe rezultatele reale)
   const pcts = trades.map(t => t.pct);
   const wins = trades.filter(t => t.pct > 0);
   const losses = trades.filter(t => t.pct <= 0);
@@ -210,26 +217,23 @@ function calc(){
   const stdDev = n > 1 ? Math.sqrt(pcts.reduce((a, b) => a + Math.pow(b - avgPct, 2), 0) / (n - 1)) : 0;
   const sharpe = stdDev > 0 ? (avgPct / stdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
 
-  const qPcts = trades.map(t => t.quantPct);
-  const qWins = trades.filter(t => t.quantPct > 0);
-  const qLosses = trades.filter(t => t.quantPct <= 0);
+  // 2. Calcul UNIC 4Y Alpha Target bazat exclusiv pe randamentele reale `pct`
   const wSumTotal = trades.reduce((a, b) => a + b.wRec, 0);
-  const qAvgPct = wSumTotal > 0 ? trades.reduce((a, b) => a + b.quantPct * b.wRec, 0) / wSumTotal : 0;
-  const sortedQ = [...qPcts].sort((a, b) => a - b);
-  const qMedPct = n ? (n % 2 ? sortedQ[(n - 1) / 2] : (sortedQ[n / 2 - 1] + sortedQ[n / 2]) / 2) : 0;
+  const weightedRealAvg = wSumTotal > 0 ? trades.reduce((a, b) => a + b.pct * b.wRec, 0) / wSumTotal : 0;
+  const qAvgPct = weightedRealAvg * avgVolFactor;
+  const qMedPct = medPct * avgVolFactor;
   const qAnnRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + qAvgPct / 100), 365 / wLen) - 1) * 100 : 0;
-  const qAvgGain = qWins.length ? qWins.reduce((a, b) => a + b.quantPct, 0) / qWins.length : 0;
-  const qAvgLoss = qLosses.length ? qLosses.reduce((a, b) => a + b.quantPct, 0) / qLosses.length : 0;
-  const qAnnGain = wLen > 0 && qWins.length ? (Math.pow(Math.max(0.01, 1 + qAvgGain / 100), 365 / wLen) - 1) * 100 : 0;
-  const qAnnLoss = wLen > 0 && qLosses.length ? (Math.pow(Math.max(0.01, 1 + qAvgLoss / 100), 365 / wLen) - 1) * 100 : 0;
-  const qMaxGain = qWins.length ? Math.max(...qWins.map(t => t.quantPct)) : 0;
-  const qMaxLoss = qLosses.length ? Math.min(...qLosses.map(t => t.quantPct)) : 0;
-  const qTotProf = trades.reduce((a, b) => a + b.prof * b.volFactor, 0);
-  const qAvgProf = n ? qTotProf / n : 0;
-  const qMaxDrop = n ? Math.min(...trades.map(t => t.drop * t.volFactor)) : 0;
-  const qStdDev = n > 1 ? Math.sqrt(qPcts.reduce((a, b) => a + Math.pow(b - qAvgPct, 2), 0) / (n - 1)) : 0;
+  const qAvgGain = avgGain * avgVolFactor;
+  const qAvgLoss = avgLoss * avgVolFactor;
+  const qAnnGain = wLen > 0 && wins.length ? (Math.pow(Math.max(0.01, 1 + qAvgGain / 100), 365 / wLen) - 1) * 100 : 0;
+  const qAnnLoss = wLen > 0 && losses.length ? (Math.pow(Math.max(0.01, 1 + qAvgLoss / 100), 365 / wLen) - 1) * 100 : 0;
+  const qMaxGain = maxGain * avgVolFactor;
+  const qMaxLoss = maxLoss * avgVolFactor;
+  const qTotProf = totProf * avgVolFactor;
+  const qAvgProf = avgProf * avgVolFactor;
+  const qMaxDrop = maxDrop * avgVolFactor;
+  const qStdDev = stdDev * avgVolFactor;
   const qSharpe = qStdDev > 0 ? (qAvgPct / qStdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
-  const avgVolFactor = n ? trades.reduce((a, b) => a + b.volFactor, 0) / n : 1.0;
 
   const targetLevel = qAvgPct * 0.75;
   let hitCount = 0;
@@ -240,7 +244,7 @@ function calc(){
   });
   const qHitRate = n ? (hitCount / n) * 100 : 0;
 
-  const wPos = trades.filter(t => t.quantPct > 0).reduce((a, b) => a + b.wRec, 0);
+  const wPos = trades.filter(t => t.pct > 0).reduce((a, b) => a + b.wRec, 0);
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const realOdds = n > 0 ? ((rawProb * n + 50 * 2) / (n + 2)) : 0;
 
@@ -278,8 +282,8 @@ function calc(){
   setTxt("kMxG", fmtPct(maxGain));
   setTxt("kMxL", fmtPct(maxLoss));
 
-  setTxt("k4Gn", qWins.length);
-  setTxt("k4Ls", qLosses.length);
+  setTxt("k4Gn", wins.length);
+  setTxt("k4Ls", losses.length);
   setTxt("k4AvG", fmtPct(qAvgGain));
   setTxt("k4AvL", fmtPct(qAvgLoss));
   setTxt("k4MxG", fmtPct(qMaxGain));
@@ -320,21 +324,11 @@ function calc(){
 
   document.getElementById("tB").innerHTML = trades.map(t => {
     const cls = t.pct >= 0 ? "pos" : "neg";
-    const qCls = t.quantPct >= 0 ? "pos" : "neg";
     const hitBadge = t.hitTarget
       ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit</span>'
       : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss</span>';
     return `<tr>
-      <td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td>
-      <td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td>
-      <td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
-      <td class="${cls}">${fmtPct(t.pct)}</td>
-      <td class="td-al ${qCls}">${fmtPct(t.quantPct)}</td>
-      <td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td>
-      <td class="td-al">${hitBadge}</td>
-    </tr>`;
-  }).join("");
-
-  if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
-  if(typeof drawSub === "function") drawSub(trades);
-}
+      <td>\({t.sDt}</td><td>\){t.sP.toFixed(2)}</td><td>\({t.eDt}</td><td>\){t.eP.toFixed(2)}</td>
+      <td class="pos">\${fmtPct(t.rise)}</td><td class="neg">\${fmtPct(t.drop)}</td>
+      <td class="\({cls}">\){(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
+      <td class="\({cls}">\){fmtPct(t.
