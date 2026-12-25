@@ -62,7 +62,7 @@ function getUsdToEurRate(){
 
 function getScreenerUniverse(){
   hydratePreloadedDatabases();
-  const mkt = document.getElementById("scrMarket")?.value || "ftse_all";
+  const mkt = document.getElementById("scrMarket")?.value || "sp500";
   const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
   const intlAll = getIntlList();
 
@@ -102,7 +102,6 @@ function getScreenerUniverse(){
     }
   }
 
-  // Ordonare dinamică descrescătoare după Market Cap-ul live din baza de date
   return resultList.sort((a, b) => {
     const mcA = getSymbolMarketCap(a.s);
     const mcB = getSymbolMarketCap(b.s);
