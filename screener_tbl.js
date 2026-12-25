@@ -65,7 +65,8 @@ function renderScreenerTable(){
       <th style="cursor:pointer" onclick="toggleScrSort('sym')">Symbol${arrow('sym')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('name')">Instrument${arrow('name')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('avgRet')">Average return${arrow('avgRet')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Quant Return${arrow('quantRet')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Alpha Target${arrow('quantRet')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('avgTarget')">Target Avg${arrow('avgTarget')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('rOdds')">[4Y] Real Odds${arrow('rOdds')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('volFactor')">[4Y] Vol. Factor${arrow('volFactor')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('months')">Months${arrow('months')}</th>
@@ -85,6 +86,8 @@ function renderScreenerTable(){
     const cls = r.avgRet >= 0 ? "pos" : "neg";
     const aCls = r.annRet >= 0 ? "pos" : "neg";
     const qCls = (r.quantRet || 0) >= 0 ? "pos" : "neg";
+    const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
+    const tCls = avgTVal >= 0 ? "pos" : "neg";
     const odds = Math.round(r.rOdds || 0);
     const oddsCol = odds >= 75 ? "#166534" : (odds >= 60 ? "#3730a3" : "#64748b");
     const oddsBg = odds >= 75 ? "#dcfce7" : (odds >= 60 ? "#eef2ff" : "#f1f5f9");
@@ -95,7 +98,8 @@ function renderScreenerTable(){
       <td><b>${r.sym}</b></td>
       <td>${r.name}</td>
       <td class="${cls}">${fmtPct(r.avgRet)}</td>
-      <td class="td-al ${qCls}"><b>${fmtPct(r.quantRet || 0)}</b></td>
+      <td class="td-al ${qCls}">${fmtPct(r.quantRet || 0)}</td>
+      <td class="td-al ${tCls}" style="font-weight:800"><b>${fmtPct(avgTVal)}</b></td>
       <td class="td-al"><span style="background:${oddsBg};color:${oddsCol};padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px">${odds}%</span></td>
       <td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor || 1).toFixed(2)}x</td>
       <td style="font-weight:600;color:#0f172a">${monthsVal.toFixed(1)} mo</td>
@@ -112,11 +116,12 @@ function renderScreenerTable(){
 
 function exportScreenerCSV(){
   const rows = getFilteredScreenerRows();
-  let csv = "Rank,Symbol,Instrument,Average Return %,4Y Quant Return %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
+  let csv = "Rank,Symbol,Instrument,Average Return %,4Y Alpha Target %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
     rows.map((r,i)=>{
       const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
       const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
-      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
+      const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
+      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
     }).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
