@@ -30,7 +30,7 @@ jobs:
           import yfinance as yf
 
           syms = set()
-          for fname in ["sp500_data.js", "screener.js"]:
+          for fname in ["sp500.js", "sp500_a.js", "sp500_b.js", "screener.js"]:
               try:
                   with open(fname, "r", encoding="utf-8") as f:
                       txt = f.read()
