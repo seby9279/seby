@@ -77,16 +77,19 @@ function changeScrPage(delta){
   renderScreenerTable();
 }
 
-function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle){
+function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
   const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "30", 10);
   const exactCycle = cycle !== undefined ? cycle : (document.getElementById("scrCycle")?.value || "all");
+  const refDate = document.getElementById("scrStartDate")?.value || "";
   const params = new URLSearchParams({
     sym: sym,
     s: sDoy,
     e: eDoy,
     dir: dir,
     yrs: exactYrs,
-    cyc: exactCycle
+    cyc: exactCycle,
+    yoff: yrOffset || 0,
+    ref: refDate
   });
   const url = window.location.pathname + "?" + params.toString();
   window.open(url, "_blank");
@@ -151,7 +154,7 @@ function renderScreenerTable(){
     const divBg = divPct >= 50 ? "#fee2e2" : (divPct >= 25 ? "#fef3c7" : "#dcfce7");
     const divCol = divPct >= 50 ? "#991b1b" : (divPct >= 25 ? "#92400e" : "#166534");
 
-    return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrsCount},'${r.cycle}')">
+    return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrsCount},'${r.cycle}',${r.yrOffset||0})">
       <td>${startIdx + idx + 1}</td>
       <td><b>${r.sym}</b></td>
       <td>${r.name}</td>
