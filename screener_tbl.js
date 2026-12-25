@@ -8,15 +8,11 @@ function toggleScrSort(col){
 function getFilteredScreenerRows(){
   const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
-  const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "6", 10);
   const col = st.scrSortCol || "rOdds";
   const mult = st.scrSortAsc ? 1 : -1;
 
   return st.scrResults
-    .filter(r => {
-      const cycVal = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
-      return r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc;
-    })
+    .filter(r => r.winPct >= minWin && (r.rOdds || 0) >= minOdds)
     .sort((a,b) => {
       const va = a[col] !== undefined ? a[col] : 0;
       const vb = b[col] !== undefined ? b[col] : 0;
