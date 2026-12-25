@@ -1,3 +1,8 @@
+if(typeof st !== "undefined"){
+  st.scrSortCol = "months";
+  st.scrSortAsc = true;
+}
+
 function toggleScrSort(col){
   if(st.scrSortCol === col) st.scrSortAsc = !st.scrSortAsc;
   else {
@@ -15,11 +20,7 @@ function getFilteredScreenerRows(){
   const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
   const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
 
-  if(!st.scrSortCol){
-    st.scrSortCol = "months";
-    st.scrSortAsc = true;
-  }
-  const col = st.scrSortCol;
+  const col = st.scrSortCol || "months";
   const mult = st.scrSortAsc ? 1 : -1;
 
   return st.scrResults
