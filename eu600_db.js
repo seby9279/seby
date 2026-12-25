@@ -1,0 +1,1 @@
+var EU600_PRELOADED_DB = {};
