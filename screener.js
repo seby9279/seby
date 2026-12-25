@@ -1,56 +1,184 @@
 const PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
 const FTSE_INTL_LEADERS = [
+  // ETF-uri globale FTSE All-World
   { s: "VT",   n: "Vanguard Total World Stock ETF (FTSE All-World)", sec: "FTSE Global ETF" },
   { s: "VXUS", n: "Vanguard Total International Stock ETF (FTSE Ex-US)", sec: "FTSE Global ETF" },
   { s: "VEA",  n: "Vanguard FTSE Developed Markets ETF", sec: "FTSE Developed ETF" },
   { s: "VWO",  n: "Vanguard FTSE Emerging Markets ETF", sec: "FTSE Emerging ETF" },
   { s: "VGK",  n: "Vanguard FTSE Europe ETF", sec: "FTSE Europe ETF" },
   { s: "VPL",  n: "Vanguard FTSE Pacific ETF", sec: "FTSE Pacific ETF" },
-  { s: "TSM",  n: "Taiwan Semiconductor Manufacturing (TSMC)", sec: "FTSE Asia Tech" },
+  { s: "EWJ",  n: "iShares MSCI Japan ETF", sec: "FTSE Asia ETF" },
+  { s: "EWG",  n: "iShares MSCI Germany ETF", sec: "FTSE Europe ETF" },
+  { s: "EWU",  n: "iShares MSCI United Kingdom ETF", sec: "FTSE Europe ETF" },
+  { s: "EWQ",  n: "iShares MSCI France ETF", sec: "FTSE Europe ETF" },
+  { s: "EWC",  n: "iShares MSCI Canada ETF", sec: "FTSE Canada ETF" },
+  { s: "EWA",  n: "iShares MSCI Australia ETF", sec: "FTSE Pacific ETF" },
+  { s: "EWY",  n: "iShares MSCI South Korea ETF", sec: "FTSE Asia ETF" },
+  { s: "EWT",  n: "iShares MSCI Taiwan ETF", sec: "FTSE Asia ETF" },
+  { s: "INDA", n: "iShares MSCI India ETF", sec: "FTSE Emerging ETF" },
+  { s: "EWZ",  n: "iShares MSCI Brazil ETF", sec: "FTSE Emerging ETF" },
+  { s: "FXI",  n: "iShares China Large-Cap ETF", sec: "FTSE Emerging ETF" },
+
+  // Europa & UK (FTSE Developed Europe)
   { s: "ASML", n: "ASML Holding N.V. (Netherlands)", sec: "FTSE Europe Tech" },
   { s: "NVO",  n: "Novo Nordisk A/S (Denmark)", sec: "FTSE Europe Health Care" },
   { s: "SAP",  n: "SAP SE (Germany)", sec: "FTSE Europe Tech" },
-  { s: "TM",   n: "Toyota Motor Corporation (Japan)", sec: "FTSE Asia Auto" },
   { s: "AZN",  n: "AstraZeneca PLC (UK)", sec: "FTSE Europe Health Care" },
   { s: "SHEL", n: "Shell PLC (UK)", sec: "FTSE Europe Energy" },
   { s: "NVS",  n: "Novartis AG (Switzerland)", sec: "FTSE Europe Health Care" },
   { s: "HSBC", n: "HSBC Holdings PLC (UK)", sec: "FTSE Europe Financials" },
-  { s: "BABA", n: "Alibaba Group Holding (China)", sec: "FTSE Emerging Consumer" },
   { s: "TTE",  n: "TotalEnergies SE (France)", sec: "FTSE Europe Energy" },
-  { s: "RY",   n: "Royal Bank of Canada (Canada)", sec: "FTSE Canada Financials" },
-  { s: "SONY", n: "Sony Group Corporation (Japan)", sec: "FTSE Asia Tech" },
   { s: "UL",   n: "Unilever PLC (UK)", sec: "FTSE Europe Consumer" },
   { s: "SNY",  n: "Sanofi (France)", sec: "FTSE Europe Health Care" },
   { s: "BP",   n: "BP p.l.c. (UK)", sec: "FTSE Europe Energy" },
   { s: "GSK",  n: "GSK plc (UK)", sec: "FTSE Europe Health Care" },
   { s: "RIO",  n: "Rio Tinto Group (UK/Australia)", sec: "FTSE Materials" },
-  { s: "BHP",  n: "BHP Group Limited (Australia)", sec: "FTSE Materials" },
-  { s: "TD",   n: "Toronto-Dominion Bank (Canada)", sec: "FTSE Canada Financials" },
-  { s: "SHOP", n: "Shopify Inc. (Canada)", sec: "FTSE Canada Tech" },
-  { s: "MUFG", n: "Mitsubishi UFJ Financial Group (Japan)", sec: "FTSE Asia Financials" },
-  { s: "HDB",  n: "HDFC Bank Limited (India)", sec: "FTSE Emerging Financials" },
-  { s: "IBN",  n: "ICICI Bank Limited (India)", sec: "FTSE Emerging Financials" },
-  { s: "INFY", n: "Infosys Limited (India)", sec: "FTSE Emerging Tech" },
-  { s: "PDD",  n: "PDD Holdings Inc. (China)", sec: "FTSE Emerging Consumer" },
-  { s: "JD",   n: "JD.com, Inc. (China)", sec: "FTSE Emerging Consumer" },
-  { s: "BIDU", n: "Baidu, Inc. (China)", sec: "FTSE Emerging Tech" },
-  { s: "MELI", n: "MercadoLibre, Inc. (Latin America)", sec: "FTSE Emerging Consumer" },
-  { s: "NU",   n: "Nu Holdings Ltd. (Brazil)", sec: "FTSE Emerging Financials" },
-  { s: "VALE", n: "Vale S.A. (Brazil)", sec: "FTSE Emerging Materials" },
-  { s: "PBR",  n: "Petroleo Brasileiro - Petrobras (Brazil)", sec: "FTSE Emerging Energy" },
   { s: "UBS",  n: "UBS Group AG (Switzerland)", sec: "FTSE Europe Financials" },
   { s: "ABB",  n: "ABB Ltd (Switzerland)", sec: "FTSE Europe Industrials" },
   { s: "STLA", n: "Stellantis N.V. (Europe)", sec: "FTSE Europe Auto" },
   { s: "RACE", n: "Ferrari N.V. (Italy)", sec: "FTSE Europe Luxury" },
   { s: "SPOT", n: "Spotify Technology S.A. (Sweden)", sec: "FTSE Europe Media" },
   { s: "ARM",  n: "Arm Holdings plc (UK)", sec: "FTSE Europe Tech" },
+  { s: "DEO",  n: "Diageo plc (UK)", sec: "FTSE Europe Consumer" },
+  { s: "BTI",  n: "British American Tobacco (UK)", sec: "FTSE Europe Consumer" },
+  { s: "BUD",  n: "Anheuser-Busch InBev (Belgium)", sec: "FTSE Europe Consumer" },
+  { s: "EQNR", n: "Equinor ASA (Norway)", sec: "FTSE Europe Energy" },
+  { s: "E",    n: "Eni S.p.A. (Italy)", sec: "FTSE Europe Energy" },
+  { s: "SAN",  n: "Banco Santander S.A. (Spain)", sec: "FTSE Europe Financials" },
+  { s: "BBVA", n: "Banco Bilbao Vizcaya Argentaria (Spain)", sec: "FTSE Europe Financials" },
+  { s: "ING",  n: "ING Groep N.V. (Netherlands)", sec: "FTSE Europe Financials" },
+  { s: "BCS",  n: "Barclays PLC (UK)", sec: "FTSE Europe Financials" },
+  { s: "LYG",  n: "Lloyds Banking Group (UK)", sec: "FTSE Europe Financials" },
+  { s: "NWG",  n: "NatWest Group plc (UK)", sec: "FTSE Europe Financials" },
+  { s: "DB",   n: "Deutsche Bank AG (Germany)", sec: "FTSE Europe Financials" },
+  { s: "PUK",  n: "Prudential plc (UK)", sec: "FTSE Europe Financials" },
+  { s: "AEG",  n: "Aegon Ltd. (Netherlands)", sec: "FTSE Europe Financials" },
+  { s: "PHG",  n: "Koninklijke Philips N.V. (Netherlands)", sec: "FTSE Europe Health Care" },
+  { s: "SNN",  n: "Smith & Nephew plc (UK)", sec: "FTSE Europe Health Care" },
+  { s: "HLN",  n: "Haleon plc (UK)", sec: "FTSE Europe Health Care" },
+  { s: "ARGX", n: "argenx SE (Belgium)", sec: "FTSE Europe Health Care" },
+  { s: "GMAB", n: "Genmab A/S (Denmark)", sec: "FTSE Europe Health Care" },
+  { s: "BNTX", n: "BioNTech SE (Germany)", sec: "FTSE Europe Health Care" },
+  { s: "QGEN", n: "QIAGEN N.V. (Netherlands)", sec: "FTSE Europe Health Care" },
+  { s: "NXPI", n: "NXP Semiconductors N.V. (Netherlands)", sec: "FTSE Europe Tech" },
+  { s: "STM",  n: "STMicroelectronics N.V. (Europe)", sec: "FTSE Europe Tech" },
+  { s: "ERIC", n: "Telefonaktiebolaget LM Ericsson (Sweden)", sec: "FTSE Europe Tech" },
+  { s: "NOK",  n: "Nokia Oyj (Finland)", sec: "FTSE Europe Tech" },
+  { s: "LOGI", n: "Logitech International S.A. (Switzerland)", sec: "FTSE Europe Tech" },
+  { s: "VOD",  n: "Vodafone Group Plc (UK)", sec: "FTSE Europe Telecom" },
+  { s: "ORAN", n: "Orange S.A. (France)", sec: "FTSE Europe Telecom" },
+  { s: "TEF",  n: "Telefonica S.A. (Spain)", sec: "FTSE Europe Telecom" },
+  { s: "NGG",  n: "National Grid plc (UK)", sec: "FTSE Europe Utilities" },
+  { s: "CNH",  n: "CNH Industrial N.V. (UK/Italy)", sec: "FTSE Europe Industrials" },
+  { s: "FERG", n: "Ferguson Enterprises Inc. (UK)", sec: "FTSE Europe Industrials" },
+  { s: "CRH",  n: "CRH plc (Ireland)", sec: "FTSE Europe Materials" },
+  { s: "MT",   n: "ArcelorMittal S.A. (Luxembourg)", sec: "FTSE Europe Materials" },
+  { s: "RELX", n: "RELX PLC (UK)", sec: "FTSE Europe Industrials" },
+  { s: "PSO",  n: "Pearson plc (UK)", sec: "FTSE Europe Media" },
+  { s: "IHG",  n: "InterContinental Hotels Group (UK)", sec: "FTSE Europe Consumer" },
+  { s: "RYAAY",n: "Ryanair Holdings plc (Ireland)", sec: "FTSE Europe Industrials" },
+
+  // Japonia, Asia-Pacific & Australia (FTSE Developed Asia-Pacific)
+  { s: "TSM",  n: "Taiwan Semiconductor Manufacturing (TSMC)", sec: "FTSE Asia Tech" },
+  { s: "TM",   n: "Toyota Motor Corporation (Japan)", sec: "FTSE Asia Auto" },
+  { s: "SONY", n: "Sony Group Corporation (Japan)", sec: "FTSE Asia Tech" },
+  { s: "MUFG", n: "Mitsubishi UFJ Financial Group (Japan)", sec: "FTSE Asia Financials" },
+  { s: "SMFG", n: "Sumitomo Mitsui Financial Group (Japan)", sec: "FTSE Asia Financials" },
+  { s: "MFG",  n: "Mizuho Financial Group (Japan)", sec: "FTSE Asia Financials" },
+  { s: "NMR",  n: "Nomura Holdings, Inc. (Japan)", sec: "FTSE Asia Financials" },
+  { s: "IX",   n: "ORIX Corporation (Japan)", sec: "FTSE Asia Financials" },
+  { s: "HMC",  n: "Honda Motor Co., Ltd. (Japan)", sec: "FTSE Asia Auto" },
+  { s: "TAK",  n: "Takeda Pharmaceutical Company (Japan)", sec: "FTSE Asia Health Care" },
+  { s: "NTT",  n: "Nippon Telegraph and Telephone (Japan)", sec: "FTSE Asia Telecom" },
+  { s: "KB",   n: "KB Financial Group Inc. (South Korea)", sec: "FTSE Asia Financials" },
+  { s: "SHG",  n: "Shinhan Financial Group (South Korea)", sec: "FTSE Asia Financials" },
+  { s: "PKX",  n: "POSCO Holdings Inc. (South Korea)", sec: "FTSE Asia Materials" },
+  { s: "KEP",  n: "Korea Electric Power Corp (South Korea)", sec: "FTSE Asia Utilities" },
+  { s: "UMC",  n: "United Microelectronics Corp (Taiwan)", sec: "FTSE Asia Tech" },
+  { s: "ASX",  n: "ASE Technology Holding (Taiwan)", sec: "FTSE Asia Tech" },
+  { s: "CHT",  n: "Chunghwa Telecom Co., Ltd. (Taiwan)", sec: "FTSE Asia Telecom" },
+  { s: "SE",   n: "Sea Limited (Singapore)", sec: "FTSE Asia Tech" },
+  { s: "GRAB", n: "Grab Holdings Limited (Singapore)", sec: "FTSE Asia Tech" },
+  { s: "BHP",  n: "BHP Group Limited (Australia)", sec: "FTSE Pacific Materials" },
+  { s: "WDS",  n: "Woodside Energy Group (Australia)", sec: "FTSE Pacific Energy" },
+  { s: "JHX",  n: "James Hardie Industries (Australia)", sec: "FTSE Pacific Materials" },
+  { s: "TEAM", n: "Atlassian Corporation (Australia)", sec: "FTSE Pacific Tech" },
+
+  // Canada (FTSE North America Ex-US)
+  { s: "RY",   n: "Royal Bank of Canada (Canada)", sec: "FTSE Canada Financials" },
+  { s: "TD",   n: "Toronto-Dominion Bank (Canada)", sec: "FTSE Canada Financials" },
+  { s: "BNS",  n: "Bank of Nova Scotia (Canada)", sec: "FTSE Canada Financials" },
+  { s: "BMO",  n: "Bank of Montreal (Canada)", sec: "FTSE Canada Financials" },
+  { s: "CM",   n: "Canadian Imperial Bank of Commerce (Canada)", sec: "FTSE Canada Financials" },
+  { s: "MFC",  n: "Manulife Financial Corporation (Canada)", sec: "FTSE Canada Financials" },
+  { s: "SLF",  n: "Sun Life Financial Inc. (Canada)", sec: "FTSE Canada Financials" },
+  { s: "BN",   n: "Brookfield Corporation (Canada)", sec: "FTSE Canada Financials" },
+  { s: "BAM",  n: "Brookfield Asset Management (Canada)", sec: "FTSE Canada Financials" },
+  { s: "SHOP", n: "Shopify Inc. (Canada)", sec: "FTSE Canada Tech" },
+  { s: "OTEX", n: "Open Text Corporation (Canada)", sec: "FTSE Canada Tech" },
+  { s: "GIB",  n: "CGI Inc. (Canada)", sec: "FTSE Canada Tech" },
   { s: "CNQ",  n: "Canadian Natural Resources (Canada)", sec: "FTSE Canada Energy" },
   { s: "ENB",  n: "Enbridge Inc. (Canada)", sec: "FTSE Canada Energy" },
+  { s: "SU",   n: "Suncor Energy Inc. (Canada)", sec: "FTSE Canada Energy" },
+  { s: "TRP",  n: "TC Energy Corporation (Canada)", sec: "FTSE Canada Energy" },
+  { s: "CVE",  n: "Cenovus Energy Inc. (Canada)", sec: "FTSE Canada Energy" },
+  { s: "IMO",  n: "Imperial Oil Limited (Canada)", sec: "FTSE Canada Energy" },
   { s: "CP",   n: "Canadian Pacific Kansas City (Canada)", sec: "FTSE Canada Industrials" },
   { s: "CNI",  n: "Canadian National Railway (Canada)", sec: "FTSE Canada Industrials" },
-  { s: "DEO",  n: "Diageo plc (UK)", sec: "FTSE Europe Consumer" },
-  { s: "BTI",  n: "British American Tobacco (UK)", sec: "FTSE Europe Consumer" }
+  { s: "WCN",  n: "Waste Connections, Inc. (Canada)", sec: "FTSE Canada Industrials" },
+  { s: "TRI",  n: "Thomson Reuters Corporation (Canada)", sec: "FTSE Canada Industrials" },
+  { s: "NTR",  n: "Nutrien Ltd. (Canada)", sec: "FTSE Canada Materials" },
+  { s: "ABX",  n: "Barrick Gold Corporation (Canada)", sec: "FTSE Canada Materials" },
+  { s: "NEM",  n: "Newmont / Goldcorp Mining (Global)", sec: "FTSE Materials" },
+  { s: "AEM",  n: "Agnico Eagle Mines Limited (Canada)", sec: "FTSE Canada Materials" },
+  { s: "FNV",  n: "Franco-Nevada Corporation (Canada)", sec: "FTSE Canada Materials" },
+  { s: "WPM",  n: "Wheaton Precious Metals (Canada)", sec: "FTSE Canada Materials" },
+  { s: "TECK", n: "Teck Resources Limited (Canada)", sec: "FTSE Canada Materials" },
+  { s: "BCE",  n: "BCE Inc. (Canada)", sec: "FTSE Canada Telecom" },
+  { s: "TU",   n: "TELUS Corporation (Canada)", sec: "FTSE Canada Telecom" },
+  { s: "RCI",  n: "Rogers Communications Inc. (Canada)", sec: "FTSE Canada Telecom" },
+  { s: "QSR",  n: "Restaurant Brands International (Canada)", sec: "FTSE Canada Consumer" },
+  { s: "LULU", n: "Lululemon Athletica Inc. (Canada)", sec: "FTSE Canada Consumer" },
+
+  // Piețe Emergente: China, India, Brazilia, Mexic, Africa de Sud, Orientul Mijlociu
+  { s: "BABA", n: "Alibaba Group Holding (China)", sec: "FTSE Emerging Consumer" },
+  { s: "PDD",  n: "PDD Holdings Inc. (China)", sec: "FTSE Emerging Consumer" },
+  { s: "JD",   n: "JD.com, Inc. (China)", sec: "FTSE Emerging Consumer" },
+  { s: "BIDU", n: "Baidu, Inc. (China)", sec: "FTSE Emerging Tech" },
+  { s: "NTES", n: "NetEase, Inc. (China)", sec: "FTSE Emerging Tech" },
+  { s: "TCOM", n: "Trip.com Group Limited (China)", sec: "FTSE Emerging Consumer" },
+  { s: "LI",   n: "Li Auto Inc. (China)", sec: "FTSE Emerging Auto" },
+  { s: "NIO",  n: "NIO Inc. (China)", sec: "FTSE Emerging Auto" },
+  { s: "XPEV", n: "XPeng Inc. (China)", sec: "FTSE Emerging Auto" },
+  { s: "YUMC", n: "Yum China Holdings, Inc. (China)", sec: "FTSE Emerging Consumer" },
+  { s: "HDB",  n: "HDFC Bank Limited (India)", sec: "FTSE Emerging Financials" },
+  { s: "IBN",  n: "ICICI Bank Limited (India)", sec: "FTSE Emerging Financials" },
+  { s: "INFY", n: "Infosys Limited (India)", sec: "FTSE Emerging Tech" },
+  { s: "WIT",  n: "Wipro Limited (India)", sec: "FTSE Emerging Tech" },
+  { s: "RDY",  n: "Dr. Reddy's Laboratories (India)", sec: "FTSE Emerging Health Care" },
+  { s: "MMYT", n: "MakeMyTrip Limited (India)", sec: "FTSE Emerging Consumer" },
+  { s: "MELI", n: "MercadoLibre, Inc. (Latin America)", sec: "FTSE Emerging Consumer" },
+  { s: "NU",   n: "Nu Holdings Ltd. (Brazil)", sec: "FTSE Emerging Financials" },
+  { s: "ITUB", n: "Itau Unibanco Holding (Brazil)", sec: "FTSE Emerging Financials" },
+  { s: "BBD",  n: "Banco Bradesco S.A. (Brazil)", sec: "FTSE Emerging Financials" },
+  { s: "VALE", n: "Vale S.A. (Brazil)", sec: "FTSE Emerging Materials" },
+  { s: "PBR",  n: "Petroleo Brasileiro - Petrobras (Brazil)", sec: "FTSE Emerging Energy" },
+  { s: "ABEV", n: "Ambev S.A. (Brazil)", sec: "FTSE Emerging Consumer" },
+  { s: "STNE", n: "StoneCo Ltd. (Brazil)", sec: "FTSE Emerging Tech" },
+  { s: "XP",   n: "XP Inc. (Brazil)", sec: "FTSE Emerging Financials" },
+  { s: "AMX",  n: "America Movil S.A.B. (Mexico)", sec: "FTSE Emerging Telecom" },
+  { s: "FMX",  n: "Fomento Economico Mexicano - FEMSA (Mexico)", sec: "FTSE Emerging Consumer" },
+  { s: "KOF",  n: "Coca-Cola FEMSA (Mexico)", sec: "FTSE Emerging Consumer" },
+  { s: "SCCO", n: "Southern Copper Corporation (Peru/Mexico)", sec: "FTSE Emerging Materials" },
+  { s: "SQM",  n: "Sociedad Quimica y Minera (Chile)", sec: "FTSE Emerging Materials" },
+  { s: "GFI",  n: "Gold Fields Limited (South Africa)", sec: "FTSE Emerging Materials" },
+  { s: "AU",   n: "AngloGold Ashanti plc (South Africa)", sec: "FTSE Emerging Materials" },
+  { s: "SBSW", n: "Sibanye Stillwater Limited (South Africa)", sec: "FTSE Emerging Materials" },
+  { s: "CHKP", n: "Check Point Software Technologies (Israel)", sec: "FTSE Developed Tech" },
+  { s: "CYBR", n: "CyberArk Software Ltd. (Israel)", sec: "FTSE Developed Tech" },
+  { s: "TEVA", n: "Teva Pharmaceutical Industries (Israel)", sec: "FTSE Developed Health Care" },
+  { s: "NICE", n: "NICE Ltd. (Israel)", sec: "FTSE Developed Tech" }
 ];
 
 function getScreenerUniverse(){
@@ -94,15 +222,6 @@ function toggleScreenerScan(){
   }
 }
 
-function getActive4YCycles(){
-  const enabled = new Set();
-  for(let c = 1; c <= 6; c++){
-    const el = document.getElementById("scrC" + c);
-    if(!el || el.checked) enabled.add(c);
-  }
-  return enabled;
-}
-
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir){
   const sign = dir === "long" ? 1 : -1;
   const trades = [];
@@ -133,18 +252,10 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir){
 }
 
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
-  if(!allTrades.length) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0 };
-
-  const activeCycles = getActive4YCycles();
-  const maxYr = allTrades[allTrades.length - 1].yr;
-  const trades = allTrades.filter(t => {
-    const cycIdx = Math.floor((maxYr - t.yr) / 4) + 1;
-    return !(cycIdx <= 6 && !activeCycles.has(cycIdx));
-  }).map(t => ({ ...t }));
-
-  const totalYrs = trades.length;
+  const totalYrs = allTrades.length;
   if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0 };
 
+  const trades = allTrades.map(t => ({ ...t }));
   const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
   trades.forEach((t, idx) => {
     t.wRec = (recMode !== "off") ? Math.exp(-decayRate * (totalYrs - 1 - idx)) : 1.0;
@@ -257,7 +368,7 @@ async function runScreener(fetchMissing){
   if(!fetchMissing && cachedItems.length === 0){
     st.scrScanning = false;
     badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-    badge.textContent = "⚠️ Apasă 'Load DB' sau 'Scan Market' pentru a încărca companiile.";
+    badge.textContent = "⚠️ Apasă 'Scan Market' pentru a încărca companiile.";
     renderScreenerTable();
     return;
   }
