@@ -397,6 +397,10 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   };
 }
 
+function yieldFrame(){
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
 async function runScreener(fetchMissing){
   if(st.dbReady) await st.dbReady;
   if(!fetchMissing && st.scrScanning){
@@ -419,6 +423,7 @@ async function runScreener(fetchMissing){
   const progBar = document.getElementById("scrProgBar");
   const progFill = document.getElementById("scrProgFill");
   const badge = document.getElementById("statusBadge");
+  const countLbl = document.getElementById("scrCountLbl");
 
   const sdVal = sdEl.value || "2026-12-24";
   const parts = sdVal.split("-").map(Number);
@@ -429,32 +434,60 @@ async function runScreener(fetchMissing){
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
 
   const universe = getScreenerUniverse();
-  for(let i = 0; i < universe.length; i++){
-    if(universe[i] && universe[i].s) hydrateSymbolOnDemand(universe[i].s);
-  }
+  const totalUniv = universe.length;
 
-  const cachedItems = universe.filter(it => it && it.s && hasAnyCache(it.s));
-  const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
+  if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
+  if(progBar) progBar.style.display = "block";
+  if(progFill) progFill.style.width = "2%";
+  if(countLbl) countLbl.textContent = `⏳ Caut pattern-uri în ${totalUniv} companii...`;
+  if(badge){
+    badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
+    badge.textContent = `⏳ Scanez piața (0 / ${totalUniv})...`;
+  }
+  await yieldFrame();
 
   st.scrResults = [];
-  for(let i=0; i<cachedItems.length; i++){
-    const it = cachedItems[i];
-    const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
-    if(res) st.scrResults.push(res);
+  const CHUNK_SIZE = 45;
+
+  for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
+    if(st.scrStopFlag) break;
+    const end = Math.min(totalUniv, start + CHUNK_SIZE);
+
+    for(let i = start; i < end; i++){
+      const it = universe[i];
+      if(!it || !it.s) continue;
+      hydrateSymbolOnDemand(it.s);
+      if(hasAnyCache(it.s)){
+        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
+        if(res) st.scrResults.push(res);
+      }
+    }
+
+    const pctDone = Math.round((end / Math.max(1, totalUniv)) * 100);
+    if(progFill) progFill.style.width = pctDone + "%";
+    if(countLbl) countLbl.textContent = `⏳ Caut pattern-uri: ${end} / ${totalUniv} companii scanate (${pctDone}%)...`;
+    if(badge) badge.textContent = `⏳ Scanez piața: ${end} / ${totalUniv} (${pctDone}%) • Găsite: ${st.scrResults.length}`;
+    await yieldFrame();
   }
+
   renderScreenerTable();
 
-  if(!fetchMissing || missingItems.length === 0){
+  const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
+
+  if(!fetchMissing || missingItems.length === 0 || st.scrStopFlag){
     st.scrScanning = false;
     if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
     if(progBar) progBar.style.display = "none";
     if(badge){
-      if(st.scrResults.length === 0){
+      if(st.scrStopFlag){
+        badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
+        badge.textContent = `⏹ Scanare oprită (${st.scrResults.length} companii scanate).`;
+      } else if(st.scrResults.length === 0){
         badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
         badge.textContent = "⚠️ 0 simboluri în cache pentru această piață. Rulează 'Run workflow' în GitHub Actions!";
       } else {
         badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-        badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din universul de " + universe.length;
+        badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din universul de " + totalUniv;
       }
     }
     return;
@@ -463,26 +496,23 @@ async function runScreener(fetchMissing){
   if(missingItems.length > 60){
     st.scrScanning = false;
     if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+    if(progBar) progBar.style.display = "none";
     if(badge){
-      badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-      badge.textContent = "⚠️ " + missingItems.length + " simboluri lipsă din DB. Rulează 'Run workflow' în GitHub Actions pentru descărcare rapidă!";
+      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      badge.textContent = `✅ Gata: ${st.scrResults.length} simboluri scanate din DB (${missingItems.length} fără istoric).`;
     }
     return;
   }
 
-  if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
-  if(progBar) progBar.style.display = "block";
-  if(progFill) progFill.style.width = "0%";
-
   let done = 0;
   const totalMissing = missingItems.length;
-  for(let i=0; i<totalMissing; i++){
+  for(let i = 0; i < totalMissing; i++){
     if(st.scrStopFlag) break;
     const it = missingItems[i];
     try{
       if(badge){
         badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
-        badge.textContent = `⏳ Descarc (${done+1}/${totalMissing}): ${it.s} • Scanate: ${st.scrResults.length}`;
+        badge.textContent = `⏳ Descarc live (${done+1}/${totalMissing}): ${it.s} • Scanate: ${st.scrResults.length}`;
       }
       const pack = await fetchSymbolSeries(it.s, false);
       const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
