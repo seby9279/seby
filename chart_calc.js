@@ -291,29 +291,47 @@ function calc(){
   const qStdDev = stdDev * avgVolFactor;
   const qSharpe = qStdDev > 0 ? (qAvgPct / qStdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
 
-  // Point-in-Time (Walk-Forward) Hit Target evaluation:
-  // Fiecare an este evaluat strict față de targetul 4Y Alpha calculat doar din anii anteriori lui.
-  let hitCount = 0;
+  // Point-in-Time (Walk-Forward) Hit Target evaluation pentru ambele modele (Seasonax & 4Y Alpha):
+  let hitCount4y = 0;
+  let hitCountSx = 0;
   let evalCount = 0;
+
   trades.forEach((t, idx) => {
     if(idx === 0){
       t.histTarget = null;
       t.hitTarget = null;
+      t.sxHistTarget = null;
+      t.sxHitTarget = null;
       return;
     }
     const priorTrades = trades.slice(0, idx);
+
+    // 1. Seasonax Point-in-Time Target (media aritmetică a anilor anteriori)
+    const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
+    const pastSxTargetLevel = pastSxAvgPct * 0.75;
+    const hitSx = pastSxTargetLevel >= 0
+      ? (t.rise >= pastSxTargetLevel || t.pct >= pastSxTargetLevel)
+      : (t.pct >= pastSxTargetLevel);
+
+    // 2. 4Y Alpha Point-in-Time Target
     const { qAvgPct: pastQAvgPct } = compute4YAlphaFromSlice(priorTrades, recMode, volMode);
     const pastTargetLevel = pastQAvgPct * 0.75;
-    const hit = pastTargetLevel >= 0
+    const hit4y = pastTargetLevel >= 0
       ? (t.rise >= pastTargetLevel || t.pct >= pastTargetLevel)
       : (t.pct >= pastTargetLevel);
 
+    t.sxHistTarget = pastSxTargetLevel;
+    t.sxHitTarget = hitSx;
     t.histTarget = pastTargetLevel;
-    t.hitTarget = hit;
+    t.hitTarget = hit4y;
+
     evalCount++;
-    if(hit) hitCount++;
+    if(hitSx) hitCountSx++;
+    if(hit4y) hitCount4y++;
   });
-  const qHitRate = evalCount > 0 ? (hitCount / evalCount) * 100 : 0;
+
+  const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
+  const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
 
   const wPos = trades.filter(t => t.pct > 0).reduce((a, b) => a + b.wRec, 0);
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
@@ -384,7 +402,7 @@ function calc(){
     sxPctEl.textContent = fmtPct(avgPct);
     sxPctEl.style.color = avgPct >= 0 ? "#009bb0" : "#e0483e";
   }
-  setTxt("recSxProb", "Prob: " + Math.round(winRate) + "% • " + Math.round(winRate) + "% Hit");
+  setTxt("recSxProb", "Prob: " + Math.round(winRate) + "% • " + Math.round(sxHitRate) + "% Hit");
 
   const a4PctEl = document.getElementById("rec4yPct");
   if(a4PctEl){
@@ -407,11 +425,20 @@ function calc(){
     combPctEl.style.color = combinedAvgPct >= 0 ? "#0f766e" : "#e0483e";
   }
   const combProb = Math.round((winRate + realOdds) / 2);
-  const combHit = Math.round((winRate + qHitRate) / 2);
+  const combHit = Math.round((sxHitRate + qHitRate) / 2);
   setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit" + (curPriceEur > 0 ? (" • Azi: " + curPriceEur.toFixed(2) + " €") : ""));
 
   document.getElementById("tB").innerHTML = trades.map(t => {
     const cls = t.pct >= 0 ? "pos" : "neg";
+
+    let sxHitBadge = '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
+    if(t.sxHitTarget !== null){
+      const sxTgtTxt = fmtPct(t.sxHistTarget);
+      sxHitBadge = t.sxHitTarget
+        ? `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (${sxTgtTxt})</span>`
+        : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (${sxTgtTxt})</span>`;
+    }
+
     let hitBadge = '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
     if(t.hitTarget !== null){
       const tgtTxt = fmtPct(t.histTarget);
@@ -419,11 +446,13 @@ function calc(){
         ? `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (${tgtTxt})</span>`
         : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (${tgtTxt})</span>`;
     }
+
     return `<tr>
       <td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td>
       <td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td>
       <td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
       <td class="${cls}">${fmtPct(t.pct)}</td>
+      <td class="td-sx">${sxHitBadge}</td>
       <td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td>
       <td class="td-al">${hitBadge}</td>
     </tr>`;
