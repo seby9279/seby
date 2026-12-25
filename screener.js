@@ -1,11 +1,76 @@
 const PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
+const FTSE_INTL_LEADERS = [
+  { s: "VT",   n: "Vanguard Total World Stock ETF (FTSE All-World)", sec: "FTSE Global ETF" },
+  { s: "VXUS", n: "Vanguard Total International Stock ETF (FTSE Ex-US)", sec: "FTSE Global ETF" },
+  { s: "VEA",  n: "Vanguard FTSE Developed Markets ETF", sec: "FTSE Developed ETF" },
+  { s: "VWO",  n: "Vanguard FTSE Emerging Markets ETF", sec: "FTSE Emerging ETF" },
+  { s: "VGK",  n: "Vanguard FTSE Europe ETF", sec: "FTSE Europe ETF" },
+  { s: "VPL",  n: "Vanguard FTSE Pacific ETF", sec: "FTSE Pacific ETF" },
+  { s: "TSM",  n: "Taiwan Semiconductor Manufacturing (TSMC)", sec: "FTSE Asia Tech" },
+  { s: "ASML", n: "ASML Holding N.V. (Netherlands)", sec: "FTSE Europe Tech" },
+  { s: "NVO",  n: "Novo Nordisk A/S (Denmark)", sec: "FTSE Europe Health Care" },
+  { s: "SAP",  n: "SAP SE (Germany)", sec: "FTSE Europe Tech" },
+  { s: "TM",   n: "Toyota Motor Corporation (Japan)", sec: "FTSE Asia Auto" },
+  { s: "AZN",  n: "AstraZeneca PLC (UK)", sec: "FTSE Europe Health Care" },
+  { s: "SHEL", n: "Shell PLC (UK)", sec: "FTSE Europe Energy" },
+  { s: "NVS",  n: "Novartis AG (Switzerland)", sec: "FTSE Europe Health Care" },
+  { s: "HSBC", n: "HSBC Holdings PLC (UK)", sec: "FTSE Europe Financials" },
+  { s: "BABA", n: "Alibaba Group Holding (China)", sec: "FTSE Emerging Consumer" },
+  { s: "TTE",  n: "TotalEnergies SE (France)", sec: "FTSE Europe Energy" },
+  { s: "RY",   n: "Royal Bank of Canada (Canada)", sec: "FTSE Canada Financials" },
+  { s: "SONY", n: "Sony Group Corporation (Japan)", sec: "FTSE Asia Tech" },
+  { s: "UL",   n: "Unilever PLC (UK)", sec: "FTSE Europe Consumer" },
+  { s: "SNY",  n: "Sanofi (France)", sec: "FTSE Europe Health Care" },
+  { s: "BP",   n: "BP p.l.c. (UK)", sec: "FTSE Europe Energy" },
+  { s: "GSK",  n: "GSK plc (UK)", sec: "FTSE Europe Health Care" },
+  { s: "RIO",  n: "Rio Tinto Group (UK/Australia)", sec: "FTSE Materials" },
+  { s: "BHP",  n: "BHP Group Limited (Australia)", sec: "FTSE Materials" },
+  { s: "TD",   n: "Toronto-Dominion Bank (Canada)", sec: "FTSE Canada Financials" },
+  { s: "SHOP", n: "Shopify Inc. (Canada)", sec: "FTSE Canada Tech" },
+  { s: "MUFG", n: "Mitsubishi UFJ Financial Group (Japan)", sec: "FTSE Asia Financials" },
+  { s: "HDB",  n: "HDFC Bank Limited (India)", sec: "FTSE Emerging Financials" },
+  { s: "IBN",  n: "ICICI Bank Limited (India)", sec: "FTSE Emerging Financials" },
+  { s: "INFY", n: "Infosys Limited (India)", sec: "FTSE Emerging Tech" },
+  { s: "PDD",  n: "PDD Holdings Inc. (China)", sec: "FTSE Emerging Consumer" },
+  { s: "JD",   n: "JD.com, Inc. (China)", sec: "FTSE Emerging Consumer" },
+  { s: "BIDU", n: "Baidu, Inc. (China)", sec: "FTSE Emerging Tech" },
+  { s: "MELI", n: "MercadoLibre, Inc. (Latin America)", sec: "FTSE Emerging Consumer" },
+  { s: "NU",   n: "Nu Holdings Ltd. (Brazil)", sec: "FTSE Emerging Financials" },
+  { s: "VALE", n: "Vale S.A. (Brazil)", sec: "FTSE Emerging Materials" },
+  { s: "PBR",  n: "Petroleo Brasileiro - Petrobras (Brazil)", sec: "FTSE Emerging Energy" },
+  { s: "UBS",  n: "UBS Group AG (Switzerland)", sec: "FTSE Europe Financials" },
+  { s: "ABB",  n: "ABB Ltd (Switzerland)", sec: "FTSE Europe Industrials" },
+  { s: "STLA", n: "Stellantis N.V. (Europe)", sec: "FTSE Europe Auto" },
+  { s: "RACE", n: "Ferrari N.V. (Italy)", sec: "FTSE Europe Luxury" },
+  { s: "SPOT", n: "Spotify Technology S.A. (Sweden)", sec: "FTSE Europe Media" },
+  { s: "ARM",  n: "Arm Holdings plc (UK)", sec: "FTSE Europe Tech" },
+  { s: "CNQ",  n: "Canadian Natural Resources (Canada)", sec: "FTSE Canada Energy" },
+  { s: "ENB",  n: "Enbridge Inc. (Canada)", sec: "FTSE Canada Energy" },
+  { s: "CP",   n: "Canadian Pacific Kansas City (Canada)", sec: "FTSE Canada Industrials" },
+  { s: "CNI",  n: "Canadian National Railway (Canada)", sec: "FTSE Canada Industrials" },
+  { s: "DEO",  n: "Diageo plc (UK)", sec: "FTSE Europe Consumer" },
+  { s: "BTI",  n: "British American Tobacco (UK)", sec: "FTSE Europe Consumer" }
+];
+
 function getScreenerUniverse(){
   const mkt = document.getElementById("scrMarket").value;
   if(mkt === "cached"){
     const keys = Object.keys(st.cache).filter(k => isCacheFresh(k));
-    if(keys.length) return keys.map(s => { const f = SP500_ALL.find(x=>x.s===s); return f || {s, n:s, sec:"Cached"}; });
+    if(keys.length) return keys.map(s => {
+      const f = SP500_ALL.find(x => x.s === s) || FTSE_INTL_LEADERS.find(x => x.s === s);
+      return f || { s, n: s, sec: "Cached" };
+    });
   }
+  if(mkt === "ftse_intl"){
+    return [...FTSE_INTL_LEADERS];
+  }
+  if(mkt === "ftse_all"){
+    const seen = new Set(FTSE_INTL_LEADERS.map(x => x.s));
+    const usPart = SP500_ALL.filter(x => !seen.has(x.s));
+    return [...FTSE_INTL_LEADERS, ...usPart];
+  }
+
   let list = [...SP500_ALL];
   if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s));
   else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology");
