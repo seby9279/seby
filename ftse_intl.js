@@ -967,6 +967,3 @@ var FTSE_INTL_LEADERS = [
   { s: "ALK",  n: "Alaska Air Group Inc.", sec: "US Large Cap Industrials" }
 
 ];
-
-
-];
