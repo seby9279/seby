@@ -51,28 +51,34 @@ if(localStorage.getItem(AUTH_KEY) === "1"){
 }
 </script>
 
-<script src="profiles.js?v=43" defer></script>
-<script src="sp500_a.js?v=43" defer></script>
-<script src="sp500_b.js?v=43" defer></script>
-<script src="ftse_intl.js?v=43" defer></script>
-<script src="eu600.js?v=43" defer></script>
-<script src="sp500_db.js?v=43" defer></script>
-<script src="intl_db.js?v=43" defer></script>
-<script src="eu600_db.js?v=43" defer></script>
-<script src="ui_chart.js?v=43" defer></script>
-<script src="ui_screener.js?v=43" defer></script>
-<script src="screener.js?v=43" defer></script>
-<script src="core.js?v=43" defer></script>
-<script src="chart_ui.js?v=43" defer></script>
-<script src="chart_calc.js?v=43" defer></script>
-<script src="chart_svg.js?v=43" defer></script>
-<script src="screener_tbl.js?v=43" defer></script>
-<script src="screener_io.js?v=43" defer></script>
+<script src="profiles.js?v=44" defer></script>
+<script src="sp500_a.js?v=44" defer></script>
+<script src="sp500_b.js?v=44" defer></script>
+<script src="ftse_intl.js?v=44" defer></script>
+<script src="eu600.js?v=44" defer></script>
+<script src="sp500_db.js?v=44" defer></script>
+<script src="intl_db.js?v=44" defer></script>
+<script src="eu600_db.js?v=44" defer></script>
+<script src="ui_chart.js?v=44" defer></script>
+<script src="ui_screener.js?v=44" defer></script>
+<script src="screener.js?v=44" defer></script>
+<script src="core.js?v=44" defer></script>
+<script src="chart_ui.js?v=44" defer></script>
+<script src="chart_calc.js?v=44" defer></script>
+<script src="chart_svg.js?v=44" defer></script>
+<script src="screener_tbl.js?v=44" defer></script>
+<script src="screener_io.js?v=44" defer></script>
 <script>
 window.addEventListener("DOMContentLoaded", function(){
   if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
   if(typeof INTL_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
   if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
+
+  Object.keys(SP500_PRELOADED_DB).forEach(k => {
+    if(SP500_PRELOADED_DB[k] && !SP500_PRELOADED_DB[k].m){
+      SP500_PRELOADED_DB[k].m = { exchange: "Global", currency: "USD" };
+    }
+  });
 
   const qp = new URLSearchParams(window.location.search);
   const initSym = qp.get("sym") || "SPY";
