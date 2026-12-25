@@ -49,58 +49,91 @@ function checkAuth(){
 if(localStorage.getItem(AUTH_KEY) === "1"){
   unlockApp();
 }
+
+window.__loadScriptAsync = function(src){
+  return new Promise(resolve => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.body.appendChild(s);
+  });
+};
+
+window.__dbsLoadedPromise = null;
+window.ensureAllDbsLoaded = function(){
+  if(window.__dbsLoadedPromise) return window.__dbsLoadedPromise;
+  const badge = document.getElementById("statusBadge");
+  if(badge){
+    badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
+    badge.textContent = "⏳ Încarc bazele de date istorice...";
+  }
+  window.__dbsLoadedPromise = Promise.all([
+    window.__loadScriptAsync("sp500_db.js?v=42"),
+    window.__loadScriptAsync("intl_db.js?v=42"),
+    window.__loadScriptAsync("eu600_db.js?v=42")
+  ]).then(() => {
+    if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
+    if(typeof INTL_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
+    if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
+    if(badge){
+      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      badge.textContent = "● Baze de date pregătite";
+    }
+  });
+  return window.__dbsLoadedPromise;
+};
 </script>
 
-<script>document.write('<script src="profiles.js?t=' + Date.now() + '"><\/script>');</script>
-<script src="sp500_a.js?v=41"></script>
-<script src="sp500_b.js?v=41"></script>
-<script src="ftse_intl.js?v=41"></script>
-<script src="eu600.js?v=41"></script>
-<script src="sp500_db.js?v=41"></script>
-<script src="intl_db.js?v=41"></script>
-<script src="eu600_db.js?v=41"></script>
+<script src="profiles.js?v=42" defer></script>
+<script src="sp500_a.js?v=42" defer></script>
+<script src="sp500_b.js?v=42" defer></script>
+<script src="ftse_intl.js?v=42" defer></script>
+<script src="eu600.js?v=42" defer></script>
+<script src="ui_chart.js?v=42" defer></script>
+<script src="ui_screener.js?v=42" defer></script>
+<script src="core.js?v=42" defer></script>
+<script src="chart_ui.js?v=42" defer></script>
+<script src="chart_calc.js?v=42" defer></script>
+<script src="chart_svg.js?v=42" defer></script>
+<script src="screener.js?v=42" defer></script>
+<script src="screener_tbl.js?v=42" defer></script>
+<script src="screener_io.js?v=42" defer></script>
 <script>
-if(typeof SP500_PRELOADED_DB !== "undefined"){
-  if(typeof INTL_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
-  if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
-}
-</script>
-<script src="ui_chart.js?v=41"></script>
-<script src="ui_screener.js?v=41"></script>
-<script src="core.js?v=41"></script>
-<script src="chart_ui.js?v=41"></script>
-<script src="chart_calc.js?v=41"></script>
-<script src="chart_svg.js?v=41"></script>
-<script src="screener.js?v=41"></script>
-<script>
-(function(){
+window.addEventListener("DOMContentLoaded", function(){
   const origRun = window.runScreener;
   let manualTriggered = false;
-  window.runScreener = function(fetchMissing){
+  window.runScreener = async function(fetchMissing){
     if(!manualTriggered && !fetchMissing){
       if(typeof renderScreenerTable === "function") renderScreenerTable();
       const lbl = document.getElementById("scrCountLbl");
       if(lbl && (!st.scrResults || !st.scrResults.length)){
         lbl.textContent = "Alege filtrele și apasă Scan Market";
       }
-      return Promise.resolve();
+      return;
+    }
+    if(typeof window.ensureAllDbsLoaded === "function"){
+      await window.ensureAllDbsLoaded();
     }
     return origRun.apply(this, arguments);
   };
+
   const btn = document.getElementById("btnRunScr");
-  if(btn){
-    btn.addEventListener("click", function(){ manualTriggered = true; }, true);
-  }
+  if(btn) btn.addEventListener("click", function(){ manualTriggered = true; }, true);
+
   const profSel = document.getElementById("scrProfileSel");
-  if(profSel){
-    profSel.addEventListener("change", function(){ manualTriggered = true; }, true);
+  if(profSel) profSel.addEventListener("change", function(){ manualTriggered = true; }, true);
+
+  if(typeof window.loadLive === "function"){
+    const origLoadLive = window.loadLive;
+    window.loadLive = async function(sym){
+      if(typeof window.ensureAllDbsLoaded === "function") await window.ensureAllDbsLoaded();
+      if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+      return origLoadLive.apply(this, arguments);
+    };
   }
-})();
-</script>
-<script src="screener_tbl.js?v=41"></script>
-<script src="screener_io.js?v=41"></script>
-<script>
-(function(){
+
   function syncBrowserTitle(){
     const cv = document.getElementById("chartView");
     const isChart = cv && cv.style.display !== "none";
@@ -119,7 +152,11 @@ if(typeof SP500_PRELOADED_DB !== "undefined"){
   if(cvEl) obs.observe(cvEl, { attributes: true, attributeFilter: ["style"] });
   if(tNEl) obs.observe(tNEl, { childList: true, characterData: true, subtree: true });
   syncBrowserTitle();
-})();
+
+  setTimeout(() => {
+    if(typeof window.ensureAllDbsLoaded === "function") window.ensureAllDbsLoaded();
+  }, 800);
+});
 </script>
 </body>
 </html>
