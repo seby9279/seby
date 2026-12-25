@@ -63,6 +63,7 @@ function renderScreenerTable(){
       <th style="cursor:pointer" onclick="toggleScrSort('avgRet')">Average return${arrow('avgRet')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Quant Return${arrow('quantRet')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('rOdds')">[4Y] Real Odds${arrow('rOdds')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('cyCnt')">[4Y] Cycles${arrow('cyCnt')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('volFactor')">[4Y] Vol. Factor${arrow('volFactor')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('annRet')">Annualized return${arrow('annRet')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('winPct')">Win %${arrow('winPct')}</th>
@@ -70,6 +71,7 @@ function renderScreenerTable(){
       <th style="cursor:pointer" onclick="toggleScrSort('sDoy')">Start date${arrow('sDoy')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('eDoy')">End date${arrow('eDoy')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('days')">Days${arrow('days')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('months')">Months${arrow('months')}</th>
     `;
   }
 
@@ -82,6 +84,9 @@ function renderScreenerTable(){
     const odds = Math.round(r.rOdds || 0);
     const oddsCol = odds >= 75 ? "#166534" : (odds >= 60 ? "#3730a3" : "#64748b");
     const oddsBg = odds >= 75 ? "#dcfce7" : (odds >= 60 ? "#eef2ff" : "#f1f5f9");
+    const cyWins = r.cyWins !== undefined ? r.cyWins : r.wins;
+    const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
+    const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
     return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrsCount},'${r.cycle}')">
       <td>${startIdx + idx + 1}</td>
       <td><b>${r.sym}</b></td>
@@ -89,21 +94,28 @@ function renderScreenerTable(){
       <td class="${cls}">${fmtPct(r.avgRet)}</td>
       <td class="td-al ${qCls}"><b>${fmtPct(r.quantRet || 0)}</b></td>
       <td class="td-al"><span style="background:${oddsBg};color:${oddsCol};padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px">${odds}%</span></td>
+      <td class="td-al" style="color:#3730a3;font-weight:700">${cyWins} / ${cyCnt} cyc</td>
       <td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor || 1).toFixed(2)}x</td>
       <td class="${aCls}">${fmtPct(r.annRet)}</td>
       <td><b>${r.winPct.toFixed(2)}%</b></td>
       <td>${r.wins} / ${r.cnt}</td>
       <td>${r.sStr}</td>
       <td>${r.eStr}</td>
-      <td>${r.days}</td>
+      <td>${r.days}d</td>
+      <td style="font-weight:600;color:#0f172a">${monthsVal.toFixed(1)} mo</td>
     </tr>`;
   }).join("");
 }
 
 function exportScreenerCSV(){
   const rows = getFilteredScreenerRows();
-  let csv = "Rank,Symbol,Instrument,Average Return %,4Y Quant Return %,4Y Real Odds %,4Y Vol Factor,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
-    rows.map((r,i)=>`${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`).join("\n");
+  let csv = "Rank,Symbol,Instrument,Average Return %,4Y Quant Return %,4Y Real Odds %,4Y Cycles,4Y Vol Factor,Annualized Return %,Win %,Wins,Start Date,End Date,Days,Months\n" +
+    rows.map((r,i)=>{
+      const cyWins = r.cyWins !== undefined ? r.cyWins : r.wins;
+      const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
+      const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
+      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${Math.round(r.rOdds||0)},${cyWins}/${cyCnt},${(r.volFactor||1).toFixed(2)},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days},${monthsVal.toFixed(1)}`;
+    }).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
   a.download = "seasonax_4y_screener.csv";
