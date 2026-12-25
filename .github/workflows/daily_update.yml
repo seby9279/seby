@@ -1,4 +1,4 @@
-name: Daily Stock DB Update (S&P 500 + FTSE All-World)
+name: Daily Stock DB Update (FTSE All-World Top 1500 by Market Cap)
 
 on:
   schedule:
@@ -23,77 +23,96 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Download & Build sp500_db.js
+      - name: Download & Build sp500_db.js & intl_db.js
         run: |
           python - << 'EOF'
           import re, json, time
           import yfinance as yf
 
-          syms = set()
-          for fname in ["sp500.js", "sp500_a.js", "sp500_b.js", "screener.js"]:
-              try:
-                  with open(fname, "r", encoding="utf-8") as f:
-                      txt = f.read()
-                  syms.update(re.findall(r's:\s*"([A-Z0-9.\-]+)"', txt))
-              except FileNotFoundError:
-                  pass
+          def extract_syms(files):
+              syms = []
+              seen = set()
+              for fname in files:
+                  try:
+                      with open(fname, "r", encoding="utf-8") as f:
+                          txt = f.read()
+                      for s in re.findall(r's:\s*"([A-Z0-9.\-=]+)"', txt):
+                          if s not in seen:
+                              seen.add(s)
+                              syms.append(s)
+                  except FileNotFoundError:
+                      pass
+              return syms
 
-          symbols = sorted(syms)
+          us_syms = extract_syms(["sp500.js", "sp500_a.js", "sp500_b.js"])
+          all_scr_syms = extract_syms(["screener.js"])
+          us_set = set(us_syms)
+          intl_syms = [s for s in all_scr_syms if s not in us_set]
+
           extras = ["SPY", "QQQ", "DIA", "GC=F", "EURUSD=X", "BTC-USD"]
-          all_tickers = symbols + [x for x in extras if x not in symbols]
+          us_all = us_syms + [x for x in extras if x not in us_set]
 
           m_days = [31,28,31,30,31,30,31,31,30,31,30,31]
           def date_to_doy(mo, dy):
               return min(364, sum(m_days[:mo-1]) + dy - 1)
 
-          db = {}
-          batch_size = 50
-          for i in range(0, len(all_tickers), batch_size):
-              batch = all_tickers[i:i+batch_size]
-              y_batch = [s.replace(".", "-") for s in batch]
-              print(f"Downloading batch {i//batch_size + 1}/{(len(all_tickers)-1)//batch_size + 1}...")
-              try:
-                  df = yf.download(y_batch, start="1970-01-01", interval="1d", auto_adjust=True, group_by="ticker", progress=False, threads=True)
-              except Exception as e:
-                  print("Batch error:", e)
-                  continue
-
-              for orig_s, y_s in zip(batch, y_batch):
+          def download_group(tickers, label):
+              db = {}
+              batch_size = 50
+              total_batches = (len(tickers) - 1) // batch_size + 1
+              for i in range(0, len(tickers), batch_size):
+                  batch = tickers[i:i+batch_size]
+                  y_batch = [s.replace(".", "-") if not any(x in s for x in ["=F", "=X", "-USD", ".L", ".T", ".DE", ".PA", ".SW", ".AS", ".MC", ".MI", ".ST", ".CO", ".HE", ".OL", ".TO", ".AX", ".HK", ".KS", ".TW", ".NS", ".SA", ".MX", ".JO"]) else s for s in batch]
+                  print(f"[{label}] Batch {i//batch_size + 1}/{total_batches} ({len(batch)} symbols)...")
                   try:
-                      sub = df[y_s] if len(y_batch) > 1 else df
-                      if sub is None or sub.empty or "Close" not in sub:
-                          continue
-                      closes = sub["Close"].dropna()
-                      if len(closes) < 140:
-                          continue
-                      by_yr = {}
-                      for dt, val in closes.items():
-                          yr = dt.year
-                          if yr < 1970:
-                              continue
-                          doy = date_to_doy(dt.month, dt.day)
-                          c_val = round(float(val), 2)
-                          by_yr.setdefault(str(yr), []).append(f"{doy}:{c_val}")
-                      if len(by_yr) >= 2:
-                          slim_y = {yr: "|".join(pts) for yr, pts in by_yr.items()}
-                          out_key = "XAU/USD" if orig_s == "GC=F" else ("EUR/USD" if orig_s == "EURUSD=X" else ("BTC/USD" if orig_s == "BTC-USD" else orig_s))
-                          db[out_key] = {
-                              "y": slim_y,
-                              "m": {"exchange": "Global / NYSE / NASDAQ", "currency": "USD"},
-                              "ts": int(time.time() * 1000)
-                          }
-                  except Exception:
-                      pass
-              time.sleep(1)
+                      df = yf.download(y_batch, start="1970-01-01", interval="1d", auto_adjust=True, group_by="ticker", progress=False, threads=True)
+                  except Exception as e:
+                      print("Batch error:", e)
+                      continue
 
-          print(f"Total symbols saved: {len(db)}")
+                  for orig_s, y_s in zip(batch, y_batch):
+                      try:
+                          sub = df[y_s] if len(y_batch) > 1 else df
+                          if sub is None or sub.empty or "Close" not in sub:
+                              continue
+                          closes = sub["Close"].dropna()
+                          if len(closes) < 140:
+                              continue
+                          by_yr = {}
+                          for dt, val in closes.items():
+                              yr = dt.year
+                              if yr < 1970:
+                                  continue
+                              doy = date_to_doy(dt.month, dt.day)
+                              c_val = round(float(val), 2)
+                              by_yr.setdefault(str(yr), []).append(f"{doy}:{c_val}")
+                          if len(by_yr) >= 2:
+                              slim_y = {yr: "|".join(pts) for yr, pts in by_yr.items()}
+                              out_key = "XAU/USD" if orig_s == "GC=F" else ("EUR/USD" if orig_s == "EURUSD=X" else ("BTC/USD" if orig_s == "BTC-USD" else orig_s))
+                              db[out_key] = {
+                                  "y": slim_y,
+                                  "m": {"exchange": "Global / NYSE / NASDAQ", "currency": "USD"},
+                                  "ts": int(time.time() * 1000)
+                              }
+                      except Exception:
+                          pass
+                  time.sleep(1.5)
+              return db
+
+          us_db = download_group(us_all, "US + Macro")
+          print(f"Total US + Macro symbols saved: {len(us_db)}")
           with open("sp500_db.js", "w", encoding="utf-8") as out:
-              out.write("var SP500_PRELOADED_DB = " + json.dumps(db, separators=(",", ":")) + ";")
+              out.write("var SP500_PRELOADED_DB = " + json.dumps(us_db, separators=(",", ":")) + ";")
+
+          intl_db = download_group(intl_syms, "FTSE Global / Intl")
+          print(f"Total Intl / FTSE Global symbols saved: {len(intl_db)}")
+          with open("intl_db.js", "w", encoding="utf-8") as out:
+              out.write("var INTL_PRELOADED_DB = " + json.dumps(intl_db, separators=(",", ":")) + ";")
           EOF
 
       - name: Commit and push updated DB
         run: |
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
-          git add sp500_db.js
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update S&P 500 + FTSE All-World DB" && git push)
+          git add sp500_db.js intl_db.js
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update FTSE All-World Top 1500 DB" && git push)
