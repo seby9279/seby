@@ -44,13 +44,28 @@ function renderCompanyHeader(sym){
   }
 }
 
-function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
+function getEffectiveYrOffset(){
+  const qp = new URLSearchParams(window.location.search);
+  const explicitOff = parseInt(qp.get("yoff") || "0", 10);
+  if(explicitOff === 1 && st.sDoy < 30) return 1;
+
+  const refStr = qp.get("ref") || "";
+  if(refStr){
+    const parts = refStr.split("-").map(Number);
+    if(parts[1] === 12 && st.sDoy < 30) return 1;
+  }
+  return 0;
+}
+
+function buildContinuous365Series(yrs, anchorDoy, recMode, volMode, yrOffset){
   const totalYrs = yrs.length;
+  const off = yrOffset || 0;
   const useRec = (recMode !== "off");
   const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
   const wArr = yrs.map((_, i) => useRec ? Math.exp(-decayRate * (totalYrs - 1 - i)) : 1.0);
 
-  const yrVolScale = yrs.map((yr, i) => {
+  const yrVolScale = yrs.map((baseYr, i) => {
+    const yr = baseYr + off;
     if(volMode === "off") return 1.0;
     const arr = st.byYear[yr];
     if(!arr || arr.length < 2) return 1.0;
@@ -91,8 +106,8 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
     let sumAl = 0, wSumAl = 0;
 
     for(let i = 0; i < totalYrs; i++){
-      const yPrev = yrs[i] + prevStep;
-      const yCurr = yrs[i] + currStep;
+      const yPrev = yrs[i] + off + prevStep;
+      const yCurr = yrs[i] + off + currStep;
       const dPrev = dailyByYear[yPrev];
       const dCurr = dailyByYear[yCurr];
       if(!dPrev || !dCurr) continue;
@@ -178,12 +193,16 @@ function calc(){
   if(!st.availYrs.length) return;
   const yrs = [...st.selectedYrs].sort((a, b) => a - b);
   const wLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
+  const yrOffset = getEffectiveYrOffset();
 
   renderCompanyHeader(st.sym);
 
-  document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy);
-  document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " ▾";
-  document.getElementById("cSub").textContent = "Seasonal trend of " + st.sym + " over " + yrs.length + " years (" + (yrs[0] || "") + " – " + (yrs[yrs.length - 1] || "") + ")";
+  document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + (yrOffset ? " (+1Y)" : "");
+  document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + (yrOffset ? " (+1Y) ▾" : " ▾");
+
+  const dispFirstYr = (yrs[0] || 0) + yrOffset;
+  const dispLastYr = (yrs[yrs.length - 1] || 0) + yrOffset;
+  document.getElementById("cSub").textContent = "Seasonal trend of " + st.sym + " over " + yrs.length + " years (" + dispFirstYr + " – " + dispLastYr + ")";
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
@@ -193,12 +212,13 @@ function calc(){
   }
   const viewAnchor = st.viewStartDoy;
 
-  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
+  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode, yrOffset);
 
   const trades = [];
   const totalYrs = yrs.length;
 
-  yrs.forEach((yr, yrIdx) => {
+  yrs.forEach((baseYr, yrIdx) => {
+    const yr = baseYr + yrOffset;
     const arr = st.byYear[yr];
     if(!arr) return;
     let sPt = arr.find(p => p.doy >= st.sDoy);
