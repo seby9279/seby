@@ -1,213 +1,219 @@
-const GH_OWNER = "seby9279";
-const GH_REPO  = "seby";
-const GH_PATH  = "profiles.js";
+const PROF_LS_KEY = "seasonax_4y_profiles_v1";
+const GH_CFG_KEY  = "seasonax_4y_gh_cfg_v1";
 
-let allProfiles = (typeof SAVED_SCREENER_PROFILES !== "undefined") ? { ...SAVED_SCREENER_PROFILES } : {};
-try{
-  const localP = JSON.parse(localStorage.getItem("seasonax_profiles_v1") || "{}");
-  allProfiles = { ...allProfiles, ...localP };
-}catch(e){}
+function getAllProfiles(){
+  const base = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES) ? {...SAVED_SCREENER_PROFILES} : {};
+  try{
+    const local = JSON.parse(localStorage.getItem(PROF_LS_KEY) || "{}");
+    Object.assign(base, local);
+  }catch(e){}
+  return base;
+}
 
 function refreshProfileDropdown(selectedName=""){
   const sel = document.getElementById("scrProfileSel");
   if(!sel) return;
-  const names = Object.keys(allProfiles).sort();
+  const profs = getAllProfiles();
+  const names = Object.keys(profs).sort();
   sel.innerHTML = `<option value="">-- Alege profil (${names.length}) --</option>` +
     names.map(n => `<option value="${n.replace(/"/g,'&quot;')}" ${n===selectedName?"selected":""}>${n}</option>`).join("");
-  const tk = localStorage.getItem("seasonax_gh_token");
-  const btn = document.getElementById("btnGhSync");
-  if(btn && tk){ btn.textContent = "✅ Cloud Sync ON"; btn.style.background = "#eef2ff"; }
-}
-
-function setupGithubToken(){
-  const cur = localStorage.getItem("seasonax_gh_token") || "";
-  const tk = prompt("Introdu GitHub Personal Access Token (cu permisiune Contents: Read & Write pe seby9279/seby) pentru a sincroniza profilurile pe orice PC:", cur);
-  if(tk === null) return;
-  if(tk.trim()){
-    localStorage.setItem("seasonax_gh_token", tk.trim());
-    syncProfilesToGithub();
-  } else {
-    localStorage.removeItem("seasonax_gh_token");
-  }
-  refreshProfileDropdown();
-}
-
-async function syncProfilesToGithub(){
-  const tk = localStorage.getItem("seasonax_gh_token");
-  if(!tk) return false;
-  const apiUrl = "https://github.com" + GH_OWNER + "/" + GH_REPO + "/contents/" + GH_PATH;
-  try{
-    let sha = "";
-    const getRes = await fetch(apiUrl, { headers: { Authorization: "Bearer " + tk, Accept: "application/vnd.github+json" } });
-    if(getRes.ok){
-      const info = await getRes.json();
-      sha = info.sha || "";
-    }
-    const contentStr = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(allProfiles, null, 2) + ";\n";
-    const b64 = btoa(unescape(encodeURIComponent(contentStr)));
-    const putRes = await fetch(apiUrl, {
-      method: "PUT",
-      headers: { Authorization: "Bearer " + tk, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "Update screener profiles", content: b64, sha: sha || undefined })
-    });
-    return putRes.ok;
-  }catch(e){
-    return false;
+  const ghBtn = document.getElementById("btnGhSync");
+  if(ghBtn && localStorage.getItem(GH_CFG_KEY)){
+    ghBtn.textContent = "✅ Cloud Sync";
+    ghBtn.style.background = "#eef2ff";
   }
 }
 
-async function saveCurrentProfile(){
-  const curSel = document.getElementById("scrProfileSel")?.value || "";
-  const name = prompt("Numele profilului (ex: Midterm Dec-Feb, Tech Q1, High Win 80%):", curSel);
-  if(!name || !name.trim()) return;
-  const cleanName = name.trim();
-
-  allProfiles[cleanName] = {
-    market: document.getElementById("scrMarket")?.value || "all",
-    startDate: document.getElementById("scrStartDate")?.value || "2026-12-24",
-    years: document.getElementById("scrYears")?.value || "99",
-    days: document.getElementById("scrDays")?.value || "1-90",
-    cycle: document.getElementById("scrCycle")?.value || "mid",
-    winFilter: document.getElementById("scrWinFilter")?.value || "0",
+function captureCurrentProfile(){
+  return {
+    market: document.getElementById("scrMarket").value,
+    startDate: document.getElementById("scrStartDate").value,
+    years: document.getElementById("scrYears").value,
+    days: document.getElementById("scrDays").value,
+    cycle: document.getElementById("scrCycle").value,
+    winFilter: document.getElementById("scrWinFilter").value,
     dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
-    dataSrc: document.getElementById("scrDataSrc")?.value || "stooq",
-    acRec: document.getElementById("scrAcRec")?.value || "auto",
-    acVol: document.getElementById("scrAcVol")?.value || "on",
-    oddsFilter: document.getElementById("scrOddsFilter")?.value || "0",
-    cycles4y: [1,2,3,4,5,6].map(i => !!document.getElementById("scrC"+i)?.checked)
+    dataSrc: document.getElementById("scrDataSrc").value,
+    acRec: document.getElementById("scrAcRec").value,
+    acVol: document.getElementById("scrAcVol").value,
+    oddsFilter: document.getElementById("scrOddsFilter").value,
+    c1: document.getElementById("scrC1").checked,
+    c2: document.getElementById("scrC2").checked,
+    c3: document.getElementById("scrC3").checked,
+    c4: document.getElementById("scrC4").checked,
+    c5: document.getElementById("scrC5").checked,
+    c6: document.getElementById("scrC6").checked
   };
-
-  localStorage.setItem("seasonax_profiles_v1", JSON.stringify(allProfiles));
-  refreshProfileDropdown(cleanName);
-
-  const synced = await syncProfilesToGithub();
-  if(synced){
-    alert(`Profilul "${cleanName}" a fost salvat pe GitHub Cloud! Va apărea automat de pe orice calculator.`);
-  } else {
-    alert(`Profilul "${cleanName}" a fost salvat local. Apasă pe "🔑 Cloud Sync" și introdu token-ul GitHub dacă vrei să apară și pe alte calculatoare.`);
-  }
 }
 
 function applyScreenerProfile(name){
-  if(!name || !allProfiles[name]) return;
-  const p = allProfiles[name];
-  const setVal = (id, v) => { const el = document.getElementById(id); if(el && v !== undefined) el.value = v; };
-  setVal("scrMarket", p.market);
-  setVal("scrStartDate", p.startDate);
-  setVal("scrYears", p.years);
-  setVal("scrDays", p.days);
-  const cycEl = document.getElementById("scrCycle");
-  if(cycEl && p.cycle){
-    cycEl.value = p.cycle;
-    cycEl.dataset.manualOverride = "1";
-  }
-  setVal("scrWinFilter", p.winFilter);
-  setVal("scrDataSrc", p.dataSrc);
-  setVal("scrAcRec", p.acRec);
-  setVal("scrAcVol", p.acVol);
-  setVal("scrOddsFilter", p.oddsFilter);
+  if(!name) return;
+  const profs = getAllProfiles();
+  const p = profs[name];
+  if(!p) return;
+  if(p.market) document.getElementById("scrMarket").value = p.market;
+  if(p.startDate) document.getElementById("scrStartDate").value = p.startDate;
+  if(p.years) document.getElementById("scrYears").value = p.years;
+  if(p.days) document.getElementById("scrDays").value = p.days;
+  if(p.cycle) document.getElementById("scrCycle").value = p.cycle;
+  if(p.winFilter !== undefined) document.getElementById("scrWinFilter").value = p.winFilter;
   if(p.dir){
     const r = document.querySelector(`input[name='scrDir'][value='${p.dir}']`);
     if(r) r.checked = true;
   }
-  if(Array.isArray(p.cycles4y)){
-    p.cycles4y.forEach((chk, idx) => {
-      const cb = document.getElementById("scrC"+(idx+1));
-      if(cb) cb.checked = chk;
-    });
-  }
+  if(p.dataSrc) document.getElementById("scrDataSrc").value = p.dataSrc;
+  if(p.acRec) document.getElementById("scrAcRec").value = p.acRec;
+  if(p.acVol) document.getElementById("scrAcVol").value = p.acVol;
+  if(p.oddsFilter !== undefined) document.getElementById("scrOddsFilter").value = p.oddsFilter;
+  ["c1","c2","c3","c4","c5","c6"].forEach((k, idx) => {
+    const el = document.getElementById("scrC" + (idx+1));
+    if(el && p[k] !== undefined) el.checked = !!p[k];
+  });
   runScreener(false);
 }
 
-async function deleteCurrentProfile(){
-  const sel = document.getElementById("scrProfileSel");
-  const name = sel?.value;
-  if(!name || !allProfiles[name]) return;
-  if(!confirm(`Ștergi profilul "${name}"?`)) return;
-  delete allProfiles[name];
-  localStorage.setItem("seasonax_profiles_v1", JSON.stringify(allProfiles));
-  refreshProfileDropdown();
-  await syncProfilesToGithub();
+async function saveCurrentProfile(){
+  const curSel = document.getElementById("scrProfileSel").value;
+  const name = prompt("Numele profilului (ex: Midterm Dec-Mar Long):", curSel || "Strategie 4Y");
+  if(!name || !name.trim()) return;
+  const cleanName = name.trim();
+  const profs = getAllProfiles();
+  profs[cleanName] = captureCurrentProfile();
+  localStorage.setItem(PROF_LS_KEY, JSON.stringify(profs));
+  refreshProfileDropdown(cleanName);
+  await pushProfilesToGithub(profs);
 }
 
-function exportScreenerCSV(){
-  if(!st.scrResults.length) return;
-  const hd = ["Rank,Symbol,Instrument,Average %,4Y Quant %,4Y Real Odds %,4Y Hit %,Months,4Y Cycles,Annualized %,4Y Vol Factor,Median %,Start,End,Days,Win Rate %,Winners,Trades,Sharpe"];
-  const ln = st.scrResults.map((r,i) => [
-    i+1, r.sym, `"${r.name}"`,
-    r.avg.toFixed(2)+"%", (r.qRet||0).toFixed(2)+"%",
-    (r.rOdds||50).toFixed(0)+"%", (r.hitP||0).toFixed(0)+"%",
-    (r.days/30.4375).toFixed(1), (r.cycCnt||0), r.ann.toFixed(2)+"%",
-    (r.vFac||1).toFixed(2)+"x", r.med.toFixed(2)+"%", r.startStr, r.endStr, r.days,
-    r.winRatio.toFixed(1)+"%", r.winners, r.trades, r.sharpe.toFixed(2)
-  ].join(","));
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([hd.concat(ln).join("\n")], {type:"text/csv"}));
-  a.download = "seasonax_screener_export.csv";
-  a.click();
+async function deleteCurrentProfile(){
+  const name = document.getElementById("scrProfileSel").value;
+  if(!name){ alert("Selectează mai întâi un profil din listă."); return; }
+  if(!confirm("Ștergi profilul '" + name + "'?")) return;
+  const profs = getAllProfiles();
+  delete profs[name];
+  localStorage.setItem(PROF_LS_KEY, JSON.stringify(profs));
+  refreshProfileDropdown("");
+  await pushProfilesToGithub(profs);
+}
+
+function setupGithubToken(){
+  let existing = {};
+  try{ existing = JSON.parse(localStorage.getItem(GH_CFG_KEY) || "{}"); }catch(e){}
+  const repo = prompt("Repository GitHub (format: utilizator/nume-repo):", existing.repo || "seby9279/seby9279.github.io");
+  if(!repo) return;
+  const token = prompt("GitHub Personal Access Token (cu permisiune 'repo'):", existing.token || "");
+  if(!token) return;
+  localStorage.setItem(GH_CFG_KEY, JSON.stringify({ repo: repo.trim(), token: token.trim() }));
+  refreshProfileDropdown(document.getElementById("scrProfileSel").value);
+  pushProfilesToGithub(getAllProfiles());
+}
+
+async function pushProfilesToGithub(profs){
+  let cfg = null;
+  try{ cfg = JSON.parse(localStorage.getItem(GH_CFG_KEY) || "null"); }catch(e){}
+  if(!cfg || !cfg.repo || !cfg.token) return;
+  const badge = document.getElementById("statusBadge");
+  try{
+    const apiUrl = `https://github.com{cfg.repo}/contents/profiles.js`;
+    const headers = { "Authorization": "token " + cfg.token, "Accept": "application/vnd.github.v3+json" };
+    let sha = null;
+    const getRes = await fetch(apiUrl, { headers });
+    if(getRes.ok){ const j = await getRes.json(); sha = j.sha; }
+    const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(profs, null, 2) + ";\n";
+    const b64 = btoa(unescape(encodeURIComponent(fileTxt)));
+    const putRes = await fetch(apiUrl, {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Sync screener profiles", content: b64, ...(sha ? { sha } : {}) })
+    });
+    if(putRes.ok && badge){
+      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      badge.textContent = "☁️ Profiluri sincronizate pe GitHub!";
+    }
+  }catch(e){}
 }
 
 function saveDBFile(){
   const slimAll = {};
   Object.keys(st.cache).forEach(sym => { slimAll[sym] = packToSlim(st.cache[sym]); });
+  const content = "var SP500_PRELOADED_DB = " + JSON.stringify(slimAll) + ";";
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["var SP500_PRELOADED_DB = " + JSON.stringify(slimAll) + ";"], {type:"application/javascript"}));
+  a.href = URL.createObjectURL(new Blob([content], { type: "application/javascript" }));
   a.download = "sp500_db.js";
   a.click();
 }
 
-function loadDBFile(inp){
-  const file = inp.files?.[0];
+function loadDBFile(input){
+  const file = input.files[0];
   if(!file) return;
   const reader = new FileReader();
   reader.onload = async e => {
     try{
       let txt = e.target.result.trim();
-      if(txt.startsWith("var ")) txt = txt.replace(/^var\s+\w+\s*=\s*/, "").replace(/;\s*$/, "");
-      const obj = JSON.parse(txt);
-      Object.keys(obj).forEach(sym => { st.cache[sym] = slimToPack(obj[sym]); });
-      await saveAllToDB();
+      const eqIdx = txt.indexOf("=");
+      if(eqIdx !== -1 && eqIdx < 40) txt = txt.slice(eqIdx + 1).trim();
+      if(txt.endsWith(";")) txt = txt.slice(0, -1).trim();
+      const parsed = JSON.parse(txt);
+      let added = 0;
+      Object.keys(parsed).forEach(sym => {
+        if(parsed[sym] && (parsed[sym].y || parsed[sym].byYr)){
+          st.cache[sym] = slimToPack(parsed[sym]);
+          added++;
+        }
+      });
+      saveCacheLocal();
+      await writeLinkedDBFile();
+      const badge = document.getElementById("statusBadge");
+      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      badge.textContent = "✅ Încărcate " + added + " companii în baza locală!";
       runScreener(false);
-    }catch(err){ alert("Fișier invalid!"); }
+    }catch(err){
+      alert("Eroare la citirea fișierului DB: " + err.message);
+    }
   };
   reader.readAsText(file);
+  input.value = "";
 }
 
 async function bootScreenerApp(){
-  const dtEl = document.getElementById("scrStartDate");
-  if(dtEl){
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const dd = String(now.getDate()).padStart(2, "0");
-    dtEl.value = `${yyyy}-${mm}-${dd}`;
-  }
-  const daysEl = document.getElementById("scrDays");
-  if(daysEl) daysEl.value = "1-90";
-  const yrsEl = document.getElementById("scrYears");
-  if(yrsEl) yrsEl.value = "99";
-  const srcEl = document.getElementById("scrDataSrc");
-  if(srcEl) srcEl.value = "stooq";
-  if(typeof syncCycleDropdownWithDate === "function") syncCycleDropdownWithDate(true);
-  if(typeof refreshProfileDropdown === "function") refreshProfileDropdown();
   if(st.dbReady) await st.dbReady;
-  const params = new URLSearchParams(window.location.search);
-  const qSym = params.get("sym");
-  if(qSym){
-    const qSDoy  = params.has("sDoy")  ? parseInt(params.get("sDoy"), 10)  : undefined;
-    const qEDoy  = params.has("eDoy")  ? parseInt(params.get("eDoy"), 10)  : undefined;
-    const qDir   = params.get("dir")   || undefined;
-    const qYrs   = params.has("yrs")   ? parseInt(params.get("yrs"), 10)   : undefined;
-    const qCycle = params.get("cycle") || undefined;
-    switchView("chart");
-    loadLive(qSym.toUpperCase(), qSDoy, qEDoy, qDir, qYrs, qCycle);
-  } else if(typeof runScreener === "function"){
-    runScreener(false);
+  refreshProfileDropdown();
+
+  const p = new URLSearchParams(window.location.search);
+  const symParam = p.get("sym");
+
+  if(symParam){
+    const sym = symParam.trim().toUpperCase();
+    const sDoy = p.get("s") !== null ? parseInt(p.get("s"), 10) : 120;
+    const eDoy = p.get("e") !== null ? parseInt(p.get("e"), 10) : 229;
+    const dir  = p.get("dir") || "long";
+    const yrs  = p.get("yrs") !== null ? parseInt(p.get("yrs"), 10) : 99;
+    const cyc  = p.get("cyc") || "all";
+
+    // Sincronizăm și controalele Screener din fundal cu valorile primite din URL
+    const yrsEl = document.getElementById("scrYears");
+    if(yrsEl) yrsEl.value = String(yrs);
+    const cycEl = document.getElementById("scrCycle");
+    if(cycEl) cycEl.value = cyc;
+    const dirRadio = document.querySelector(`input[name='scrDir'][value='${dir}']`);
+    if(dirRadio) dirRadio.checked = true;
+
+    // Setăm exact fereastra și ancora vizuală a graficului înainte de randare
+    st.sym = sym;
+    st.sDoy = sDoy;
+    st.eDoy = eDoy;
+    st.dir = dir;
+    st.viewStartDoy = (sDoy - 140 + 365) % 365;
+
+    document.getElementById("chartView").style.display = "block";
+    document.getElementById("screenerView").style.display = "none";
+    document.getElementById("tabChart").className = "nav-tab active";
+    document.getElementById("tabScreener").className = "nav-tab";
+
+    await loadLive(sym, sDoy, eDoy, dir, yrs, cyc);
+    return;
   }
+
+  switchView("screener");
 }
 
-if(document.readyState === "complete"){
-  bootScreenerApp();
-} else {
-  window.addEventListener("load", bootScreenerApp);
-}
+bootScreenerApp();
