@@ -127,6 +127,16 @@ function getScreenerUniverse(){
     });
   } else if(mkt === "eu600"){
     resultList = [...euAll];
+  } else if(mkt === "sp_eu"){
+    const merged = [];
+    const seen = new Set();
+    [...allSp, ...euAll].forEach(it => {
+      if(it && it.s && !seen.has(it.s)){
+        merged.push(it);
+        seen.add(it.s);
+      }
+    });
+    resultList = merged;
   } else if(mkt === "ftse_intl"){
     const seen = new Set();
     [...intlAll, ...euAll].forEach(x => {
@@ -382,8 +392,8 @@ async function runScreener(fetchMissing){
   const sdVal = sdEl.value || "2026-12-24";
   const parts = sdVal.split("-").map(Number);
   const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||24);
-  const [minD, maxD] = (daysEl.value || "1-90").split("-").map(Number);
-  const yrsCount = parseInt(yrsEl.value || "35", 10);
+  const [minD, maxD] = (daysEl.value || "1-30").split("-").map(Number);
+  const yrsCount = parseInt(yrsEl.value || "20", 10);
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
 
