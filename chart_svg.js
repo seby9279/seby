@@ -7,6 +7,7 @@ function drawMain(sxArr, alArr, viewAnchor){
   const padL = 42, padR = 16, padT = 14, padB = 26;
   const pW = Math.max(10, W - padL - padR);
   const pH = Math.max(10, H - padT - padB);
+  const bottomY = (H - padB).toFixed(1);
 
   const allVals = [...sxArr, ...(alArr || [])].filter(v => isFinite(v));
   let minV = Math.min(...allVals);
@@ -36,7 +37,7 @@ function drawMain(sxArr, alArr, viewAnchor){
     const mIdx = mDays.indexOf(doy);
     if(mIdx !== -1){
       const x = toX(i).toFixed(1);
-      mHtml += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}" stroke="#f1f5f9" stroke-width="1"/>`;
+      mHtml += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${bottomY}" stroke="#f1f5f9" stroke-width="1"/>`;
       mHtml += `<text x="${Number(x) + 4}" y="${H - 8}" font-size="10" fill="#64748b">${mNames[mIdx]}</text>`;
     }
   }
@@ -44,26 +45,42 @@ function drawMain(sxArr, alArr, viewAnchor){
   const sOff = (st.sDoy - viewAnchor + 365) % 365;
   const wLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
   const eOff = Math.min(364, sOff + wLen - 1);
-  let shadeHtml = "";
+
+  const buildFullAreaUnderCurve = arr => {
+    const firstX = toX(0).toFixed(1);
+    const lastX = toX(arr.length - 1).toFixed(1);
+    const linePts = arr.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(" ");
+    return `${firstX},${bottomY} ${linePts} ${lastX},${bottomY}`;
+  };
+
+  const fullAreaPts = buildFullAreaUnderCurve(sxArr);
+
+  let clipRectsHtml = "";
+  let linesHtml = "";
   if(sOff + wLen <= 365){
     const x1 = toX(sOff).toFixed(1);
     const x2 = toX(eOff).toFixed(1);
-    shadeHtml = `
-      <rect id="selShade1" x="${x1}" y="${padT}" width="${Math.max(2, x2 - x1)}" height="${pH}" fill="rgba(0,155,176,0.12)"/>
-      <rect id="selShade2" x="0" y="${padT}" width="0" height="${pH}" fill="rgba(0,155,176,0.12)" style="display:none"/>
-      <line id="selLine1" x1="${x1}" y1="${padT}" x2="${x1}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
-      <line id="selLine2" x1="${x2}" y1="${padT}" x2="${x2}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
+    const w = Math.max(2, x2 - x1).toFixed(1);
+    clipRectsHtml = `
+      <rect id="selClip1" x="${x1}" y="${padT}" width="${w}" height="${pH}"/>
+      <rect id="selClip2" x="0" y="${padT}" width="0" height="${pH}"/>
+    `;
+    linesHtml = `
+      <line id="selLine1" x1="${x1}" y1="${padT}" x2="${x1}" y2="${bottomY}" stroke="#1e293b" stroke-width="1.4"/>
+      <line id="selLine2" x1="${x2}" y1="${padT}" x2="${x2}" y2="${bottomY}" stroke="#1e293b" stroke-width="1.4"/>
     `;
   } else {
     const x1 = toX(sOff).toFixed(1);
     const xEnd = toX(364).toFixed(1);
     const x0 = toX(0).toFixed(1);
     const x2 = toX((sOff + wLen - 1) % 365).toFixed(1);
-    shadeHtml = `
-      <rect id="selShade1" x="${x1}" y="${padT}" width="${Math.max(2, xEnd - x1)}" height="${pH}" fill="rgba(0,155,176,0.12)"/>
-      <rect id="selShade2" x="${x0}" y="${padT}" width="${Math.max(2, x2 - x0)}" height="${pH}" fill="rgba(0,155,176,0.12)"/>
-      <line id="selLine1" x1="${x1}" y1="${padT}" x2="${x1}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
-      <line id="selLine2" x1="${x2}" y1="${padT}" x2="${x2}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
+    clipRectsHtml = `
+      <rect id="selClip1" x="${x1}" y="${padT}" width="${Math.max(2, xEnd - x1).toFixed(1)}" height="${pH}"/>
+      <rect id="selClip2" x="${x0}" y="${padT}" width="${Math.max(2, x2 - x0).toFixed(1)}" height="${pH}"/>
+    `;
+    linesHtml = `
+      <line id="selLine1" x1="${x1}" y1="${padT}" x2="${x1}" y2="${bottomY}" stroke="#1e293b" stroke-width="1.4"/>
+      <line id="selLine2" x1="${x2}" y1="${padT}" x2="${x2}" y2="${bottomY}" stroke="#1e293b" stroke-width="1.4"/>
     `;
   }
 
@@ -72,27 +89,38 @@ function drawMain(sxArr, alArr, viewAnchor){
     ? alArr.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(" ")
     : "";
 
-  let areaHtml = "";
-  if(ptsAl){
-    const polyPts = [
-      ...sxArr.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`),
-      ...alArr.slice().reverse().map((v, ri) => {
-        const i = alArr.length - 1 - ri;
-        return `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`;
-      })
-    ].join(" ");
-    areaHtml = `<polygon points="${polyPts}" fill="rgba(0,155,176,0.10)"/>`;
-  }
-
   el.innerHTML = `
     <svg width="100%" height="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="sxCloudBase" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#009bb0" stop-opacity="0.14"/>
+          <stop offset="100%" stop-color="#009bb0" stop-opacity="0.02"/>
+        </linearGradient>
+        <linearGradient id="sxCloudActive" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#009bb0" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#009bb0" stop-opacity="0.08"/>
+        </linearGradient>
+        <clipPath id="activeWinClip">
+          ${clipRectsHtml}
+        </clipPath>
+      </defs>
       ${gridHtml}
       ${mHtml}
-      ${shadeHtml}
-      ${areaHtml}
-      ${ptsAl ? `<polyline fill="none" stroke="#4f46e5" stroke-width="1.6" points="${ptsAl}"/>` : ""}
-      <polyline fill="none" stroke="#009bb0" stroke-width="1.8" points="${ptsSx}"/>
-      <line id="hoverLn" x1="0" y1="${padT}" x2="0" y2="${H - padB}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3" style="display:none"/>
+      <!-- Nor verde continuu sub toată curba până jos -->
+      <polygon points="${fullAreaPts}" fill="url(#sxCloudBase)"/>
+      <!-- Nor verde accentuat în interiorul ferestrei selectate până jos -->
+      <g clip-path="url(#activeWinClip)">
+        <polygon points="${fullAreaPts}" fill="url(#sxCloudActive)"/>
+      </g>
+      ${ptsAl ? `<polyline fill="none" stroke="#4f46e5" stroke-width="1.45" stroke-opacity="0.85" points="${ptsAl}"/>` : ""}
+      <!-- Curba verde de bază (mai fină în afara selecției) -->
+      <polyline fill="none" stroke="#009bb0" stroke-width="1.3" stroke-opacity="0.50" points="${ptsSx}"/>
+      <!-- Curba verde intensă în interiorul ferestrei selectate -->
+      <g clip-path="url(#activeWinClip)">
+        <polyline fill="none" stroke="#009bb0" stroke-width="2.0" points="${ptsSx}"/>
+      </g>
+      ${linesHtml}
+      <line id="hoverLn" x1="0" y1="${padT}" x2="0" y2="${bottomY}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3" style="display:none"/>
     </svg>
   `;
   if(tip) el.appendChild(tip);
@@ -112,8 +140,8 @@ function drawMain(sxArr, alArr, viewAnchor){
 
     const ln1 = document.getElementById("selLine1");
     const ln2 = document.getElementById("selLine2");
-    const sh1 = document.getElementById("selShade1");
-    const sh2 = document.getElementById("selShade2");
+    const cl1 = document.getElementById("selClip1");
+    const cl2 = document.getElementById("selClip2");
 
     if(ln1){
       ln1.setAttribute("x1", x1.toFixed(1));
@@ -127,13 +155,12 @@ function drawMain(sxArr, alArr, viewAnchor){
       ln2.setAttribute("stroke", "#009bb0");
       ln2.setAttribute("stroke-width", "1.8");
     }
-    if(sh1){
-      sh1.setAttribute("x", x1.toFixed(1));
-      sh1.setAttribute("width", Math.max(2, x2 - x1).toFixed(1));
-      sh1.setAttribute("fill", "rgba(0,155,176,0.18)");
+    if(cl1){
+      cl1.setAttribute("x", x1.toFixed(1));
+      cl1.setAttribute("width", Math.max(2, x2 - x1).toFixed(1));
     }
-    if(sh2){
-      sh2.style.display = "none";
+    if(cl2){
+      cl2.setAttribute("width", "0");
     }
   };
 
@@ -239,7 +266,6 @@ function drawSub(trades){
     return;
   }
 
-  // 1. CUMULATIVE PROFIT (EVOLUȚIE ZILNICĂ DETALIATĂ STIL SEASONAX)
   const cW = cumEl.clientWidth || 440;
   const cH = cumEl.clientHeight || 155;
   const padL = 38, padR = 14, padT = 12, padB = 22;
@@ -309,7 +335,6 @@ function drawSub(trades){
     </svg>
   `;
 
-  // 2. INDIVIDUAL RETURNS
   const bW = barEl.clientWidth || 440;
   const bH = barEl.clientHeight || 155;
   const bpW = Math.max(10, bW - padL - padR);
