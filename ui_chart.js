@@ -10,7 +10,7 @@ document.getElementById("root").innerHTML = `
   .nav-tab:hover{color:var(--teal)}.nav-tab.active{color:#0f172a;border-bottom-color:var(--teal)}
   .srch{display:flex;align-items:center;gap:5px;background:#eef2f6;border:1px solid #d5dce6;border-radius:5px;padding:3px 8px}
   .srch select,.srch input{border:none;background:transparent;font-size:12px;font-weight:600;color:#334155;outline:none}
-  .srch input{width:115px;text-transform:uppercase}
+  .srch input{width:165px}
   .sub{background:var(--card);border-bottom:1px solid var(--bdr);padding:8px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;position:relative}
   .ttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .ttl h1{font-size:18px;font-weight:700;color:#0f172a}
@@ -144,12 +144,15 @@ document.getElementById("root").innerHTML = `
         <option value="SPY">S&P 500 ETF (SPY)</option><option value="QQQ">NASDAQ 100 ETF (QQQ)</option>
         <option value="DIA">Dow Jones ETF (DIA)</option><option value="AAPL">Apple (AAPL)</option>
         <option value="NVDA">NVIDIA (NVDA)</option><option value="MSFT">Microsoft (MSFT)</option>
+        <option value="RHM.DE">Rheinmetall (RHM.DE)</option><option value="SAP.DE">SAP SE (SAP.DE)</option>
+        <option value="MC.PA">LVMH (MC.PA)</option><option value="NESN.SW">Nestle (NESN.SW)</option>
         <option value="XAU/USD">Gold Spot (XAU/USD)</option><option value="EUR/USD">EUR / USD (EUR/USD)</option><option value="BTC/USD">Bitcoin (BTC/USD)</option>
       </select>
     </div>
     <div class="srch"><span>🔍</span>
-      <input id="customSym" placeholder="Search (ex: TSLA)" onkeydown="if(event.key==='Enter'&&this.value.trim()){switchView('chart');loadLive(this.value.trim().toUpperCase())}">
-      <button class="btn" style="padding:2px 7px" onclick="const v=document.getElementById('customSym').value.trim().toUpperCase();if(v){switchView('chart');loadLive(v)}">Go</button>
+      <input id="customSym" list="globalSymList" placeholder="Search name or ticker (ex: RHM.DE, Rheinmetall)" onfocus="if(typeof populateGlobalSearchDatalist==='function')populateGlobalSearchDatalist()" onkeydown="if(event.key==='Enter'&&this.value.trim()){resolveAndLoadSearch(this.value)}">
+      <datalist id="globalSymList"></datalist>
+      <button class="btn" style="padding:2px 7px" onclick="resolveAndLoadSearch(document.getElementById('customSym').value)">Go</button>
     </div>
   </div>
   <div id="statusBadge" class="badge">● Screener Pregătit</div>
