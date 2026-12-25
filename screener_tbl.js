@@ -24,6 +24,7 @@ function getFilteredScreenerRows(){
   const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "3", 10);
+  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "10");
   const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
   const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
   const maxResults = parseInt(document.getElementById("scrMaxCompanies")?.value || "100", 10);
@@ -35,7 +36,9 @@ function getFilteredScreenerRows(){
     .filter(r => {
       const cycVal = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
       const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
-      return r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc && avgTVal >= minTargetAvg;
+      const mcVal = r.marketCapB || 0;
+      const passesMc = (minMc <= 0) || (mcVal >= minMc) || (mcVal === 0 && minMc <= 10);
+      return passesMc && r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc && avgTVal >= minTargetAvg;
     })
     .sort((a,b) => {
       const va = a[col] !== undefined ? a[col] : 0;
