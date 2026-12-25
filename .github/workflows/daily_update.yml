@@ -1,4 +1,4 @@
-name: Daily Stock DB Update (FTSE All-World Top 1500 by Market Cap)
+name: Daily Stock DB Update (S&P 500, STOXX Europe 600 & FTSE All-World)
 
 on:
   schedule:
@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Download & Build sp500_db.js & intl_db.js
+      - name: Download & Build sp500_db.js, intl_db.js & eu600_db.js
         run: |
           python - << 'EOF'
           import re, json, time
@@ -45,9 +45,13 @@ jobs:
               return syms
 
           us_syms = extract_syms(["sp500.js", "sp500_a.js", "sp500_b.js"])
-          all_scr_syms = extract_syms(["ftse_intl.js", "screener.js"])
+          intl_raw = extract_syms(["ftse_intl.js", "screener.js"])
+          eu_raw = extract_syms(["eu600.js"])
+
           us_set = set(us_syms)
-          intl_syms = [s for s in all_scr_syms if s not in us_set]
+          intl_syms = [s for s in intl_raw if s not in us_set]
+          already_set = us_set | set(intl_syms)
+          eu_only_syms = [s for s in eu_raw if s not in already_set]
 
           extras = ["SPY", "QQQ", "DIA", "GC=F", "EURUSD=X", "BTC-USD"]
           us_all = us_syms + [x for x in extras if x not in us_set]
@@ -58,7 +62,8 @@ jobs:
               "KRW": "KRWUSD=X", "TWD": "TWDUSD=X", "CAD": "CADUSD=X",
               "INR": "INRUSD=X", "BRL": "BRLUSD=X", "MXN": "MXNUSD=X",
               "ZAR": "ZARUSD=X", "SAR": "SARUSD=X", "SEK": "SEKUSD=X",
-              "NOK": "NOKUSD=X", "DKK": "DKKUSD=X", "SGD": "SGDUSD=X"
+              "NOK": "NOKUSD=X", "DKK": "DKKUSD=X", "SGD": "SGDUSD=X",
+              "PLN": "PLNUSD=X"
           }
           fx_to_usd = {"USD": 1.0}
           try:
@@ -75,7 +80,7 @@ jobs:
 
           def suffix_currency(sym):
               if sym.endswith(".L"): return "GBP", 0.01
-              if any(sym.endswith(x) for x in [".DE", ".PA", ".AS", ".MC", ".MI", ".HE", ".BR", ".LS", ".VI"]): return "EUR", 1.0
+              if any(sym.endswith(x) for x in [".DE", ".PA", ".AS", ".MC", ".MI", ".HE", ".BR", ".LS", ".VI", ".IR"]): return "EUR", 1.0
               if sym.endswith(".SW"): return "CHF", 1.0
               if sym.endswith(".T"): return "JPY", 1.0
               if sym.endswith(".AX"): return "AUD", 1.0
@@ -92,6 +97,7 @@ jobs:
               if sym.endswith(".OL"): return "NOK", 1.0
               if sym.endswith(".CO"): return "DKK", 1.0
               if sym.endswith(".SI"): return "SGD", 1.0
+              if sym.endswith(".WA"): return "PLN", 1.0
               return "USD", 1.0
 
           def get_mc_usd_b(y_sym, orig_sym):
@@ -112,10 +118,12 @@ jobs:
           def date_to_doy(mo, dy):
               return min(364, sum(m_days[:mo-1]) + dy - 1)
 
-          intl_suffixes = ["=F", "=X", "-USD", ".L", ".T", ".DE", ".PA", ".SW", ".AS", ".MC", ".MI", ".ST", ".CO", ".HE", ".OL", ".TO", ".AX", ".HK", ".KS", ".TW", ".NS", ".SA", ".MX", ".JO", ".BR", ".LS", ".VI", ".SR", ".SI"]
+          intl_suffixes = ["=F", "=X", "-USD", ".L", ".T", ".DE", ".PA", ".SW", ".AS", ".MC", ".MI", ".ST", ".CO", ".HE", ".OL", ".TO", ".AX", ".HK", ".KS", ".TW", ".NS", ".SA", ".MX", ".JO", ".BR", ".LS", ".VI", ".SR", ".SI", ".IR", ".WA"]
 
           def download_group(tickers, label):
               db = {}
+              if not tickers:
+                  return db
               batch_size = 50
               total_batches = max(1, (len(tickers) - 1) // batch_size + 1)
               for i in range(0, len(tickers), batch_size):
@@ -150,7 +158,7 @@ jobs:
                               db[out_key] = {
                                   "y": slim_y,
                                   "mc": get_mc_usd_b(y_s, orig_s),
-                                  "m": {"exchange": "Global / NYSE / NASDAQ", "currency": "USD"},
+                                  "m": {"exchange": "Global / Europe / NYSE", "currency": "USD"},
                                   "ts": int(time.time() * 1000)
                               }
                       except Exception:
@@ -168,11 +176,16 @@ jobs:
           print(f"Total Intl saved: {len(intl_db)}")
           with open("intl_db.js", "w", encoding="utf-8") as out:
               out.write("var INTL_PRELOADED_DB = " + json.dumps(intl_db, separators=(",", ":")) + ";")
+
+          eu_db = download_group(eu_only_syms, "STOXX Europe 600")
+          print(f"Total STOXX Europe 600 extra saved: {len(eu_db)}")
+          with open("eu600_db.js", "w", encoding="utf-8") as out:
+              out.write("var EU600_PRELOADED_DB = " + json.dumps(eu_db, separators=(",", ":")) + ";")
           EOF
 
       - name: Commit and push updated DB
         run: |
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
-          git add sp500_db.js intl_db.js
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update FTSE All-World Top 1500 DB + Market Cap" && git push)
+          git add sp500_db.js intl_db.js eu600_db.js
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update S&P 500, STOXX Europe 600 & FTSE All-World DB" && git push)
