@@ -47,9 +47,12 @@ document.getElementById("screenerView").innerHTML = `
         <span id="scrPageInfo" style="font-weight:600;padding:0 6px">Page 1</span>
         <button class="btn" onclick="changeScrPage(1)">&gt;</button>
         <select id="scrPageSize" class="btn" onchange="st.scrPage=1;renderScreenerTable()">
-          <option value="50">50</option>
-          <option value="100">100</option>
-          <option value="500" selected>All (500)</option>
+          <option value="100">Top 100 / pag</option>
+          <option value="250">Top 250 / pag</option>
+          <option value="500" selected>Top 500 / pag</option>
+          <option value="1000">Top 1000 / pag</option>
+          <option value="2000">Top 2000 / pag</option>
+          <option value="99999">All</option>
         </select>
         <button class="btn" onclick="exportScreenerCSV()">⬇ Export CSV</button>
         <button class="btn" id="btnAutoFile" style="border-color:#009bb0;color:#009bb0" onclick="linkDiskDBFile()">🔗 Auto-Save File</button>
