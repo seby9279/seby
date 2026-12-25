@@ -9,13 +9,17 @@ function getFilteredScreenerRows(){
   const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "3", 10);
+  const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
+  const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
+
   const col = st.scrSortCol || "rOdds";
   const mult = st.scrSortAsc ? 1 : -1;
 
   return st.scrResults
     .filter(r => {
       const cycVal = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
-      return r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc;
+      const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
+      return r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc && avgTVal >= minTargetAvg;
     })
     .sort((a,b) => {
       const va = a[col] !== undefined ? a[col] : 0;
@@ -34,7 +38,7 @@ function changeScrPage(delta){
 }
 
 function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle){
-  const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "99", 10);
+  const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "35", 10);
   const exactCycle = cycle !== undefined ? cycle : (document.getElementById("scrCycle")?.value || "all");
   const params = new URLSearchParams({
     sym: sym,
