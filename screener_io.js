@@ -36,6 +36,7 @@ function captureCurrentProfile(){
     dataSrc: document.getElementById("scrDataSrc").value,
     acRec: document.getElementById("scrAcRec").value,
     acVol: document.getElementById("scrAcVol").value,
+    minTargetAvg: document.getElementById("scrMinTargetAvg")?.value ?? "7",
     oddsFilter: document.getElementById("scrOddsFilter").value,
     minCycles: document.getElementById("scrMinCycles")?.value || "3",
     c1: document.getElementById("scrC1").checked,
@@ -65,6 +66,9 @@ function applyScreenerProfile(name){
   if(p.dataSrc) document.getElementById("scrDataSrc").value = p.dataSrc;
   if(p.acRec) document.getElementById("scrAcRec").value = p.acRec;
   if(p.acVol) document.getElementById("scrAcVol").value = p.acVol;
+  if(p.minTargetAvg !== undefined && document.getElementById("scrMinTargetAvg")){
+    document.getElementById("scrMinTargetAvg").value = p.minTargetAvg;
+  }
   if(p.oddsFilter !== undefined) document.getElementById("scrOddsFilter").value = p.oddsFilter;
   if(p.minCycles !== undefined && document.getElementById("scrMinCycles")){
     document.getElementById("scrMinCycles").value = p.minCycles;
@@ -190,7 +194,7 @@ async function bootScreenerApp(){
     const sDoy = p.get("s") !== null ? parseInt(p.get("s"), 10) : 120;
     const eDoy = p.get("e") !== null ? parseInt(p.get("e"), 10) : 229;
     const dir  = p.get("dir") || "long";
-    const yrs  = p.get("yrs") !== null ? parseInt(p.get("yrs"), 10) : 99;
+    const yrs  = p.get("yrs") !== null ? parseInt(p.get("yrs"), 10) : 35;
     const cyc  = p.get("cyc") || "all";
 
     const yrsEl = document.getElementById("scrYears");
