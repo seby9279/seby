@@ -3,6 +3,17 @@ if(typeof st !== "undefined"){
   st.scrSortAsc = true;
 }
 
+function getInvestEurAmount(){
+  const raw = document.getElementById("scrInvestEur")?.value;
+  const val = raw !== undefined && raw !== "" ? parseFloat(raw) : 1000;
+  return isNaN(val) || val <= 0 ? 1000 : val;
+}
+
+function fmtEurProfit(pct, invEur){
+  const eur = invEur * (pct / 100);
+  return (eur >= 0 ? "+" : "") + eur.toFixed(2) + " €";
+}
+
 function toggleScrSort(col){
   if(st.scrSortCol === col) st.scrSortAsc = !st.scrSortAsc;
   else {
@@ -52,13 +63,15 @@ function changeScrPage(delta){
 function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle){
   const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "35", 10);
   const exactCycle = cycle !== undefined ? cycle : (document.getElementById("scrCycle")?.value || "all");
+  const invEur = getInvestEurAmount();
   const params = new URLSearchParams({
     sym: sym,
     s: sDoy,
     e: eDoy,
     dir: dir,
     yrs: exactYrs,
-    cyc: exactCycle
+    cyc: exactCycle,
+    inv: invEur
   });
   const url = window.location.pathname + "?" + params.toString();
   window.open(url, "_blank");
@@ -66,6 +79,7 @@ function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle){
 
 function renderScreenerTable(){
   const rows = getFilteredScreenerRows();
+  const invEur = getInvestEurAmount();
   const pgSize = parseInt(document.getElementById("scrPageSize").value, 10);
   const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
   if(st.scrPage > maxP) st.scrPage = maxP;
@@ -82,7 +96,7 @@ function renderScreenerTable(){
       <th style="cursor:pointer" onclick="toggleScrSort('name')">Instrument${arrow('name')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('avgRet')">Average return${arrow('avgRet')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Alpha Target${arrow('quantRet')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('avgTarget')">Target Avg${arrow('avgTarget')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('avgTarget')">Target Avg (% / €)${arrow('avgTarget')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('rOdds')">[4Y] Real Odds${arrow('rOdds')}</th>
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('volFactor')">[4Y] Vol. Factor${arrow('volFactor')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('months')">Months${arrow('months')}</th>
@@ -104,6 +118,7 @@ function renderScreenerTable(){
     const qCls = (r.quantRet || 0) >= 0 ? "pos" : "neg";
     const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
     const tCls = avgTVal >= 0 ? "pos" : "neg";
+    const eurStr = fmtEurProfit(avgTVal, invEur);
     const odds = Math.round(r.rOdds || 0);
     const oddsCol = odds >= 75 ? "#166534" : (odds >= 60 ? "#3730a3" : "#64748b");
     const oddsBg = odds >= 75 ? "#dcfce7" : (odds >= 60 ? "#eef2ff" : "#f1f5f9");
@@ -115,7 +130,7 @@ function renderScreenerTable(){
       <td>${r.name}</td>
       <td class="${cls}">${fmtPct(r.avgRet)}</td>
       <td class="td-al ${qCls}">${fmtPct(r.quantRet || 0)}</td>
-      <td class="td-al ${tCls}" style="font-weight:800"><b>${fmtPct(avgTVal)}</b></td>
+      <td class="td-al ${tCls}" style="font-weight:800"><b>${fmtPct(avgTVal)} / ${eurStr}</b></td>
       <td class="td-al"><span style="background:${oddsBg};color:${oddsCol};padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px">${odds}%</span></td>
       <td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor || 1).toFixed(2)}x</td>
       <td style="font-weight:600;color:#0f172a">${monthsVal.toFixed(1)} mo</td>
@@ -132,12 +147,14 @@ function renderScreenerTable(){
 
 function exportScreenerCSV(){
   const rows = getFilteredScreenerRows();
-  let csv = "Rank,Symbol,Instrument,Average Return %,4Y Alpha Target %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
+  const invEur = getInvestEurAmount();
+  let csv = `Rank,Symbol,Instrument,Average Return %,4Y Alpha Target %,Target Avg %,Target Avg EUR (${invEur} EUR),4Y Real Odds %,4Y Vol Factor,Months,Cycles,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n` +
     rows.map((r,i)=>{
       const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
       const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
       const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
-      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
+      const eurVal = (invEur * (avgTVal / 100)).toFixed(2);
+      return `${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${avgTVal.toFixed(2)},${eurVal},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
     }).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
