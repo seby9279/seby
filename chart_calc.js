@@ -128,6 +128,39 @@ function getChartUsdToEurRate(){
   return 0.92;
 }
 
+function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
+  const m = sliceTrades.length;
+  if(m === 0) return { qAvgPct: 0, avgVolFactor: 1.0 };
+
+  const decayRate = m <= 8 ? 0.35 : 0.08;
+  const absMoves = sliceTrades.map(t => Math.abs(t.pct)).filter(v => v > 0.01);
+  const meanMove = absMoves.length ? absMoves.reduce((a, b) => a + b, 0) / absMoves.length : 1;
+
+  let wSum = 0;
+  let wRealSum = 0;
+  let wVolSum = 0;
+
+  for(let i = 0; i < m; i++){
+    const age = m - 1 - i;
+    const wRec = (recMode !== "off") ? Math.exp(-decayRate * age) : 1.0;
+    const ratio = meanMove > 0 ? Math.abs(sliceTrades[i].pct) / meanMove : 1;
+    const clampedRatio = Math.max(0.55, Math.min(1.65, ratio));
+    const decayWeight = Math.exp(-0.18 * age);
+    const vf = (volMode === "on") ? (1.0 + (clampedRatio - 1.0) * decayWeight) : 1.0;
+
+    wSum += wRec;
+    wRealSum += sliceTrades[i].pct * wRec;
+    wVolSum += vf * wRec;
+  }
+
+  const weightedRealAvg = wSum > 0 ? (wRealSum / wSum) : 0;
+  const avgVolFactor = wSum > 0 ? (wVolSum / wSum) : 1.0;
+  return {
+    qAvgPct: weightedRealAvg * avgVolFactor,
+    avgVolFactor
+  };
+}
+
 function calc(){
   if(!st.availYrs.length) return;
   const yrs = [...st.selectedYrs].sort((a, b) => a - b);
@@ -258,14 +291,29 @@ function calc(){
   const qStdDev = stdDev * avgVolFactor;
   const qSharpe = qStdDev > 0 ? (qAvgPct / qStdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
 
-  const targetLevel = qAvgPct * 0.75;
+  // Point-in-Time (Walk-Forward) Hit Target evaluation:
+  // Fiecare an este evaluat strict față de targetul 4Y Alpha calculat doar din anii anteriori lui.
   let hitCount = 0;
-  trades.forEach(t => {
-    const hit = targetLevel >= 0 ? (t.rise >= targetLevel || t.pct >= targetLevel) : (t.pct >= targetLevel);
+  let evalCount = 0;
+  trades.forEach((t, idx) => {
+    if(idx === 0){
+      t.histTarget = null;
+      t.hitTarget = null;
+      return;
+    }
+    const priorTrades = trades.slice(0, idx);
+    const { qAvgPct: pastQAvgPct } = compute4YAlphaFromSlice(priorTrades, recMode, volMode);
+    const pastTargetLevel = pastQAvgPct * 0.75;
+    const hit = pastTargetLevel >= 0
+      ? (t.rise >= pastTargetLevel || t.pct >= pastTargetLevel)
+      : (t.pct >= pastTargetLevel);
+
+    t.histTarget = pastTargetLevel;
     t.hitTarget = hit;
+    evalCount++;
     if(hit) hitCount++;
   });
-  const qHitRate = n ? (hitCount / n) * 100 : 0;
+  const qHitRate = evalCount > 0 ? (hitCount / evalCount) * 100 : 0;
 
   const wPos = trades.filter(t => t.pct > 0).reduce((a, b) => a + b.wRec, 0);
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
@@ -364,9 +412,13 @@ function calc(){
 
   document.getElementById("tB").innerHTML = trades.map(t => {
     const cls = t.pct >= 0 ? "pos" : "neg";
-    const hitBadge = t.hitTarget
-      ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit</span>'
-      : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss</span>';
+    let hitBadge = '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
+    if(t.hitTarget !== null){
+      const tgtTxt = fmtPct(t.histTarget);
+      hitBadge = t.hitTarget
+        ? `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (${tgtTxt})</span>`
+        : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (${tgtTxt})</span>`;
+    }
     return `<tr>
       <td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td>
       <td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td>
