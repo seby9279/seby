@@ -4,6 +4,10 @@ function getIntlList(){
   return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS)) ? FTSE_INTL_LEADERS : [];
 }
 
+function getEu600List(){
+  return (typeof STOXX_EU600_ALL !== "undefined" && Array.isArray(STOXX_EU600_ALL)) ? STOXX_EU600_ALL : [];
+}
+
 function hydratePreloadedDatabases(){
   if(typeof st === "undefined" || !st.cache) return;
   const attachDb = (rawDb) => {
@@ -34,12 +38,52 @@ function hydratePreloadedDatabases(){
   };
   if(typeof SP500_PRELOADED_DB !== "undefined") attachDb(SP500_PRELOADED_DB);
   if(typeof INTL_PRELOADED_DB !== "undefined") attachDb(INTL_PRELOADED_DB);
+  if(typeof EU600_PRELOADED_DB !== "undefined") attachDb(EU600_PRELOADED_DB);
+}
+
+function populateGlobalSearchDatalist(){
+  const dl = document.getElementById("globalSymList");
+  if(!dl || dl.dataset.ready === "1") return;
+  const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
+  const intlAll = getIntlList();
+  const euAll = getEu600List();
+  const seen = new Set();
+  const opts = [];
+  [...allSp, ...euAll, ...intlAll].forEach(it => {
+    if(it && it.s && !seen.has(it.s)){
+      seen.add(it.s);
+      opts.push(`<option value="${it.s}">${it.n} (${it.sec || ""})</option>`);
+    }
+  });
+  dl.innerHTML = opts.join("");
+  dl.dataset.ready = "1";
+}
+
+function resolveAndLoadSearch(rawInput){
+  const q = (rawInput || "").trim();
+  if(!q) return;
+  hydratePreloadedDatabases();
+  const up = q.toUpperCase();
+  const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
+  const allItems = [...allSp, ...getEu600List(), ...getIntlList()];
+
+  let targetSym = up;
+  const exact = allItems.find(x => x.s.toUpperCase() === up);
+  if(exact){
+    targetSym = exact.s;
+  } else {
+    const byName = allItems.find(x => x.n && x.n.toLowerCase().includes(q.toLowerCase()));
+    if(byName) targetSym = byName.s;
+  }
+  switchView("chart");
+  loadLive(targetSym);
 }
 
 function getSymbolMarketCap(sym){
   if(st.cache && st.cache[sym] && st.cache[sym].mc > 0) return st.cache[sym].mc;
   if(typeof SP500_PRELOADED_DB !== "undefined" && SP500_PRELOADED_DB[sym] && SP500_PRELOADED_DB[sym].mc > 0) return Number(SP500_PRELOADED_DB[sym].mc);
   if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
+  if(typeof EU600_PRELOADED_DB !== "undefined" && EU600_PRELOADED_DB[sym] && EU600_PRELOADED_DB[sym].mc > 0) return Number(EU600_PRELOADED_DB[sym].mc);
   return 0;
 }
 
@@ -62,23 +106,33 @@ function getUsdToEurRate(){
 
 function getScreenerUniverse(){
   hydratePreloadedDatabases();
+  populateGlobalSearchDatalist();
   const mkt = document.getElementById("scrMarket")?.value || "sp500";
   const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
   const intlAll = getIntlList();
+  const euAll = getEu600List();
 
   let resultList = [];
   if(mkt === "cached"){
     const keys = Object.keys(st.cache || {}).filter(k => isCacheFresh(k));
     resultList = keys.map(s => {
-      const f = allSp.find(x => x.s === s) || intlAll.find(x => x.s === s);
+      const f = allSp.find(x => x.s === s) || euAll.find(x => x.s === s) || intlAll.find(x => x.s === s);
       return f || { s, n: s, sec: "Cached" };
     });
+  } else if(mkt === "eu600"){
+    resultList = [...euAll];
   } else if(mkt === "ftse_intl"){
-    resultList = intlAll.filter(x => !x.sec || !x.sec.startsWith("US Large Cap"));
+    const seen = new Set();
+    [...intlAll, ...euAll].forEach(x => {
+      if(x && x.s && !seen.has(x.s) && (!x.sec || !x.sec.startsWith("US Large Cap"))){
+        resultList.push(x);
+        seen.add(x.s);
+      }
+    });
   } else if(mkt === "ftse_all"){
     const merged = [];
     const seen = new Set();
-    [...allSp, ...intlAll].forEach(it => {
+    [...allSp, ...intlAll, ...euAll].forEach(it => {
       if(it && it.s && !seen.has(it.s)){
         merged.push(it);
         seen.add(it.s);
