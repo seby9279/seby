@@ -222,7 +222,7 @@ document.getElementById("root").innerHTML = `
               <tr>
                 <th>Start date</th><th>Start price</th><th>End date</th><th>End price</th>
                 <th>Max rise</th><th>Max drop</th><th>Profit</th><th>Profit %</th>
-                <th class="th-al">4Y Vol. Factor</th><th class="th-al">4Y Hit Target</th>
+                <th class="th-al">4Y Vol. Factor</th><th class="th-al" title="Point-in-Time: evaluat strict față de targetul 4Y Alpha calculat din anii anteriori">4Y Hit Target (PiT)</th>
               </tr>
             </thead>
             <tbody id="tB"></tbody>
