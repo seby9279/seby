@@ -49,9 +49,10 @@ function drawMain(sxArr, alArr, viewAnchor){
     const x1 = toX(sOff).toFixed(1);
     const x2 = toX(eOff).toFixed(1);
     shadeHtml = `
-      <rect x="${x1}" y="${padT}" width="${Math.max(2, x2 - x1)}" height="${pH}" fill="rgba(0,155,176,0.11)"/>
-      <line x1="${x1}" y1="${padT}" x2="${x1}" y2="${H - padB}" stroke="#334155" stroke-width="1.3"/>
-      <line x1="${x2}" y1="${padT}" x2="${x2}" y2="${H - padB}" stroke="#334155" stroke-width="1.3"/>
+      <rect id="selShade1" x="${x1}" y="${padT}" width="${Math.max(2, x2 - x1)}" height="${pH}" fill="rgba(0,155,176,0.12)"/>
+      <rect id="selShade2" x="0" y="${padT}" width="0" height="${pH}" fill="rgba(0,155,176,0.12)" style="display:none"/>
+      <line id="selLine1" x1="${x1}" y1="${padT}" x2="${x1}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
+      <line id="selLine2" x1="${x2}" y1="${padT}" x2="${x2}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
     `;
   } else {
     const x1 = toX(sOff).toFixed(1);
@@ -59,10 +60,10 @@ function drawMain(sxArr, alArr, viewAnchor){
     const x0 = toX(0).toFixed(1);
     const x2 = toX((sOff + wLen - 1) % 365).toFixed(1);
     shadeHtml = `
-      <rect x="${x1}" y="${padT}" width="${Math.max(2, xEnd - x1)}" height="${pH}" fill="rgba(0,155,176,0.11)"/>
-      <rect x="${x0}" y="${padT}" width="${Math.max(2, x2 - x0)}" height="${pH}" fill="rgba(0,155,176,0.11)"/>
-      <line x1="${x1}" y1="${padT}" x2="${x1}" y2="${H - padB}" stroke="#334155" stroke-width="1.3"/>
-      <line x1="${x2}" y1="${padT}" x2="${x2}" y2="${H - padB}" stroke="#334155" stroke-width="1.3"/>
+      <rect id="selShade1" x="${x1}" y="${padT}" width="${Math.max(2, xEnd - x1)}" height="${pH}" fill="rgba(0,155,176,0.12)"/>
+      <rect id="selShade2" x="${x0}" y="${padT}" width="${Math.max(2, x2 - x0)}" height="${pH}" fill="rgba(0,155,176,0.12)"/>
+      <line id="selLine1" x1="${x1}" y1="${padT}" x2="${x1}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
+      <line id="selLine2" x1="${x2}" y1="${padT}" x2="${x2}" y2="${H - padB}" stroke="#334155" stroke-width="1.4"/>
     `;
   }
 
@@ -103,22 +104,103 @@ function drawMain(sxArr, alArr, viewAnchor){
     return Math.round(((rx - padL) / pW) * 364);
   };
 
-  el.onmousedown = ev => {
-    dragStartIdx = idxFromMouse(ev);
+  const updateDragVisuals = (idx1, idx2) => {
+    const iMin = Math.min(idx1, idx2);
+    const iMax = Math.max(idx1, idx2);
+    const x1 = toX(iMin);
+    const x2 = toX(iMax);
+
+    const ln1 = document.getElementById("selLine1");
+    const ln2 = document.getElementById("selLine2");
+    const sh1 = document.getElementById("selShade1");
+    const sh2 = document.getElementById("selShade2");
+
+    if(ln1){
+      ln1.setAttribute("x1", x1.toFixed(1));
+      ln1.setAttribute("x2", x1.toFixed(1));
+      ln1.setAttribute("stroke", "#009bb0");
+      ln1.setAttribute("stroke-width", "1.8");
+    }
+    if(ln2){
+      ln2.setAttribute("x1", x2.toFixed(1));
+      ln2.setAttribute("x2", x2.toFixed(1));
+      ln2.setAttribute("stroke", "#009bb0");
+      ln2.setAttribute("stroke-width", "1.8");
+    }
+    if(sh1){
+      sh1.setAttribute("x", x1.toFixed(1));
+      sh1.setAttribute("width", Math.max(2, x2 - x1).toFixed(1));
+      sh1.setAttribute("fill", "rgba(0,155,176,0.18)");
+    }
+    if(sh2){
+      sh2.style.display = "none";
+    }
   };
-  el.onmouseup = ev => {
+
+  const finishDrag = ev => {
     if(dragStartIdx === null) return;
     const endIdx = idxFromMouse(ev);
-    const d1 = (viewAnchor + Math.min(dragStartIdx, endIdx)) % 365;
-    const d2 = (viewAnchor + Math.max(dragStartIdx, endIdx)) % 365;
+    const iMin = Math.min(dragStartIdx, endIdx);
+    const iMax = Math.max(dragStartIdx, endIdx);
+    const d1 = (viewAnchor + iMin) % 365;
+    const d2 = (viewAnchor + iMax) % 365;
     dragStartIdx = null;
-    if(Math.abs(endIdx - ((d1 - viewAnchor + 365) % 365)) >= 1){
+    window.removeEventListener("mousemove", onWindowMove);
+    window.removeEventListener("mouseup", finishDrag);
+
+    if(iMax - iMin >= 1){
       st.sDoy = d1;
       st.eDoy = d2;
       if(typeof calc === "function") calc();
+    } else if(typeof calc === "function"){
+      calc();
     }
   };
+
+  const onWindowMove = ev => {
+    if(dragStartIdx === null) return;
+    const curIdx = idxFromMouse(ev);
+    updateDragVisuals(dragStartIdx, curIdx);
+
+    const hLn = document.getElementById("hoverLn");
+    if(hLn) hLn.style.display = "none";
+
+    if(tip){
+      const iMin = Math.min(dragStartIdx, curIdx);
+      const iMax = Math.max(dragStartIdx, curIdx);
+      const d1 = (viewAnchor + iMin) % 365;
+      const d2 = (viewAnchor + iMax) % 365;
+      const daysSel = iMax - iMin + 1;
+      tip.style.display = "block";
+      tip.style.left = Math.min(W - 190, Math.max(8, toX(curIdx) + 10)) + "px";
+      tip.style.top = "12px";
+      tip.textContent = `${doyToStr(d1)} – ${doyToStr(d2)} (${daysSel}d)`;
+    }
+  };
+
+  el.onmousedown = ev => {
+    if(ev.button !== 0) return;
+    ev.preventDefault();
+    dragStartIdx = idxFromMouse(ev);
+    updateDragVisuals(dragStartIdx, dragStartIdx);
+
+    const hLn = document.getElementById("hoverLn");
+    if(hLn) hLn.style.display = "none";
+
+    if(tip){
+      const d1 = (viewAnchor + dragStartIdx) % 365;
+      tip.style.display = "block";
+      tip.style.left = Math.min(W - 170, Math.max(8, toX(dragStartIdx) + 10)) + "px";
+      tip.style.top = "12px";
+      tip.textContent = `Start: ${doyToStr(d1)} — trage pentru final`;
+    }
+
+    window.addEventListener("mousemove", onWindowMove);
+    window.addEventListener("mouseup", finishDrag);
+  };
+
   el.onmousemove = ev => {
+    if(dragStartIdx !== null) return;
     const idx = idxFromMouse(ev);
     const doy = (viewAnchor + idx) % 365;
     const hLn = document.getElementById("hoverLn");
@@ -137,8 +219,9 @@ function drawMain(sxArr, alArr, viewAnchor){
       tip.textContent = `${doyToStr(doy)} • SX: ${Number(vSx) >= 0 ? "+" : ""}${vSx}% | 4Y: ${Number(vAl) >= 0 ? "+" : ""}${vAl}%`;
     }
   };
+
   el.onmouseleave = () => {
-    dragStartIdx = null;
+    if(dragStartIdx !== null) return;
     const hLn = document.getElementById("hoverLn");
     if(hLn) hLn.style.display = "none";
     if(tip) tip.style.display = "none";
@@ -156,7 +239,6 @@ function drawSub(trades){
     return;
   }
 
-  // 1. CUMULATIVE PROFIT
   const cW = cumEl.clientWidth || 440;
   const cH = cumEl.clientHeight || 155;
   const padL = 38, padR = 14, padT = 12, padB = 22;
@@ -212,7 +294,6 @@ function drawSub(trades){
     </svg>
   `;
 
-  // 2. INDIVIDUAL RETURNS (BARE LĂȚITE STIL SEASONAX)
   const bW = barEl.clientWidth || 440;
   const bH = barEl.clientHeight || 155;
   const bpW = Math.max(10, bW - padL - padR);
@@ -237,7 +318,6 @@ function drawSub(trades){
   }
 
   const slotW = bpW / trades.length;
-  // Bare late (~76% din lățimea slotului, cu spațiu aerisit între ele exact ca în Seasonax)
   const barW = Math.max(6, Math.min(48, slotW * 0.76));
 
   let barsHtml = "";
