@@ -38,18 +38,12 @@ function getActive4YCycles(){
   return enabled;
 }
 
-// Formula unificată 1:1 cu chart_calc.js + filtrare pe ciclurile C1(4Y)-C6(24Y)
-function calcAlphaMetricsForSymbol(pack, yrsList, sDoy, eDoy, dir, recMode, volMode){
+// Calculează exact aceleași trade-uri ca chart_calc.js (prima zi reală >= sDoy, ultima zi reală <= eDoy)
+function extractExactTrades(pack, yrsList, sDoy, eDoy, dir){
   const sign = dir === "long" ? 1 : -1;
-  const activeCycles = getActive4YCycles();
-  const maxYr = yrsList[yrsList.length - 1] || 2026;
   const trades = [];
 
   yrsList.forEach(yr => {
-    // Determinăm cărui bloc de 4 ani aparține anul (C1 = ultimii 4 ani, C2 = 5-8 ani etc.)
-    const cycIdx = Math.floor((maxYr - yr) / 4) + 1;
-    if(cycIdx <= 6 && !activeCycles.has(cycIdx)) return;
-
     const arr = pack.byYr[yr];
     if(!arr) return;
     const sPt = arr.find(p => p.doy >= sDoy);
@@ -70,6 +64,20 @@ function calcAlphaMetricsForSymbol(pack, yrsList, sDoy, eDoy, dir, recMode, volM
     const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
     trades.push({ yr, pct: rawPct });
   });
+
+  return trades;
+}
+
+// Formula unificată 1:1 cu chart_calc.js pentru 4Y Quant Return, Vol. Factor și Real Odds
+function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
+  if(!allTrades.length) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0 };
+
+  const activeCycles = getActive4YCycles();
+  const maxYr = allTrades[allTrades.length - 1].yr;
+  const trades = allTrades.filter(t => {
+    const cycIdx = Math.floor((maxYr - t.yr) / 4) + 1;
+    return !(cycIdx <= 6 && !activeCycles.has(cycIdx));
+  }).map(t => ({ ...t }));
 
   const totalYrs = trades.length;
   if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0 };
@@ -111,57 +119,25 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
   if(cycle && cycle !== "all") sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle));
   if(sliceYrs.length < 2) return null;
 
-  const sign = dir === "long" ? 1 : -1;
-  const yrDaily = sliceYrs.map(yr => {
-    const arr = pack.byYr[yr];
-    const dArr = new Float64Array(365);
-    let ptr = 0, lastC = arr[0].c;
-    for(let d=0; d<365; d++){
-      while(ptr < arr.length && arr[ptr].doy <= d){ lastC = arr[ptr].c; ptr++; }
-      dArr[d] = lastC;
-    }
-    return dArr;
-  });
-  const yrNextDaily = sliceYrs.map(yr => {
-    const arr = pack.byYr[yr+1];
-    if(!arr || arr.length < 10) return null;
-    const dArr = new Float64Array(365);
-    let ptr = 0, lastC = arr[0].c;
-    for(let d=0; d<365; d++){
-      while(ptr < arr.length && arr[ptr].doy <= d){ lastC = arr[ptr].c; ptr++; }
-      dArr[d] = lastC;
-    }
-    return dArr;
-  });
-
   let best = null;
   for(let shift = -3; shift <= 3; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
     for(let dur = minD; dur <= maxD; dur++){
       const eDoy = (sDoy + dur) % 365;
-      const wraps = eDoy < sDoy;
-      let sum = 0, wins = 0, cnt = 0;
-
-      for(let i=0; i<sliceYrs.length; i++){
-        const p0 = yrDaily[i][sDoy];
-        let p1 = 0;
-        if(!wraps) p1 = yrDaily[i][eDoy];
-        else if(yrNextDaily[i]) p1 = yrNextDaily[i][eDoy];
-        else continue;
-
-        if(p0 > 0 && p1 > 0){
-          const ret = ((p1 - p0) / p0) * 100 * sign;
-          sum += ret;
-          if(ret > 0) wins++;
-          cnt++;
-        }
-      }
+      const trades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, dir);
+      const cnt = trades.length;
       if(cnt < 2) continue;
+
+      let sum = 0, wins = 0;
+      for(let i = 0; i < cnt; i++){
+        sum += trades[i].pct;
+        if(trades[i].pct > 0) wins++;
+      }
       const avgRet = sum / cnt;
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
       if(!best || score > best.score){
-        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrsUsed: sliceYrs };
+        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, trades };
       }
     }
   }
@@ -169,9 +145,11 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
-  const alpha = calcAlphaMetricsForSymbol(pack, best.yrsUsed, best.sDoy, best.eDoy, dir, recMode, volMode);
+  const alpha = calcAlphaMetricsFromTrades(best.trades, recMode, volMode);
 
-  const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet/100), 365 / Math.max(1, best.dur)) - 1) * 100;
+  const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
+  const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
+
   return {
     sym: item.s, name: item.n, sec: item.sec,
     sDoy: best.sDoy, eDoy: best.eDoy,
