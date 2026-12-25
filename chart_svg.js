@@ -239,45 +239,60 @@ function drawSub(trades){
     return;
   }
 
+  // 1. CUMULATIVE PROFIT (EVOLUȚIE ZILNICĂ DETALIATĂ STIL SEASONAX)
   const cW = cumEl.clientWidth || 440;
   const cH = cumEl.clientHeight || 155;
   const padL = 38, padR = 14, padT = 12, padB = 22;
   const pW = Math.max(10, cW - padL - padR);
   const pH = Math.max(10, cH - padT - padB);
 
-  let eqSx = 100, eqAl = 100;
+  let baseSx = 100, baseAl = 100;
   const ptsSx = [100], ptsAl = [100];
-  trades.forEach(t => {
-    eqSx *= (1 + t.pct / 100);
+  const yrMarkers = [{ idx: 0, yr: trades[0].yr }];
+
+  trades.forEach((t, tIdx) => {
     const vf = t.volFactor || 1;
-    eqAl *= (1 + (t.pct * vf) / 100);
-    ptsSx.push(eqSx);
-    ptsAl.push(eqAl);
+    const path = (t.pathPcts && t.pathPcts.length > 1) ? t.pathPcts : [0, t.pct];
+
+    for(let j = 1; j < path.length; j++){
+      const mv = path[j];
+      ptsSx.push(baseSx * (1 + mv / 100));
+      ptsAl.push(baseAl * (1 + (mv * vf) / 100));
+    }
+
+    baseSx *= (1 + t.pct / 100);
+    baseAl *= (1 + (t.pct * vf) / 100);
+
+    if(tIdx + 1 < trades.length){
+      yrMarkers.push({ idx: ptsSx.length - 1, yr: trades[tIdx + 1].yr });
+    }
   });
 
-  const allC = [...ptsSx, ...ptsAl];
+  const allC = [...ptsSx, ...ptsAl].filter(v => isFinite(v));
   let cMin = Math.min(...allC), cMax = Math.max(...allC);
   if(cMax - cMin < 1){ cMin -= 0.5; cMax += 0.5; }
   const cM = (cMax - cMin) * 0.1;
   cMin -= cM; cMax += cM;
 
-  const toCX = i => padL + (i / Math.max(1, ptsSx.length - 1)) * pW;
+  const totalPts = Math.max(1, ptsSx.length - 1);
+  const toCX = i => padL + (i / totalPts) * pW;
   const toCY = v => padT + ((cMax - v) / (cMax - cMin)) * pH;
 
   let cGrid = "";
-  for(let g = 0; g <= 3; g++){
-    const v = cMin + (g / 3) * (cMax - cMin);
+  for(let g = 0; g <= 4; g++){
+    const v = cMin + (g / 4) * (cMax - cMin);
     const y = toCY(v).toFixed(1);
     cGrid += `<line x1="${padL}" y1="${y}" x2="${cW - padR}" y2="${y}" stroke="#f1f5f9" stroke-width="1"/>`;
     cGrid += `<text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" font-size="9.5" fill="#94a3b8">${v.toFixed(0)}</text>`;
   }
 
   let cLabels = "";
-  const stepLbl = Math.max(1, Math.ceil(trades.length / 8));
-  trades.forEach((t, i) => {
-    if(i % stepLbl === 0 || i === trades.length - 1){
-      const x = toCX(i + 1).toFixed(1);
-      cLabels += `<text x="${x}" y="${cH - 6}" text-anchor="middle" font-size="9.5" fill="#64748b">${String(t.yr).slice(-2)}</text>`;
+  const stepYr = Math.max(1, Math.ceil(yrMarkers.length / 10));
+  yrMarkers.forEach((m, k) => {
+    const x = toCX(m.idx).toFixed(1);
+    cLabels += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${cH - padB}" stroke="#f8fafc" stroke-width="1"/>`;
+    if(k % stepYr === 0){
+      cLabels += `<text x="${x}" y="${cH - 6}" text-anchor="middle" font-size="9.5" fill="#64748b">${String(m.yr).slice(-2)}</text>`;
     }
   });
 
@@ -287,13 +302,14 @@ function drawSub(trades){
   cumEl.innerHTML = `
     <svg width="100%" height="100%" viewBox="0 0 ${cW} ${cH}">
       ${cGrid}
-      <line x1="${padL}" y1="${toCY(100).toFixed(1)}" x2="${cW - padR}" y2="${toCY(100).toFixed(1)}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
-      <polyline fill="none" stroke="#4f46e5" stroke-width="1.5" points="${polyAl}"/>
-      <polyline fill="none" stroke="#009bb0" stroke-width="1.8" points="${polySx}"/>
       ${cLabels}
+      <line x1="${padL}" y1="${toCY(100).toFixed(1)}" x2="${cW - padR}" y2="${toCY(100).toFixed(1)}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="2,2"/>
+      <polyline fill="none" stroke="#4f46e5" stroke-width="1.35" points="${polyAl}"/>
+      <polyline fill="none" stroke="#009bb0" stroke-width="1.65" points="${polySx}"/>
     </svg>
   `;
 
+  // 2. INDIVIDUAL RETURNS
   const bW = barEl.clientWidth || 440;
   const bH = barEl.clientHeight || 155;
   const bpW = Math.max(10, bW - padL - padR);
@@ -319,6 +335,7 @@ function drawSub(trades){
 
   const slotW = bpW / trades.length;
   const barW = Math.max(6, Math.min(48, slotW * 0.76));
+  const stepLbl = Math.max(1, Math.ceil(trades.length / 10));
 
   let barsHtml = "";
   trades.forEach((t, i) => {
