@@ -86,6 +86,8 @@ document.getElementById("root").innerHTML = `
   .scr-alpha-bar select{padding:4px 7px;border:1px solid #c7d2fe;border-radius:4px;font-size:11.5px;background:#fff;color:#1e293b}
   .tag-sx{display:inline-block;background:#e6f7f9;color:#00899c;border:1px solid #bae6fd;font-size:10px;font-weight:800;padding:1px 6px;border-radius:3px;letter-spacing:.3px}
   .tag-al{display:inline-block;background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe;font-size:10px;font-weight:800;padding:1px 6px;border-radius:3px;letter-spacing:.3px}
+  th.th-sx{background:#e6f7f9;color:#0e7490;border-bottom:1px solid #bae6fd}
+  td.td-sx{background:#f4fbfc}
   th.th-al{background:#eef2ff;color:#3730a3;border-bottom:1px solid #c7d2fe}
   td.td-al{background:#fafaff}
   @media(max-width:1150px){.scr-filters{grid-template-columns:repeat(2,1fr)}}
@@ -222,6 +224,7 @@ document.getElementById("root").innerHTML = `
               <tr>
                 <th>Start date</th><th>Start price</th><th>End date</th><th>End price</th>
                 <th>Max rise</th><th>Max drop</th><th>Profit</th><th>Profit %</th>
+                <th class="th-sx" title="Point-in-Time: evaluat strict față de targetul Seasonax calculat din anii anteriori">SX Hit Target (PiT)</th>
                 <th class="th-al">4Y Vol. Factor</th><th class="th-al" title="Point-in-Time: evaluat strict față de targetul 4Y Alpha calculat din anii anteriori">4Y Hit Target (PiT)</th>
               </tr>
             </thead>
