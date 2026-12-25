@@ -29,7 +29,7 @@ function calcTargetDivergencePct(r){
 
 function getFilteredScreenerRows(){
   const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
-  const minHit = parseFloat(document.getElementById("scrHitFilter")?.value || "60");
+  const minHit = parseFloat(document.getElementById("scrHitFilter")?.value || "80");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "5", 10);
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "10");
