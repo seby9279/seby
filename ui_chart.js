@@ -22,6 +22,11 @@ document.getElementById("root").innerHTML = `
   .btn:hover{border-color:var(--teal);color:var(--teal)}.btn.act{background:#e6f7f9;border-color:var(--teal);color:var(--teal)}
   .btn.shrt{background:#fdecec;border-color:var(--red);color:var(--red)}.btn.gry{background:#94a3b8;border-color:#94a3b8;color:#fff}
   .btn.teal-solid{background:var(--teal);border-color:var(--teal);color:#fff}
+  .cyc-strip{display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #d5dce6;border-radius:5px;padding:3px 9px;flex-wrap:wrap}
+  .cyc-strip-lbl{font-size:11px;font-weight:600;color:#334155}
+  .cyc-opt{cursor:pointer;font-size:11.5px;color:#64748b;font-weight:400;padding:1px 4px;border-radius:3px;transition:color .15s}
+  .cyc-opt:hover{color:var(--teal);text-decoration:underline}
+  .cyc-opt.active{font-weight:800;color:#0f172a;background:#e6f7f9;border:1px solid #bae6fd;color:#0e7490}
   .dr-pop{display:none;position:absolute;right:0;top:36px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;box-shadow:0 12px 30px rgba(15,23,42,.18);z-index:60;width:540px;max-width:95vw}
   .dr-pop.open{display:block}.dr-head{padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;font-weight:600;color:#334155}
   .dr-body{display:grid;grid-template-columns:1fr 1fr 125px}.cal-col{padding:10px;border-right:1px solid #e2e8f0}
@@ -165,6 +170,14 @@ document.getElementById("root").innerHTML = `
       <div class="meta-pills" id="tMetaPills"></div>
     </div>
     <div class="ctrls">
+      <div class="cyc-strip" id="chartCycleBar">
+        <span class="cyc-strip-lbl">U.S. presidential elections:</span>
+        <span class="cyc-opt active" data-cyc="all" onclick="selectChartElectionCycle('all')">All</span>
+        <span class="cyc-opt" data-cyc="elec" onclick="selectChartElectionCycle('elec')">Election years</span>
+        <span class="cyc-opt" data-cyc="post" onclick="selectChartElectionCycle('post')">Post-election years</span>
+        <span class="cyc-opt" data-cyc="mid" onclick="selectChartElectionCycle('mid')">Midterm years</span>
+        <span class="cyc-opt" data-cyc="pre" onclick="selectChartElectionCycle('pre')">Pre-election years</span>
+      </div>
       <button class="btn act" id="bL" onclick="setDir('long')">▲ Long</button>
       <button class="btn" id="bS" onclick="setDir('short')">▼ Short</button>
       <button class="btn" onclick="shiftChart(-14)">&lt;</button><button class="btn" onclick="shiftChart(14)">&gt;</button>
@@ -199,7 +212,7 @@ document.getElementById("root").innerHTML = `
     <div class="flt-row1">
       <div class="flt-grp"><b>Market trend:</b><span class="flt-lnk" onclick="filterCycle('bull')">Bullish</span><span class="flt-lnk" onclick="filterCycle('bear')">Bearish</span></div>
       <div class="flt-grp"><b>2-year cycle:</b><span class="flt-lnk" onclick="filterCycle('even')">Even years</span><span class="flt-lnk" onclick="filterCycle('odd')">Odd years</span></div>
-      <div class="flt-grp"><b>U.S. presidential elections:</b><span class="flt-lnk" onclick="filterCycle('elec')">Election years</span><span class="flt-lnk" onclick="filterCycle('post')">Post-election years</span><span class="flt-lnk" onclick="filterCycle('mid')">Midterm years</span><span class="flt-lnk" onclick="filterCycle('pre')">Pre-election years</span></div>
+      <div class="flt-grp"><b>U.S. presidential elections:</b><span class="flt-lnk" data-cyc="all" onclick="selectChartElectionCycle('all')">All</span><span class="flt-lnk" data-cyc="elec" onclick="selectChartElectionCycle('elec')">Election years</span><span class="flt-lnk" data-cyc="post" onclick="selectChartElectionCycle('post')">Post-election years</span><span class="flt-lnk" data-cyc="mid" onclick="selectChartElectionCycle('mid')">Midterm years</span><span class="flt-lnk" data-cyc="pre" onclick="selectChartElectionCycle('pre')">Pre-election years</span></div>
     </div>
     <div><b style="color:#334155">Select years to display (<span id="availCntLbl">0</span> ani disponibili):</b><span class="flt-lnk on" onclick="setAllYrs(true)">All</span><span class="flt-lnk" onclick="setAllYrs(false)">None</span><div class="yr-list" id="yrCheckboxes"></div></div>
   </div>
@@ -314,7 +327,7 @@ document.getElementById("root").innerHTML = `
           <div class="rec-box-avg">
             <div style="font-size:10px;font-weight:800;color:#0f766e">COMBINED TARGET (AVG)</div>
             <div class="rec-big" id="recAvgPct" style="color:#0f766e">+0.00%</div>
-            <div class="rec-prob" id="recAvgProb">Prob: 0% • 0% Hit</div>
+            <div class="rec-prob" id="recAvgProb">Avg Prob: 0% • 0% Hit</div>
           </div>
         </div>
       </div>
@@ -323,3 +336,20 @@ document.getElementById("root").innerHTML = `
 </div>
 <div id="screenerView" class="scr-view"></div>
 `;
+
+function selectChartElectionCycle(cyc){
+  if(typeof st === "undefined" || !st.availYrs) return;
+  st.activeChartCycle = cyc;
+  const maxSpan = st.activeYearsSpan || st.availYrs.length;
+  const baseYrs = st.availYrs.slice(-maxSpan);
+  if(cyc === "all"){
+    st.selectedYrs = [...baseYrs];
+  } else {
+    st.selectedYrs = baseYrs.filter(y => typeof matchesElectionCycle === "function" && matchesElectionCycle(y, cyc));
+  }
+  document.querySelectorAll("#yrCheckboxes input[type='checkbox']").forEach(cb => {
+    cb.checked = st.selectedYrs.includes(Number(cb.value));
+  });
+  if(typeof syncActiveElectionCycleUI === "function") syncActiveElectionCycleUI(st.selectedYrs);
+  if(typeof calc === "function") calc();
+}
