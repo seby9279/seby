@@ -45,7 +45,7 @@ jobs:
               return syms
 
           us_syms = extract_syms(["sp500.js", "sp500_a.js", "sp500_b.js"])
-          all_scr_syms = extract_syms(["screener.js"])
+          all_scr_syms = extract_syms(["ftse_intl.js", "screener.js"])
           us_set = set(us_syms)
           intl_syms = [s for s in all_scr_syms if s not in us_set]
 
