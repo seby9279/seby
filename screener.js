@@ -67,7 +67,6 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir){
   return trades;
 }
 
-// Calcul UNIC bazat exclusiv pe randamentele reale `pct` (identic 1:1 cu chart_calc.js)
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   if(!allTrades.length) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0 };
 
@@ -150,6 +149,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
 
   const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
   const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
+  const avgTarget = (best.avgRet + alpha.quantRet) / 2;
 
   return {
     sym: item.s, name: item.n, sec: item.sec,
@@ -159,7 +159,8 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
     avgRet: best.avgRet, annRet,
     winPct: best.winPct, wins: best.wins, cnt: best.cnt,
     dir, yrsCount, cycle,
-    quantRet: alpha.quantRet, volFactor: alpha.volFactor, rOdds: alpha.rOdds,
+    quantRet: alpha.quantRet, avgTarget,
+    volFactor: alpha.volFactor, rOdds: alpha.rOdds,
     cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
   };
 }
