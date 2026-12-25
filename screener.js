@@ -1,7 +1,6 @@
 const PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
 const FTSE_INTL_LEADERS = [
-  // ETF-uri globale FTSE All-World
   { s: "VT",   n: "Vanguard Total World Stock ETF (FTSE All-World)", sec: "FTSE Global ETF" },
   { s: "VXUS", n: "Vanguard Total International Stock ETF (FTSE Ex-US)", sec: "FTSE Global ETF" },
   { s: "VEA",  n: "Vanguard FTSE Developed Markets ETF", sec: "FTSE Developed ETF" },
@@ -19,8 +18,7 @@ const FTSE_INTL_LEADERS = [
   { s: "INDA", n: "iShares MSCI India ETF", sec: "FTSE Emerging ETF" },
   { s: "EWZ",  n: "iShares MSCI Brazil ETF", sec: "FTSE Emerging ETF" },
   { s: "FXI",  n: "iShares China Large-Cap ETF", sec: "FTSE Emerging ETF" },
-
-  // Europa & UK (FTSE Developed Europe)
+  { s: "TSM",  n: "Taiwan Semiconductor Manufacturing (TSMC)", sec: "FTSE Asia Tech" },
   { s: "ASML", n: "ASML Holding N.V. (Netherlands)", sec: "FTSE Europe Tech" },
   { s: "NVO",  n: "Novo Nordisk A/S (Denmark)", sec: "FTSE Europe Health Care" },
   { s: "SAP",  n: "SAP SE (Germany)", sec: "FTSE Europe Tech" },
@@ -78,9 +76,6 @@ const FTSE_INTL_LEADERS = [
   { s: "PSO",  n: "Pearson plc (UK)", sec: "FTSE Europe Media" },
   { s: "IHG",  n: "InterContinental Hotels Group (UK)", sec: "FTSE Europe Consumer" },
   { s: "RYAAY",n: "Ryanair Holdings plc (Ireland)", sec: "FTSE Europe Industrials" },
-
-  // Japonia, Asia-Pacific & Australia (FTSE Developed Asia-Pacific)
-  { s: "TSM",  n: "Taiwan Semiconductor Manufacturing (TSMC)", sec: "FTSE Asia Tech" },
   { s: "TM",   n: "Toyota Motor Corporation (Japan)", sec: "FTSE Asia Auto" },
   { s: "SONY", n: "Sony Group Corporation (Japan)", sec: "FTSE Asia Tech" },
   { s: "MUFG", n: "Mitsubishi UFJ Financial Group (Japan)", sec: "FTSE Asia Financials" },
@@ -104,8 +99,6 @@ const FTSE_INTL_LEADERS = [
   { s: "WDS",  n: "Woodside Energy Group (Australia)", sec: "FTSE Pacific Energy" },
   { s: "JHX",  n: "James Hardie Industries (Australia)", sec: "FTSE Pacific Materials" },
   { s: "TEAM", n: "Atlassian Corporation (Australia)", sec: "FTSE Pacific Tech" },
-
-  // Canada (FTSE North America Ex-US)
   { s: "RY",   n: "Royal Bank of Canada (Canada)", sec: "FTSE Canada Financials" },
   { s: "TD",   n: "Toronto-Dominion Bank (Canada)", sec: "FTSE Canada Financials" },
   { s: "BNS",  n: "Bank of Nova Scotia (Canada)", sec: "FTSE Canada Financials" },
@@ -140,8 +133,6 @@ const FTSE_INTL_LEADERS = [
   { s: "RCI",  n: "Rogers Communications Inc. (Canada)", sec: "FTSE Canada Telecom" },
   { s: "QSR",  n: "Restaurant Brands International (Canada)", sec: "FTSE Canada Consumer" },
   { s: "LULU", n: "Lululemon Athletica Inc. (Canada)", sec: "FTSE Canada Consumer" },
-
-  // Piețe Emergente: China, India, Brazilia, Mexic, Africa de Sud, Orientul Mijlociu
   { s: "BABA", n: "Alibaba Group Holding (China)", sec: "FTSE Emerging Consumer" },
   { s: "PDD",  n: "PDD Holdings Inc. (China)", sec: "FTSE Emerging Consumer" },
   { s: "JD",   n: "JD.com, Inc. (China)", sec: "FTSE Emerging Consumer" },
@@ -183,34 +174,54 @@ const FTSE_INTL_LEADERS = [
 
 function getScreenerUniverse(){
   const mkt = document.getElementById("scrMarket").value;
+  const maxLimit = parseInt(document.getElementById("scrMaxCompanies")?.value || "100", 10);
+
+  let resultList = [];
   if(mkt === "cached"){
     const keys = Object.keys(st.cache).filter(k => isCacheFresh(k));
-    if(keys.length) return keys.map(s => {
+    resultList = keys.map(s => {
       const f = SP500_ALL.find(x => x.s === s) || FTSE_INTL_LEADERS.find(x => x.s === s);
       return f || { s, n: s, sec: "Cached" };
     });
-  }
-  if(mkt === "ftse_intl"){
-    return [...FTSE_INTL_LEADERS];
-  }
-  if(mkt === "ftse_all"){
-    const seen = new Set(FTSE_INTL_LEADERS.map(x => x.s));
-    const usPart = SP500_ALL.filter(x => !seen.has(x.s));
-    return [...FTSE_INTL_LEADERS, ...usPart];
+  } else if(mkt === "ftse_intl"){
+    resultList = [...FTSE_INTL_LEADERS];
+  } else if(mkt === "ftse_all"){
+    // Ordine de prioritate: Mega-Cap SUA + Top Lideri Globali FTSE + restul companiilor
+    const prioSet = new Set(PRIORITY_SYMS);
+    const usTop = PRIORITY_SYMS.map(s => SP500_ALL.find(x => x.s === s)).filter(Boolean);
+    const usRest = SP500_ALL.filter(x => !prioSet.has(x.s));
+    const usOrdered = [...usTop, ...usRest];
+
+    const merged = [];
+    const seen = new Set();
+    const maxLen = Math.max(usOrdered.length, FTSE_INTL_LEADERS.length);
+    for(let i = 0; i < maxLen; i++){
+      if(i < usOrdered.length && !seen.has(usOrdered[i].s)){
+        merged.push(usOrdered[i]);
+        seen.add(usOrdered[i].s);
+      }
+      if(i < FTSE_INTL_LEADERS.length && !seen.has(FTSE_INTL_LEADERS[i].s)){
+        merged.push(FTSE_INTL_LEADERS[i]);
+        seen.add(FTSE_INTL_LEADERS[i].s);
+      }
+    }
+    resultList = merged;
+  } else {
+    let list = [...SP500_ALL];
+    if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s));
+    else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology");
+    else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials");
+    else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care");
+    else if(mkt === "cons") list = list.filter(x => x.sec.includes("Consumer"));
+    else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy");
+
+    const prioSet = new Set(PRIORITY_SYMS);
+    const top = PRIORITY_SYMS.map(s => list.find(x => x.s === s)).filter(Boolean);
+    const rest = list.filter(x => !prioSet.has(x.s));
+    resultList = [...top, ...rest];
   }
 
-  let list = [...SP500_ALL];
-  if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s));
-  else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology");
-  else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials");
-  else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care");
-  else if(mkt === "cons") list = list.filter(x => x.sec.includes("Consumer"));
-  else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy");
-
-  const prioSet = new Set(PRIORITY_SYMS);
-  const top = PRIORITY_SYMS.map(s => list.find(x => x.s === s)).filter(Boolean);
-  const rest = list.filter(x => !prioSet.has(x.s));
-  return [...top, ...rest];
+  return maxLimit > 0 ? resultList.slice(0, maxLimit) : resultList;
 }
 
 function toggleScreenerScan(){
@@ -387,7 +398,7 @@ async function runScreener(fetchMissing){
     btn.style.background = "#009bb0";
     progBar.style.display = "none";
     badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-    badge.textContent = "✅ Screener: " + st.scrResults.length + " pattern-uri calculate instant din DB";
+    badge.textContent = "✅ Screener: " + st.scrResults.length + " pattern-uri calculate din Top " + universe.length;
     return;
   }
 
@@ -420,5 +431,5 @@ async function runScreener(fetchMissing){
   btn.style.background = "#009bb0";
   progBar.style.display = "none";
   badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-  badge.textContent = `✅ Screener complet (${st.scrResults.length} companii în DB)`;
+  badge.textContent = `✅ Screener complet (${st.scrResults.length} companii analizate)`;
 }
