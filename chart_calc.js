@@ -46,15 +46,7 @@ function renderCompanyHeader(sym){
 
 function getEffectiveYrOffset(){
   const qp = new URLSearchParams(window.location.search);
-  const explicitOff = parseInt(qp.get("yoff") || "0", 10);
-  if(explicitOff === 1 && st.sDoy < 30) return 1;
-
-  const refStr = qp.get("ref") || "";
-  if(refStr){
-    const parts = refStr.split("-").map(Number);
-    if(parts[1] === 12 && st.sDoy < 30) return 1;
-  }
-  return 0;
+  return parseInt(qp.get("yoff") || "0", 10) === 1 ? 1 : 0;
 }
 
 function buildContinuous365Series(yrs, anchorDoy, recMode, volMode, yrOffset){
