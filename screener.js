@@ -38,17 +38,22 @@ function parseRawDbEntry(sym, entry){
     }
     if(pts.length) byYr[yr] = pts;
   }
+  const meta = Object.assign({ exchange: "Global", currency: "USD" }, entry.m || {});
   return {
     byYr,
+    m: meta,
     mc: Number(entry.mc) || 0,
-    exch: (entry.m && entry.m.exchange) || "Global",
+    exch: meta.exchange || "Global",
     ts: entry.ts || Date.now()
   };
 }
 
 function hydrateSymbolOnDemand(sym){
   if(typeof st === "undefined" || !st.cache) return false;
-  if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0) return true;
+  if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0){
+    if(!st.cache[sym].m) st.cache[sym].m = { exchange: st.cache[sym].exch || "Global", currency: "USD" };
+    return true;
+  }
 
   const sources = [
     typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
