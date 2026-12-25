@@ -72,17 +72,6 @@ function renderCompanyHeader(sym){
 }
 
 function getEffectiveYrOffset(){
-  const qp = new URLSearchParams(window.location.search);
-  const explicitOff = parseInt(qp.get("yoff") || "0", 10);
-  const origS = parseInt(qp.get("s") || "-1", 10);
-  const origE = parseInt(qp.get("e") || "-1", 10);
-  const crossedYearBoundary = (origS >= 0 && origE >= 0 && origE < origS);
-
-  // Aplică +1Y DOAR dacă am intrat din Screener pe o fereastră ce traversează Anul Nou (Dec -> Ian/Feb)
-  // și selecția curentă rămâne în acea zonă de început de an (st.sDoy < 55, adică Ianuarie - mijlocul lui Februarie)
-  if((explicitOff === 1 || crossedYearBoundary) && st.sDoy < 55 && st.eDoy >= st.sDoy){
-    return 1;
-  }
   return 0;
 }
 
@@ -230,8 +219,8 @@ function calc(){
   syncActiveElectionCycleUI(yrs);
   renderCompanyHeader(st.sym);
 
-  document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + (yrOffset ? " (+1Y)" : "");
-  document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + (yrOffset ? " (+1Y) ▾" : " ▾");
+  document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy);
+  document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " ▾";
 
   const dispFirstYr = (yrs[0] || 0);
   const dispLastYr = (yrs[yrs.length - 1] || 0);
