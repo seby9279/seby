@@ -24,7 +24,6 @@ document.getElementById("screenerView").innerHTML = `
   <div class="scr-alpha-bar">
     <span class="tag-al">ALPHA 4Y FILTERS</span>
     <span>Max Scan: <select id="scrMaxCompanies" onchange="runScreener(false)"><option value="100" selected>Top 100</option><option value="250">Top 250</option><option value="500">Top 500</option><option value="1000">Top 1000</option><option value="99999">All (Max)</option></select></span>
-    <span>Investiție (€): <input type="number" id="scrInvestEur" value="1000" step="100" min="1" style="width:74px;padding:4px 6px;border:1px solid #c7d2fe;border-radius:4px;font-size:11.5px;font-weight:700;color:#0f766e;background:#fff" oninput="renderScreenerTable();if(typeof calc==='function'&&st.availYrs&&st.availYrs.length)calc()"></span>
     <span>Data Source: <select id="scrDataSrc"><option value="auto">Stooq + TwelveData (Auto)</option><option value="stooq" selected>Stooq Only (Rapid • Nelimitat)</option><option value="td">TwelveData Only (API Key)</option></select></span>
     <span>Recency: <select id="scrAcRec"><option value="auto" selected>Auto (Quant 55%)</option><option value="on">Always ON</option><option value="off">Always OFF (1:1)</option></select></span>
     <span>Auto Vol: <select id="scrAcVol"><option value="on" selected>ON (Decay)</option><option value="off">OFF (1.0x)</option></select></span>
