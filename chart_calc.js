@@ -173,7 +173,6 @@ function calc(){
     });
   });
 
-  // Calculăm factorul de volatilitate individual pentru fiecare an real, fără a altera randamentul real `pct`
   let avgVolFactor = 1.0;
   if(trades.length > 0){
     const absMoves = trades.map(t => Math.abs(t.pct)).filter(v => v > 0.01);
@@ -195,7 +194,6 @@ function calc(){
   st.rows = trades;
   const n = trades.length;
 
-  // 1. Metrici clasice Seasonax (medie aritmetică pe rezultatele reale)
   const pcts = trades.map(t => t.pct);
   const wins = trades.filter(t => t.pct > 0);
   const losses = trades.filter(t => t.pct <= 0);
@@ -217,10 +215,11 @@ function calc(){
   const stdDev = n > 1 ? Math.sqrt(pcts.reduce((a, b) => a + Math.pow(b - avgPct, 2), 0) / (n - 1)) : 0;
   const sharpe = stdDev > 0 ? (avgPct / stdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
 
-  // 2. Calcul UNIC 4Y Alpha Target bazat exclusiv pe randamentele reale `pct`
   const wSumTotal = trades.reduce((a, b) => a + b.wRec, 0);
   const weightedRealAvg = wSumTotal > 0 ? trades.reduce((a, b) => a + b.pct * b.wRec, 0) / wSumTotal : 0;
   const qAvgPct = weightedRealAvg * avgVolFactor;
+  const combinedAvgPct = (avgPct + qAvgPct) / 2;
+
   const qMedPct = medPct * avgVolFactor;
   const qAnnRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + qAvgPct / 100), 365 / wLen) - 1) * 100 : 0;
   const qAvgGain = avgGain * avgVolFactor;
@@ -321,6 +320,15 @@ function calc(){
     a4PctEl.style.color = qAvgPct >= 0 ? "#4f46e5" : "#e0483e";
   }
   setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • " + Math.round(qHitRate) + "% Hit");
+
+  const combPctEl = document.getElementById("recAvgPct");
+  if(combPctEl){
+    combPctEl.textContent = fmtPct(combinedAvgPct);
+    combPctEl.style.color = combinedAvgPct >= 0 ? "#0f766e" : "#e0483e";
+  }
+  const combProb = Math.round((winRate + realOdds) / 2);
+  const combHit = Math.round((winRate + qHitRate) / 2);
+  setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit");
 
   document.getElementById("tB").innerHTML = trades.map(t => {
     const cls = t.pct >= 0 ? "pos" : "neg";
