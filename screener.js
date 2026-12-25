@@ -1,11 +1,21 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
 function getIntlList(){
-  return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS)) ? FTSE_INTL_LEADERS : [];
+  return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS))
+    ? FTSE_INTL_LEADERS.filter(x => x && typeof x === "object" && x.s)
+    : [];
 }
 
 function getEu600List(){
-  return (typeof STOXX_EU600_ALL !== "undefined" && Array.isArray(STOXX_EU600_ALL)) ? STOXX_EU600_ALL : [];
+  return (typeof STOXX_EU600_ALL !== "undefined" && Array.isArray(STOXX_EU600_ALL))
+    ? STOXX_EU600_ALL.filter(x => x && typeof x === "object" && x.s)
+    : [];
+}
+
+function getSp500CleanList(){
+  return (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL))
+    ? SP500_ALL.filter(x => x && typeof x === "object" && x.s)
+    : [];
 }
 
 function hydratePreloadedDatabases(){
@@ -44,15 +54,12 @@ function hydratePreloadedDatabases(){
 function populateGlobalSearchDatalist(){
   const dl = document.getElementById("globalSymList");
   if(!dl || dl.dataset.ready === "1") return;
-  const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
-  const intlAll = getIntlList();
-  const euAll = getEu600List();
   const seen = new Set();
   const opts = [];
-  [...allSp, ...euAll, ...intlAll].forEach(it => {
+  [...getSp500CleanList(), ...getEu600List(), ...getIntlList()].forEach(it => {
     if(it && it.s && !seen.has(it.s)){
       seen.add(it.s);
-      opts.push(`<option value="${it.s}">${it.n} (${it.sec || ""})</option>`);
+      opts.push(`<option value="${it.s}">${it.n || it.s} (${it.sec || ""})</option>`);
     }
   });
   dl.innerHTML = opts.join("");
@@ -64,8 +71,7 @@ function resolveAndLoadSearch(rawInput){
   if(!q) return;
   hydratePreloadedDatabases();
   const up = q.toUpperCase();
-  const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
-  const allItems = [...allSp, ...getEu600List(), ...getIntlList()];
+  const allItems = [...getSp500CleanList(), ...getEu600List(), ...getIntlList()];
 
   let targetSym = up;
   const exact = allItems.find(x => x.s.toUpperCase() === up);
@@ -108,7 +114,7 @@ function getScreenerUniverse(){
   hydratePreloadedDatabases();
   populateGlobalSearchDatalist();
   const mkt = document.getElementById("scrMarket")?.value || "sp500";
-  const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
+  const allSp = getSp500CleanList();
   const intlAll = getIntlList();
   const euAll = getEu600List();
 
@@ -156,7 +162,7 @@ function getScreenerUniverse(){
     }
   }
 
-  return resultList.sort((a, b) => {
+  return resultList.filter(x => x && x.s).sort((a, b) => {
     const mcA = getSymbolMarketCap(a.s);
     const mcB = getSymbolMarketCap(b.s);
     if(mcA !== mcB) return mcB - mcA;
@@ -173,7 +179,10 @@ function toggleScreenerScan(){
   const btn = document.getElementById("btnRunScr");
   if(st.scrScanning){
     st.scrStopFlag = true;
-    if(btn) btn.textContent = "Stopping...";
+    st.scrScanning = false;
+    if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+    const badge = document.getElementById("statusBadge");
+    if(badge){ badge.style.background = "#fef3c7"; badge.style.color = "#92400e"; badge.textContent = "⏹ Scanare oprită."; }
   } else {
     runScreener(true);
   }
@@ -288,6 +297,7 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
 }
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
+  if(!pack || !pack.byYr) return null;
   const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a,b)=>a-b);
   let sliceYrs = validYrs.slice(-yrsCount);
   if(cycle && cycle !== "all") sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle));
@@ -332,7 +342,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
   const marketCapB = getSymbolMarketCap(item.s);
 
   return {
-    sym: item.s, name: item.n, sec: item.sec, marketCapB,
+    sym: item.s, name: item.n || item.s, sec: item.sec || "", marketCapB,
     sDoy: best.sDoy, eDoy: best.eDoy,
     sStr: doyToStr(best.sDoy), eStr: doyToStr(best.eDoy),
     days: best.dur, months: best.dur / 30.4375,
@@ -348,6 +358,10 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
 
 async function runScreener(fetchMissing){
   if(st.dbReady) await st.dbReady;
+  if(!fetchMissing && st.scrScanning){
+    st.scrStopFlag = true;
+    st.scrScanning = false;
+  }
   if(st.scrScanning) return;
 
   const sdEl = document.getElementById("scrStartDate");
@@ -374,18 +388,8 @@ async function runScreener(fetchMissing){
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
 
   const universe = getScreenerUniverse();
-  const cachedItems = universe.filter(it => hasAnyCache(it.s));
-  const missingItems = fetchMissing ? universe.filter(it => !hasAnyCache(it.s)) : [];
-
-  if(!fetchMissing && cachedItems.length === 0){
-    st.scrScanning = false;
-    if(badge){
-      badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-      badge.textContent = "⚠️ Apasă 'Scan Market' pentru a încărca companiile.";
-    }
-    renderScreenerTable();
-    return;
-  }
+  const cachedItems = universe.filter(it => it && it.s && hasAnyCache(it.s));
+  const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
 
   st.scrResults = [];
   for(let i=0; i<cachedItems.length; i++){
@@ -400,8 +404,23 @@ async function runScreener(fetchMissing){
     if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
     if(progBar) progBar.style.display = "none";
     if(badge){
-      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din universul de " + universe.length;
+      if(st.scrResults.length === 0){
+        badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
+        badge.textContent = "⚠️ 0 simboluri în cache pentru această piață. Rulează 'Run workflow' în GitHub Actions!";
+      } else {
+        badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+        badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din universul de " + universe.length;
+      }
+    }
+    return;
+  }
+
+  if(missingItems.length > 60){
+    st.scrScanning = false;
+    if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+    if(badge){
+      badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
+      badge.textContent = "⚠️ " + missingItems.length + " simboluri lipsă din DB. Rulează 'Run workflow' în GitHub Actions pentru descărcare rapidă!";
     }
     return;
   }
