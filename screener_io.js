@@ -33,6 +33,7 @@ function captureCurrentProfile(){
     cycle: document.getElementById("scrCycle").value,
     winFilter: document.getElementById("scrWinFilter").value,
     dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
+    maxCompanies: document.getElementById("scrMaxCompanies")?.value || "100",
     dataSrc: document.getElementById("scrDataSrc").value,
     acRec: document.getElementById("scrAcRec").value,
     acVol: document.getElementById("scrAcVol").value,
@@ -56,6 +57,9 @@ function applyScreenerProfile(name){
   if(p.dir){
     const r = document.querySelector(`input[name='scrDir'][value='${p.dir}']`);
     if(r) r.checked = true;
+  }
+  if(p.maxCompanies !== undefined && document.getElementById("scrMaxCompanies")){
+    document.getElementById("scrMaxCompanies").value = p.maxCompanies;
   }
   if(p.dataSrc) document.getElementById("scrDataSrc").value = p.dataSrc;
   if(p.acRec) document.getElementById("scrAcRec").value = p.acRec;
