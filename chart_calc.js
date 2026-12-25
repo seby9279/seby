@@ -232,7 +232,20 @@ function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
 }
 
 function calc(){
-  if(!st.availYrs.length) return;
+  if(!st.availYrs || !st.availYrs.length){
+    const targetSym = st.sym || "SPY";
+    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(targetSym);
+    if(st.cache && st.cache[targetSym] && st.cache[targetSym].byYr){
+      st.byYear = st.cache[targetSym].byYr;
+      st.availYrs = Object.keys(st.byYear).map(Number).filter(y => st.byYear[y].length >= 140).sort((a,b)=>a-b);
+      if(!st.selectedYrs || !st.selectedYrs.length){
+        const maxSpan = st.activeYearsSpan || 10;
+        st.selectedYrs = st.availYrs.slice(-maxSpan);
+      }
+    }
+  }
+  if(!st.availYrs || !st.availYrs.length) return;
+
   const yrs = [...st.selectedYrs].sort((a, b) => a - b);
   const wLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
 
