@@ -27,6 +27,7 @@ document.getElementById("screenerView").innerHTML = `
     <span>Recency: <select id="scrAcRec"><option value="auto" selected>Auto (Quant 55%)</option><option value="on">Always ON</option><option value="off">Always OFF (1:1)</option></select></span>
     <span>Auto Vol: <select id="scrAcVol"><option value="on" selected>ON (Decay)</option><option value="off">OFF (1.0x)</option></select></span>
     <span>Min. Real Odds: <select id="scrOddsFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="80">&gt;= 80%</option></select></span>
+    <span>Min. Cycles: <select id="scrMinCycles" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">All (Min 2)</option><option value="3">&gt;= 3 cyc</option><option value="4">&gt;= 4 cyc</option><option value="5">&gt;= 5 cyc</option><option value="6" selected>&gt;= 6 cyc</option><option value="8">&gt;= 8 cyc</option><option value="10">&gt;= 10 cyc</option><option value="12">&gt;= 12 cyc</option></select></span>
     <span style="color:#c7d2fe">|</span>
     <b style="color:#3730a3">4Y Cycles:</b>
     <label><input type="checkbox" id="scrC1" checked> C1(4Y)</label>
@@ -41,8 +42,14 @@ document.getElementById("screenerView").innerHTML = `
     <div class="scr-topbar">
       <div class="scr-count" id="scrCountLbl">Found 0 patterns</div>
       <div class="pg-btns">
-        <button class="btn" onclick="changeScrPage(-1)">&lt;</button><span id="scrPageInfo" style="font-weight:600;padding:0 6px">Page 1</span><button class="btn" onclick="changeScrPage(1)">&gt;</button>
-        <select id="scrPageSize" class="btn" onchange="st.scrPage=1;renderScreenerTable()"><option value="50">50</option><option value="100">100</option><option value="500" selected>All (500)</option></select>
+        <button class="btn" onclick="changeScrPage(-1)">&lt;</button>
+        <span id="scrPageInfo" style="font-weight:600;padding:0 6px">Page 1</span>
+        <button class="btn" onclick="changeScrPage(1)">&gt;</button>
+        <select id="scrPageSize" class="btn" onchange="st.scrPage=1;renderScreenerTable()">
+          <option value="50">50</option>
+          <option value="100">100</option>
+          <option value="500" selected>All (500)</option>
+        </select>
         <button class="btn" onclick="exportScreenerCSV()">⬇ Export CSV</button>
         <button class="btn" id="btnAutoFile" style="border-color:#009bb0;color:#009bb0" onclick="linkDiskDBFile()">🔗 Auto-Save File</button>
         <button class="btn" onclick="saveDBFile()">💾 Save DB</button>
