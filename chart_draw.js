@@ -160,51 +160,77 @@ function drawSub(trades){
     return;
   }
 
-  // 1. Cumulative Profit Chart: Seasonax vs 4Y Alpha Quant (linii continue)
+  // 1. Cumulative Profit Chart: traseu detaliat intra-trade (identic cu Seasonax) + 4Y Alpha Quant
   const cW = Math.max(300, cumBox.clientWidth || 450);
   const cH = cumBox.clientHeight || 155;
   const pL = 36, pR = 12, pT = 12, pB = 22;
   const pw = cW - pL - pR, ph = cH - pT - pB;
 
   const avgW = trades.reduce((a, b) => a + (b.wRec || 1), 0) / trades.length;
-  let curSx = 100, curAl = 100;
+  let baseSx = 100, baseAl = 100;
   const cumSx = [100], cumAl = [100];
-  trades.forEach(t => {
-    curSx *= (1 + t.pct / 100);
+  const yrMarkers = [{ idx: 0, label: String(trades[0].yr).slice(-2) }];
+
+  trades.forEach((t, tIdx) => {
     const normW = avgW > 0 ? ((t.wRec || 1) / avgW) : 1;
-    const effQuantPct = t.quantPct * (0.65 + 0.35 * normW);
-    curAl *= (1 + effQuantPct / 100);
-    cumSx.push(curSx);
-    cumAl.push(curAl);
+    const quantScale = (t.volFactor || 1) * (0.65 + 0.35 * normW);
+    const path = (t.pathPcts && t.pathPcts.length > 1) ? t.pathPcts : [0, t.pct];
+
+    // Eșantionăm până la ~12 puncte pe fereastră pentru un traseu curat și fidel ca pe Seasonax
+    const step = Math.max(1, Math.floor(path.length / 12));
+    for(let j = step; j < path.length; j += step){
+      const mv = path[j];
+      cumSx.push(baseSx * (1 + mv / 100));
+      cumAl.push(baseAl * (1 + (mv * quantScale) / 100));
+    }
+    // Punctul exact de închidere al trade-ului
+    const lastMv = path[path.length - 1];
+    baseSx *= (1 + lastMv / 100);
+    baseAl *= (1 + (lastMv * quantScale) / 100);
+    cumSx.push(baseSx);
+    cumAl.push(baseAl);
+
+    const endIdx = cumSx.length - 1;
+    if(t.endYr && t.endYr !== t.yr){
+      yrMarkers.push({ idx: endIdx, label: String(t.endYr).slice(-2) });
+    }
+    if(tIdx + 1 < trades.length){
+      yrMarkers.push({ idx: endIdx, label: String(trades[tIdx + 1].yr).slice(-2), offset: 11 });
+    }
   });
 
   const cAll = [...cumSx, ...cumAl];
-  const cMin = Math.min(...cAll) * 0.98;
-  const cMax = Math.max(...cAll) * 1.02;
+  const cMin = Math.min(...cAll) * 0.96;
+  const cMax = Math.max(...cAll) * 1.03;
   const cxOf = i => pL + (i / Math.max(1, cumSx.length - 1)) * pw;
   const cyOf = v => pT + ((cMax - v) / Math.max(0.01, cMax - cMin)) * ph;
 
   let cGrid = "";
-  for(let i = 0; i <= 3; i++){
-    const v = cMin + (i / 3) * (cMax - cMin);
+  for(let i = 0; i <= 4; i++){
+    const v = cMin + (i / 4) * (cMax - cMin);
     const y = cyOf(v);
-    cGrid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${pL + pw}" y2="${y.toFixed(1)}" stroke="#f1f5f9"/>`;
+    cGrid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${pL + pw}" y2="${y.toFixed(1)}" stroke="#f1f5f9" stroke-width="1"/>`;
     cGrid += `<text x="${pL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#94a3b8">${Math.round(v)}</text>`;
   }
+
+  // Etichetele anilor pe axa X (ex: 10 11, 14 15, 18 19, 22 23) + linii verticale discrete
+  let cYrLabels = "";
+  yrMarkers.forEach(m => {
+    const x = cxOf(m.idx) + (m.offset || 0);
+    if(!m.offset){
+      cGrid += `<line x1="${cxOf(m.idx).toFixed(1)}" y1="${pT}" x2="${cxOf(m.idx).toFixed(1)}" y2="${pT + ph}" stroke="#f1f5f9" stroke-width="1"/>`;
+    }
+    cYrLabels += `<text x="${Math.min(cW - 8, x).toFixed(1)}" y="${cH - 6}" text-anchor="middle" font-size="9.5" fill="#64748b">${m.label}</text>`;
+  });
+
   const cPtsSx = cumSx.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
   const cPtsAl = cumAl.map((v, i) => `${cxOf(i).toFixed(1)},${cyOf(v).toFixed(1)}`).join(" ");
 
-  let cDots = "";
-  cumSx.forEach((v, i) => {
-    cDots += `<circle cx="${cxOf(i).toFixed(1)}" cy="${cyOf(v).toFixed(1)}" r="2.3" fill="#009bb0"/>`;
-    cDots += `<circle cx="${cxOf(i).toFixed(1)}" cy="${cyOf(cumAl[i]).toFixed(1)}" r="2.3" fill="#4f46e5"/>`;
-  });
-
   cumBox.innerHTML = `<svg width="100%" height="100%" viewBox="0 0 ${cW} ${cH}" preserveAspectRatio="none">
     ${cGrid}
+    ${cYrLabels}
     <polyline fill="none" stroke="#009bb0" stroke-width="1.9" points="${cPtsSx}"/>
     <polyline fill="none" stroke="#4f46e5" stroke-width="1.9" points="${cPtsAl}"/>
-    ${cDots}
   </svg>`;
 
   // 2. Individual Returns Bar Chart: Seasonax vs 4Y Alpha Quant
