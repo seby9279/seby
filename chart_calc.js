@@ -326,4 +326,200 @@ function calc(){
   const annRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + avgPct / 100), 365 / wLen) - 1) * 100 : 0;
   const avgGain = wins.length ? wins.reduce((a, b) => a + b.pct, 0) / wins.length : 0;
   const avgLoss = losses.length ? losses.reduce((a, b) => a + b.pct, 0) / losses.length : 0;
-  const annGain = wLen > 0 && wins.length ? (Math.pow(Math.max(0.01, 1 + avgGain / 100), 
+  const annGain = wLen > 0 && wins.length ? (Math.pow(Math.max(0.01, 1 + avgGain / 100), 365 / wLen) - 1) * 100 : 0;
+  const annLoss = wLen > 0 && losses.length ? (Math.pow(Math.max(0.01, 1 + avgLoss / 100), 365 / wLen) - 1) * 100 : 0;
+  const maxGain = wins.length ? Math.max(...wins.map(t => t.pct)) : 0;
+  const maxLoss = losses.length ? Math.min(...losses.map(t => t.pct)) : 0;
+  const totProf = trades.reduce((a, b) => a + b.prof, 0);
+  const avgProf = n ? totProf / n : 0;
+  const avgTD = n ? Math.round(trades.reduce((a, b) => a + b.td, 0) / n) : 0;
+  const maxDrop = n ? Math.min(...trades.map(t => t.drop)) : 0;
+  const stdDev = n > 1 ? Math.sqrt(pcts.reduce((a, b) => a + Math.pow(b - avgPct, 2), 0) / (n - 1)) : 0;
+  const sharpe = stdDev > 0 ? (avgPct / stdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
+
+  const wSumTotal = trades.reduce((a, b) => a + b.wRec, 0);
+  const weightedRealAvg = wSumTotal > 0 ? trades.reduce((a, b) => a + b.pct * b.wRec, 0) / wSumTotal : 0;
+  const qAvgPct = weightedRealAvg * avgVolFactor;
+  const combinedAvgPct = (avgPct + qAvgPct) / 2;
+
+  const qMedPct = medPct * avgVolFactor;
+  const qAnnRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + qAvgPct / 100), 365 / wLen) - 1) * 100 : 0;
+  const qAvgGain = avgGain * avgVolFactor;
+  const qAvgLoss = avgLoss * avgVolFactor;
+  const qAnnGain = wLen > 0 && wins.length ? (Math.pow(Math.max(0.01, 1 + qAvgGain / 100), 365 / wLen) - 1) * 100 : 0;
+  const qAnnLoss = wLen > 0 && losses.length ? (Math.pow(Math.max(0.01, 1 + qAvgLoss / 100), 365 / wLen) - 1) * 100 : 0;
+  const qMaxGain = maxGain * avgVolFactor;
+  const qMaxLoss = maxLoss * avgVolFactor;
+  const qTotProf = totProf * avgVolFactor;
+  const qAvgProf = avgProf * avgVolFactor;
+  const qMaxDrop = maxDrop * avgVolFactor;
+  const qStdDev = stdDev * avgVolFactor;
+  const qSharpe = qStdDev > 0 ? (qAvgPct / qStdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
+
+  let hitCount4y = 0;
+  let hitCountSx = 0;
+  let evalCount = 0;
+
+  trades.forEach((t, idx) => {
+    if(idx === 0){
+      t.histTarget = null;
+      t.hitTarget = null;
+      t.sxHistTarget = null;
+      t.sxHitTarget = null;
+      return;
+    }
+    const priorTrades = trades.slice(0, idx);
+
+    const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
+    const pastSxTargetLevel = pastSxAvgPct * 0.75;
+    const hitSx = pastSxTargetLevel >= 0
+      ? (t.rise >= pastSxTargetLevel || t.pct >= pastSxTargetLevel)
+      : (t.pct >= pastSxTargetLevel);
+
+    const { qAvgPct: pastQAvgPct } = compute4YAlphaFromSlice(priorTrades, recMode, volMode);
+    const pastTargetLevel = pastQAvgPct * 0.75;
+    const hit4y = pastTargetLevel >= 0
+      ? (t.rise >= pastTargetLevel || t.pct >= pastTargetLevel)
+      : (t.pct >= pastTargetLevel);
+
+    t.sxHistTarget = pastSxTargetLevel;
+    t.sxHitTarget = hitSx;
+    t.histTarget = pastTargetLevel;
+    t.hitTarget = hit4y;
+
+    evalCount++;
+    if(hitSx) hitCountSx++;
+    if(hit4y) hitCount4y++;
+  });
+
+  const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
+  const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
+
+  const wPos = trades.filter(t => t.pct > 0).reduce((a, b) => a + b.wRec, 0);
+  const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
+  const realOdds = n > 0 ? ((rawProb * n + 50 * 2) / (n + 2)) : 0;
+
+  const setTxt = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
+  const patPct = (wLen / 365) * 100;
+  setTxt("dT", Math.round(winRate) + "%");
+  setTxt("wP", patPct.toFixed(2) + "%");
+  setTxt("lP", (100 - patPct).toFixed(2) + "%");
+  const dA = document.getElementById("dA");
+  if(dA) dA.setAttribute("stroke-dasharray", patPct.toFixed(1) + ",100");
+
+  setTxt("kAnn", fmtPct(annRet));
+  setTxt("kWin", winRate.toFixed(2) + "%");
+  setTxt("k4Ann", fmtPct(qAnnRet) + " (4Y)");
+  setTxt("k4Win", qHitRate.toFixed(2) + "% Hit");
+
+  setTxt("kAvg", fmtPct(avgPct));
+  setTxt("kMed", fmtPct(medPct));
+  setTxt("kAG", fmtPct(annGain));
+  setTxt("kAL", fmtPct(annLoss));
+  setTxt("k4Avg", fmtPct(qAvgPct));
+  setTxt("k4Med", fmtPct(qMedPct));
+  setTxt("k4AG", fmtPct(qAnnGain));
+  setTxt("k4AL", fmtPct(qAnnLoss));
+
+  setTxt("kTot", (totProf >= 0 ? "+" : "") + totProf.toFixed(2));
+  setTxt("kAvP", (avgProf >= 0 ? "+" : "") + avgProf.toFixed(2));
+  setTxt("k4Tot", (qTotProf >= 0 ? "+" : "") + qTotProf.toFixed(2));
+  setTxt("k4AvP", (qAvgProf >= 0 ? "+" : "") + qAvgProf.toFixed(2));
+
+  setTxt("kGn", wins.length);
+  setTxt("kLs", losses.length);
+  setTxt("kAvG", fmtPct(avgGain));
+  setTxt("kAvL", fmtPct(avgLoss));
+  setTxt("kMxG", fmtPct(maxGain));
+  setTxt("kMxL", fmtPct(maxLoss));
+
+  setTxt("k4Gn", wins.length);
+  setTxt("k4Ls", losses.length);
+  setTxt("k4AvG", fmtPct(qAvgGain));
+  setTxt("k4AvL", fmtPct(qAvgLoss));
+  setTxt("k4MxG", fmtPct(qMaxGain));
+  setTxt("k4MxL", fmtPct(qMaxLoss));
+
+  setTxt("kTrd", n);
+  setTxt("kTD", avgTD);
+  setTxt("kDys", wLen);
+  setTxt("kVol", stdDev.toFixed(2) + "%");
+  setTxt("kShp", sharpe.toFixed(2));
+  setTxt("kDD", fmtPct(maxDrop));
+
+  setTxt("k4Vol", qStdDev.toFixed(2) + "%");
+  setTxt("k4Shp", qSharpe.toFixed(2));
+  setTxt("k4DD", fmtPct(qMaxDrop));
+  setTxt("kAcQ", fmtPct(qAvgPct));
+  setTxt("kAcV", avgVolFactor.toFixed(2) + "x");
+  setTxt("kAcO", Math.round(realOdds) + "%");
+
+  const recBadge = document.getElementById("recDirBadge");
+  if(recBadge){
+    recBadge.textContent = st.dir === "long" ? "▲ BUY (LONG)" : "▼ SELL (SHORT)";
+    recBadge.style.background = st.dir === "long" ? "#009bb0" : "#e0483e";
+  }
+  const sxPctEl = document.getElementById("recSxPct");
+  if(sxPctEl){
+    sxPctEl.textContent = fmtPct(avgPct);
+    sxPctEl.style.color = avgPct >= 0 ? "#009bb0" : "#e0483e";
+  }
+  setTxt("recSxProb", "Prob: " + Math.round(winRate) + "% • " + Math.round(sxHitRate) + "% Hit");
+
+  const a4PctEl = document.getElementById("rec4yPct");
+  if(a4PctEl){
+    a4PctEl.textContent = fmtPct(qAvgPct);
+    a4PctEl.style.color = qAvgPct >= 0 ? "#4f46e5" : "#e0483e";
+  }
+  setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • " + Math.round(qHitRate) + "% Hit");
+
+  const lastPriceUsd = getChartLatestPriceUsd();
+  const usdToEur = getChartUsdToEurRate();
+  const dirMult = st.dir === "long" ? (1 + combinedAvgPct / 100) : (1 - combinedAvgPct / 100);
+  const targetPriceEur = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * dirMult * usdToEur) : 0;
+  const curPriceEur = lastPriceUsd > 0 ? (lastPriceUsd * usdToEur) : 0;
+
+  const combPctEl = document.getElementById("recAvgPct");
+  if(combPctEl){
+    combPctEl.textContent = targetPriceEur > 0
+      ? (fmtPct(combinedAvgPct) + " / " + targetPriceEur.toFixed(2) + " €")
+      : fmtPct(combinedAvgPct);
+    combPctEl.style.color = combinedAvgPct >= 0 ? "#0f766e" : "#e0483e";
+  }
+  const combProb = Math.round((winRate + realOdds) / 2);
+  const combHit = Math.round((sxHitRate + qHitRate) / 2);
+  setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit" + (curPriceEur > 0 ? (" • Azi: " + curPriceEur.toFixed(2) + " €") : ""));
+
+  document.getElementById("tB").innerHTML = trades.map(t => {
+    const cls = t.pct >= 0 ? "pos" : "neg";
+
+    let sxHitBadge = '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
+    if(t.sxHitTarget !== null){
+      const sxTgtTxt = fmtPct(t.sxHistTarget);
+      sxHitBadge = t.sxHitTarget
+        ? `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (${sxTgtTxt})</span>`
+        : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (${sxTgtTxt})</span>`;
+    }
+
+    let hitBadge = '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
+    if(t.hitTarget !== null){
+      const tgtTxt = fmtPct(t.histTarget);
+      hitBadge = t.hitTarget
+        ? `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (${tgtTxt})</span>`
+        : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (${tgtTxt})</span>`;
+    }
+
+    return `<tr>
+      <td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td>
+      <td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td>
+      <td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
+      <td class="${cls}">${fmtPct(t.pct)}</td>
+      <td class="td-sx">${sxHitBadge}</td>
+      <td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td>
+      <td class="td-al">${hitBadge}</td>
+    </tr>`;
+  }).join("");
+
+  if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
+  if(typeof drawSub === "function") drawSub(trades);
+}
