@@ -27,7 +27,7 @@ function renderCompanyHeader(sym){
     const rawExch = (st.exch || "NYSE/NASDAQ • USD").split("•")[0].trim();
     pills.push("Exchange: " + rawExch);
     pills.push("Currency: USD");
-    tPills.innerHTML = pills.map(p => `<span class="meta-pill">\${p}</span>`).join("");
+    tPills.innerHTML = pills.map(p => `<span class="meta-pill">${p}</span>`).join("");
   }
 }
 
@@ -328,7 +328,15 @@ function calc(){
       ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit</span>'
       : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss</span>';
     return `<tr>
-      <td>\({t.sDt}</td><td>\){t.sP.toFixed(2)}</td><td>\({t.eDt}</td><td>\){t.eP.toFixed(2)}</td>
-      <td class="pos">\${fmtPct(t.rise)}</td><td class="neg">\${fmtPct(t.drop)}</td>
-      <td class="\({cls}">\){(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
-      <td class="\({cls}">\){fmtPct(t.
+      <td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td>
+      <td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td>
+      <td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
+      <td class="${cls}">${fmtPct(t.pct)}</td>
+      <td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td>
+      <td class="td-al">${hitBadge}</td>
+    </tr>`;
+  }).join("");
+
+  if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
+  if(typeof drawSub === "function") drawSub(trades);
+}
