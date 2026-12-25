@@ -34,6 +34,7 @@ function captureCurrentProfile(){
     winFilter: document.getElementById("scrWinFilter").value,
     dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
     maxCompanies: document.getElementById("scrMaxCompanies")?.value || "100",
+    investEur: document.getElementById("scrInvestEur")?.value || "1000",
     dataSrc: document.getElementById("scrDataSrc").value,
     acRec: document.getElementById("scrAcRec").value,
     acVol: document.getElementById("scrAcVol").value,
@@ -60,6 +61,9 @@ function applyScreenerProfile(name){
   }
   if(p.maxCompanies !== undefined && document.getElementById("scrMaxCompanies")){
     document.getElementById("scrMaxCompanies").value = p.maxCompanies;
+  }
+  if(p.investEur !== undefined && document.getElementById("scrInvestEur")){
+    document.getElementById("scrInvestEur").value = p.investEur;
   }
   if(p.dataSrc) document.getElementById("scrDataSrc").value = p.dataSrc;
   if(p.acRec) document.getElementById("scrAcRec").value = p.acRec;
@@ -148,11 +152,14 @@ async function bootScreenerApp(){
     const dir  = p.get("dir") || "long";
     const yrs  = p.get("yrs") !== null ? parseInt(p.get("yrs"), 10) : 35;
     const cyc  = p.get("cyc") || "all";
+    const inv  = p.get("inv");
 
     const yrsEl = document.getElementById("scrYears");
     if(yrsEl) yrsEl.value = String(yrs);
     const cycEl = document.getElementById("scrCycle");
     if(cycEl) cycEl.value = cyc;
+    const invEl = document.getElementById("scrInvestEur");
+    if(invEl && inv !== null) invEl.value = inv;
     const dirRadio = document.querySelector(`input[name='scrDir'][value='${dir}']`);
     if(dirRadio) dirRadio.checked = true;
 
