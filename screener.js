@@ -29,13 +29,27 @@ function toggleScreenerScan(){
   }
 }
 
-// Formula unificată 1:1 cu chart_calc.js pentru 4Y Quant Return, Vol. Factor și Real Odds
+function getActive4YCycles(){
+  const enabled = new Set();
+  for(let c = 1; c <= 6; c++){
+    const el = document.getElementById("scrC" + c);
+    if(!el || el.checked) enabled.add(c);
+  }
+  return enabled;
+}
+
+// Formula unificată 1:1 cu chart_calc.js + filtrare pe ciclurile C1(4Y)-C6(24Y)
 function calcAlphaMetricsForSymbol(pack, yrsList, sDoy, eDoy, dir, recMode, volMode){
   const sign = dir === "long" ? 1 : -1;
-  const totalYrs = yrsList.length;
+  const activeCycles = getActive4YCycles();
+  const maxYr = yrsList[yrsList.length - 1] || 2026;
   const trades = [];
 
-  yrsList.forEach((yr, yrIdx) => {
+  yrsList.forEach(yr => {
+    // Determinăm cărui bloc de 4 ani aparține anul (C1 = ultimii 4 ani, C2 = 5-8 ani etc.)
+    const cycIdx = Math.floor((maxYr - yr) / 4) + 1;
+    if(cycIdx <= 6 && !activeCycles.has(cycIdx)) return;
+
     const arr = pack.byYr[yr];
     if(!arr) return;
     const sPt = arr.find(p => p.doy >= sDoy);
@@ -54,21 +68,22 @@ function calcAlphaMetricsForSymbol(pack, yrsList, sDoy, eDoy, dir, recMode, volM
     if(!ePt || sub.length < 2) return;
 
     const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
-    const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
-    const wRec = (recMode !== "off")
-      ? Math.exp(-decayRate * (totalYrs - 1 - yrIdx))
-      : 1.0;
-
-    trades.push({ yr, pct: rawPct, wRec });
+    trades.push({ yr, pct: rawPct });
   });
 
-  if(!trades.length) return { quantRet: 0, volFactor: 1, rOdds: 0 };
+  const totalYrs = trades.length;
+  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0 };
+
+  const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
+  trades.forEach((t, idx) => {
+    t.wRec = (recMode !== "off") ? Math.exp(-decayRate * (totalYrs - 1 - idx)) : 1.0;
+  });
 
   const absMoves = trades.map(t => Math.abs(t.pct)).filter(v => v > 0.01);
   const meanMove = absMoves.length ? absMoves.reduce((a, b) => a + b, 0) / absMoves.length : 1;
 
   trades.forEach((t, idx) => {
-    const age = trades.length - 1 - idx;
+    const age = totalYrs - 1 - idx;
     const ratio = meanMove > 0 ? Math.abs(t.pct) / meanMove : 1;
     const clampedRatio = Math.max(0.55, Math.min(1.65, ratio));
     const decayWeight = Math.exp(-0.18 * age);
@@ -76,18 +91,18 @@ function calcAlphaMetricsForSymbol(pack, yrsList, sDoy, eDoy, dir, recMode, volM
     t.quantPct = t.pct * t.volFactor;
   });
 
-  const n = trades.length;
   const wSumTotal = trades.reduce((a, b) => a + b.wRec, 0);
   const quantRet = wSumTotal > 0
     ? trades.reduce((a, b) => a + b.quantPct * b.wRec, 0) / wSumTotal
     : 0;
-  const avgVolFactor = trades.reduce((a, b) => a + b.volFactor, 0) / n;
+  const avgVolFactor = trades.reduce((a, b) => a + b.volFactor, 0) / totalYrs;
 
-  const wPos = trades.filter(t => t.quantPct > 0).reduce((a, b) => a + b.wRec, 0);
+  const winTrades = trades.filter(t => t.quantPct > 0);
+  const wPos = winTrades.reduce((a, b) => a + b.wRec, 0);
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
-  const rOdds = ((rawProb * n + 50 * 2) / (n + 2));
+  const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
 
-  return { quantRet, volFactor: avgVolFactor, rOdds };
+  return { quantRet, volFactor: avgVolFactor, rOdds, cyWins: winTrades.length, cyCnt: totalYrs };
 }
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
@@ -161,10 +176,12 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
     sym: item.s, name: item.n, sec: item.sec,
     sDoy: best.sDoy, eDoy: best.eDoy,
     sStr: doyToStr(best.sDoy), eStr: doyToStr(best.eDoy),
-    days: best.dur, avgRet: best.avgRet, annRet,
+    days: best.dur, months: best.dur / 30.4375,
+    avgRet: best.avgRet, annRet,
     winPct: best.winPct, wins: best.wins, cnt: best.cnt,
     dir, yrsCount, cycle,
-    quantRet: alpha.quantRet, volFactor: alpha.volFactor, rOdds: alpha.rOdds
+    quantRet: alpha.quantRet, volFactor: alpha.volFactor, rOdds: alpha.rOdds,
+    cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
   };
 }
 
