@@ -97,7 +97,6 @@ document.getElementById("root").innerHTML = `
   .prog-bar{height:5px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin-bottom:8px;display:none}.prog-fill{height:100%;background:var(--teal);width:0%;transition:width .25s}
   .pg-btns{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 
-  /* --- MOD TELEFON (MOBILE RESPONSIVE) --- */
   @media(max-width:768px){
     .top{padding:8px 10px;gap:6px}
     .top-l{width:100%;justify-content:space-between;gap:6px}
@@ -222,7 +221,7 @@ document.getElementById("root").innerHTML = `
               <tr>
                 <th>Start date</th><th>Start price</th><th>End date</th><th>End price</th>
                 <th>Max rise</th><th>Max drop</th><th>Profit</th><th>Profit %</th>
-                <th class="th-al">4Y Quant %</th><th class="th-al">4Y Vol. Factor</th><th class="th-al">4Y Hit Target</th>
+                <th class="th-al">4Y Vol. Factor</th><th class="th-al">4Y Hit Target</th>
               </tr>
             </thead>
             <tbody id="tB"></tbody>
