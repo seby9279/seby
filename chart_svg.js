@@ -106,16 +106,12 @@ function drawMain(sxArr, alArr, viewAnchor){
       </defs>
       ${gridHtml}
       ${mHtml}
-      <!-- Nor verde continuu sub toată curba până jos -->
       <polygon points="${fullAreaPts}" fill="url(#sxCloudBase)"/>
-      <!-- Nor verde accentuat în interiorul ferestrei selectate până jos -->
       <g clip-path="url(#activeWinClip)">
         <polygon points="${fullAreaPts}" fill="url(#sxCloudActive)"/>
       </g>
       ${ptsAl ? `<polyline fill="none" stroke="#4f46e5" stroke-width="1.45" stroke-opacity="0.85" points="${ptsAl}"/>` : ""}
-      <!-- Curba verde de bază (mai fină în afara selecției) -->
       <polyline fill="none" stroke="#009bb0" stroke-width="1.3" stroke-opacity="0.50" points="${ptsSx}"/>
-      <!-- Curba verde intensă în interiorul ferestrei selectate -->
       <g clip-path="url(#activeWinClip)">
         <polyline fill="none" stroke="#009bb0" stroke-width="2.0" points="${ptsSx}"/>
       </g>
@@ -335,6 +331,7 @@ function drawSub(trades){
     </svg>
   `;
 
+  // 2. INDIVIDUAL RETURNS (LĂȚIME DINAMICĂ PROPORȚIONALĂ CU NUMĂRUL DE ANI)
   const bW = barEl.clientWidth || 440;
   const bH = barEl.clientHeight || 155;
   const bpW = Math.max(10, bW - padL - padR);
@@ -359,7 +356,8 @@ function drawSub(trades){
   }
 
   const slotW = bpW / trades.length;
-  const barW = Math.max(6, Math.min(48, slotW * 0.76));
+  // Ocupă 78% din fiecare slot (stil Seasonax): foarte groase la 3-6 ani, mai înguste proporțional la 15-40 ani
+  const barW = Math.max(3, Math.min(bpW * 0.85, slotW * 0.78));
   const stepLbl = Math.max(1, Math.ceil(trades.length / 10));
 
   let barsHtml = "";
