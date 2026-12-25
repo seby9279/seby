@@ -1,5 +1,9 @@
 function renderCompanyHeader(sym){
-  const item = (typeof SP500_ALL !== "undefined") ? SP500_ALL.find(x => x.s === sym) : null;
+  const spItem = (typeof SP500_ALL !== "undefined") ? SP500_ALL.find(x => x.s === sym) : null;
+  const euItem = (typeof STOXX_EU600_ALL !== "undefined") ? STOXX_EU600_ALL.find(x => x.s === sym) : null;
+  const ftseItem = (typeof FTSE_INTL_LEADERS !== "undefined") ? FTSE_INTL_LEADERS.find(x => x.s === sym) : null;
+  const item = spItem || euItem || ftseItem || null;
+
   let companyName = item ? item.n : sym;
   const macroNames = {
     "SPY": "SPDR S&P 500 ETF Trust",
@@ -22,9 +26,11 @@ function renderCompanyHeader(sym){
     if(item && item.sec) pills.push("Sector: " + item.sec);
     if(sym === "XAU/USD" || sym === "EUR/USD" || sym === "BTC/USD") pills.push("Asset: Macro / Spot");
     else if(sym === "SPY" || sym === "QQQ" || sym === "DIA") pills.push("Asset: Index ETF");
+    else if(euItem) pills.push("Index: STOXX Europe 600");
+    else if(ftseItem) pills.push("Index: FTSE All-World");
     else pills.push("Index: S&P 500");
 
-    const rawExch = (st.exch || "NYSE/NASDAQ • USD").split("•")[0].trim();
+    const rawExch = (st.exch || "Global • USD").split("•")[0].trim();
     pills.push("Exchange: " + rawExch);
     pills.push("Currency: USD");
     tPills.innerHTML = pills.map(p => `<span class="meta-pill">${p}</span>`).join("");
@@ -291,7 +297,6 @@ function calc(){
   const qStdDev = stdDev * avgVolFactor;
   const qSharpe = qStdDev > 0 ? (qAvgPct / qStdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
 
-  // Point-in-Time (Walk-Forward) Hit Target evaluation pentru ambele modele (Seasonax & 4Y Alpha):
   let hitCount4y = 0;
   let hitCountSx = 0;
   let evalCount = 0;
@@ -306,14 +311,12 @@ function calc(){
     }
     const priorTrades = trades.slice(0, idx);
 
-    // 1. Seasonax Point-in-Time Target (media aritmetică a anilor anteriori)
     const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
     const pastSxTargetLevel = pastSxAvgPct * 0.75;
     const hitSx = pastSxTargetLevel >= 0
       ? (t.rise >= pastSxTargetLevel || t.pct >= pastSxTargetLevel)
       : (t.pct >= pastSxTargetLevel);
 
-    // 2. 4Y Alpha Point-in-Time Target
     const { qAvgPct: pastQAvgPct } = compute4YAlphaFromSlice(priorTrades, recMode, volMode);
     const pastTargetLevel = pastQAvgPct * 0.75;
     const hit4y = pastTargetLevel >= 0
