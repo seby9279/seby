@@ -73,7 +73,23 @@ function renderCompanyHeader(sym){
 
 function getEffectiveYrOffset(){
   const qp = new URLSearchParams(window.location.search);
-  return parseInt(qp.get("yoff") || "0", 10) === 1 ? 1 : 0;
+  const explicitOff = parseInt(qp.get("yoff") || "0", 10);
+  if(explicitOff === 1) return 1;
+
+  const origS = parseInt(qp.get("s") || "-1", 10);
+  const origE = parseInt(qp.get("e") || "-1", 10);
+  const refStr = qp.get("ref") || "";
+  const refMonth = refStr ? Number(refStr.split("-")[1] || 0) : 0;
+
+  // Dacă pattern-ul deschis din Screener a trecut peste Anul Nou (Dec -> Ian/Feb)
+  // sau data de referință a fost în a doua jumătate a anului și graficul afișează începutul anului următor:
+  const crossedYearBoundary = (origS >= 0 && origE >= 0 && origE < origS);
+  const viewCrossesNewYear = (st.viewStartDoy !== undefined && st.viewStartDoy !== null && st.viewStartDoy > 180);
+
+  if((crossedYearBoundary || refMonth >= 7 || viewCrossesNewYear) && st.sDoy < 150 && st.eDoy >= st.sDoy){
+    return 1;
+  }
+  return 0;
 }
 
 function buildContinuous365Series(yrs, anchorDoy, recMode, volMode, yrOffset){
@@ -212,6 +228,11 @@ function calc(){
   if(!st.availYrs.length) return;
   const yrs = [...st.selectedYrs].sort((a, b) => a - b);
   const wLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
+
+  if(st.viewStartDoy === undefined || st.viewStartDoy === null){
+    st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+  }
+  const viewAnchor = st.viewStartDoy;
   const yrOffset = getEffectiveYrOffset();
 
   syncActiveElectionCycleUI(yrs);
@@ -226,11 +247,6 @@ function calc(){
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
-
-  if(st.viewStartDoy === undefined || st.viewStartDoy === null){
-    st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
-  }
-  const viewAnchor = st.viewStartDoy;
 
   const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode, yrOffset);
 
