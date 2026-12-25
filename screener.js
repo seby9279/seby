@@ -392,7 +392,7 @@ async function runScreener(fetchMissing){
   const sdVal = sdEl.value || "2026-12-24";
   const parts = sdVal.split("-").map(Number);
   const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||24);
-  const [minD, maxD] = (daysEl.value || "1-30").split("-").map(Number);
+  const [minD, maxD] = (daysEl.value || "1-45").split("-").map(Number);
   const yrsCount = parseInt(yrsEl.value || "30", 10);
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
