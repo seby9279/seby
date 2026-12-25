@@ -1,6 +1,6 @@
-const PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
+var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
-const FTSE_INTL_LEADERS = [
+var FTSE_INTL_LEADERS = [
   { s: "VT",   n: "Vanguard Total World Stock ETF (FTSE All-World)", sec: "FTSE Global ETF" },
   { s: "VXUS", n: "Vanguard Total International Stock ETF (FTSE Ex-US)", sec: "FTSE Global ETF" },
   { s: "VEA",  n: "Vanguard FTSE Developed Markets ETF", sec: "FTSE Developed ETF" },
@@ -172,24 +172,43 @@ const FTSE_INTL_LEADERS = [
   { s: "NICE", n: "NICE Ltd. (Israel)", sec: "FTSE Developed Tech" }
 ];
 
+function getLatestCloseFromPack(pack){
+  if(!pack || !pack.byYr) return 0;
+  const yrs = Object.keys(pack.byYr).map(Number).sort((a, b) => b - a);
+  for(let i = 0; i < yrs.length; i++){
+    const arr = pack.byYr[yrs[i]];
+    if(arr && arr.length > 0){
+      return arr[arr.length - 1].c || 0;
+    }
+  }
+  return 0;
+}
+
+function getUsdToEurRate(){
+  const eurPack = st.cache && st.cache["EUR/USD"];
+  const eurUsd = getLatestCloseFromPack(eurPack);
+  if(eurUsd > 0.5 && eurUsd < 2.5) return 1 / eurUsd;
+  return 0.92;
+}
+
 function getScreenerUniverse(){
-  const mkt = document.getElementById("scrMarket").value;
+  const mkt = document.getElementById("scrMarket")?.value || "ftse_all";
   const maxLimit = parseInt(document.getElementById("scrMaxCompanies")?.value || "100", 10);
+  const allSp = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL)) ? SP500_ALL : [];
 
   let resultList = [];
   if(mkt === "cached"){
-    const keys = Object.keys(st.cache).filter(k => isCacheFresh(k));
+    const keys = Object.keys(st.cache || {}).filter(k => isCacheFresh(k));
     resultList = keys.map(s => {
-      const f = SP500_ALL.find(x => x.s === s) || FTSE_INTL_LEADERS.find(x => x.s === s);
+      const f = allSp.find(x => x.s === s) || FTSE_INTL_LEADERS.find(x => x.s === s);
       return f || { s, n: s, sec: "Cached" };
     });
   } else if(mkt === "ftse_intl"){
     resultList = [...FTSE_INTL_LEADERS];
   } else if(mkt === "ftse_all"){
-    // Ordine de prioritate: Mega-Cap SUA + Top Lideri Globali FTSE + restul companiilor
     const prioSet = new Set(PRIORITY_SYMS);
-    const usTop = PRIORITY_SYMS.map(s => SP500_ALL.find(x => x.s === s)).filter(Boolean);
-    const usRest = SP500_ALL.filter(x => !prioSet.has(x.s));
+    const usTop = PRIORITY_SYMS.map(s => allSp.find(x => x.s === s)).filter(Boolean);
+    const usRest = allSp.filter(x => !prioSet.has(x.s));
     const usOrdered = [...usTop, ...usRest];
 
     const merged = [];
@@ -207,12 +226,12 @@ function getScreenerUniverse(){
     }
     resultList = merged;
   } else {
-    let list = [...SP500_ALL];
+    let list = [...allSp];
     if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s));
     else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology");
     else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials");
     else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care");
-    else if(mkt === "cons") list = list.filter(x => x.sec.includes("Consumer"));
+    else if(mkt === "cons") list = list.filter(x => x.sec && x.sec.includes("Consumer"));
     else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy");
 
     const prioSet = new Set(PRIORITY_SYMS);
@@ -225,9 +244,10 @@ function getScreenerUniverse(){
 }
 
 function toggleScreenerScan(){
+  const btn = document.getElementById("btnRunScr");
   if(st.scrScanning){
     st.scrStopFlag = true;
-    document.getElementById("btnRunScr").textContent = "Stopping...";
+    if(btn) btn.textContent = "Stopping...";
   } else {
     runScreener(true);
   }
@@ -338,6 +358,11 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
   const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
   const avgTarget = (best.avgRet + alpha.quantRet) / 2;
 
+  const lastPriceUsd = getLatestCloseFromPack(pack);
+  const usdToEur = getUsdToEurRate();
+  const mult = dir === "long" ? (1 + avgTarget / 100) : (1 - avgTarget / 100);
+  const targetPriceEur = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * mult * usdToEur) : 0;
+
   return {
     sym: item.s, name: item.n, sec: item.sec,
     sDoy: best.sDoy, eDoy: best.eDoy,
@@ -346,7 +371,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
     avgRet: best.avgRet, annRet,
     winPct: best.winPct, wins: best.wins, cnt: best.cnt,
     dir, yrsCount, cycle,
-    quantRet: alpha.quantRet, avgTarget,
+    quantRet: alpha.quantRet, avgTarget, targetPriceEur, lastPriceUsd,
     volFactor: alpha.volFactor, rOdds: alpha.rOdds,
     cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
   };
@@ -355,6 +380,13 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
 async function runScreener(fetchMissing){
   if(st.dbReady) await st.dbReady;
   if(st.scrScanning) return;
+
+  const sdEl = document.getElementById("scrStartDate");
+  const daysEl = document.getElementById("scrDays");
+  const yrsEl = document.getElementById("scrYears");
+  const cycEl = document.getElementById("scrCycle");
+  if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
+
   st.scrScanning = true;
   st.scrStopFlag = false;
   st.scrPage = 1;
@@ -364,13 +396,13 @@ async function runScreener(fetchMissing){
   const progFill = document.getElementById("scrProgFill");
   const badge = document.getElementById("statusBadge");
 
-  const sdVal = document.getElementById("scrStartDate").value || "2026-12-24";
+  const sdVal = sdEl.value || "2026-12-24";
   const parts = sdVal.split("-").map(Number);
   const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||24);
-  const [minD, maxD] = document.getElementById("scrDays").value.split("-").map(Number);
-  const yrsCount = parseInt(document.getElementById("scrYears").value, 10);
-  const cycle = document.getElementById("scrCycle").value;
-  const dir = document.querySelector("input[name='scrDir']:checked").value;
+  const [minD, maxD] = (daysEl.value || "1-90").split("-").map(Number);
+  const yrsCount = parseInt(yrsEl.value || "35", 10);
+  const cycle = cycEl.value || "mid";
+  const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
 
   const universe = getScreenerUniverse();
   const cachedItems = universe.filter(it => hasAnyCache(it.s));
@@ -378,8 +410,10 @@ async function runScreener(fetchMissing){
 
   if(!fetchMissing && cachedItems.length === 0){
     st.scrScanning = false;
-    badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-    badge.textContent = "⚠️ Apasă 'Scan Market' pentru a încărca companiile.";
+    if(badge){
+      badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
+      badge.textContent = "⚠️ Apasă 'Scan Market' pentru a încărca companiile.";
+    }
     renderScreenerTable();
     return;
   }
@@ -394,18 +428,18 @@ async function runScreener(fetchMissing){
 
   if(!fetchMissing || missingItems.length === 0){
     st.scrScanning = false;
-    btn.textContent = "Scan Market";
-    btn.style.background = "#009bb0";
-    progBar.style.display = "none";
-    badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-    badge.textContent = "✅ Screener: " + st.scrResults.length + " pattern-uri calculate din Top " + universe.length;
+    if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+    if(progBar) progBar.style.display = "none";
+    if(badge){
+      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      badge.textContent = "✅ Screener: " + st.scrResults.length + " pattern-uri calculate din Top " + universe.length;
+    }
     return;
   }
 
-  btn.textContent = "⏹ Stop Scan";
-  btn.style.background = "#e0483e";
-  progBar.style.display = "block";
-  progFill.style.width = "0%";
+  if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
+  if(progBar) progBar.style.display = "block";
+  if(progFill) progFill.style.width = "0%";
 
   let done = 0;
   const totalMissing = missingItems.length;
@@ -413,8 +447,10 @@ async function runScreener(fetchMissing){
     if(st.scrStopFlag) break;
     const it = missingItems[i];
     try{
-      badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
-      badge.textContent = `⏳ Descarc (${done+1}/${totalMissing}): ${it.s} • Total: ${st.scrResults.length}`;
+      if(badge){
+        badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
+        badge.textContent = `⏳ Descarc (${done+1}/${totalMissing}): ${it.s} • Total: ${st.scrResults.length}`;
+      }
       const pack = await fetchSymbolSeries(it.s, false);
       const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir);
       if(res){
@@ -423,13 +459,14 @@ async function runScreener(fetchMissing){
       }
     }catch(e){}
     done++;
-    progFill.style.width = Math.round((done / totalMissing) * 100) + "%";
+    if(progFill) progFill.style.width = Math.round((done / totalMissing) * 100) + "%";
   }
 
   st.scrScanning = false;
-  btn.textContent = "Scan Market";
-  btn.style.background = "#009bb0";
-  progBar.style.display = "none";
-  badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-  badge.textContent = `✅ Screener complet (${st.scrResults.length} companii analizate)`;
+  if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+  if(progBar) progBar.style.display = "none";
+  if(badge){
+    badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+    badge.textContent = `✅ Screener complet (${st.scrResults.length} companii analizate)`;
+  }
 }
