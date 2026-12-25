@@ -12,7 +12,7 @@ document.getElementById("screenerView").innerHTML = `
       </div>
     </div>
     <div class="scr-filters">
-      <div class="sf-grp"><label>Market ⓘ</label><select id="scrMarket" onchange="runScreener(false)"><option value="sp500">🇺🇸 S&amp;P 500 (US Only • ~500)</option><option value="eu600">🇪🇺 STOXX Europe 600 (Europe)</option><option value="sp_eu" selected>🇺🇸🇪🇺 S&amp;P 500 + STOXX Europe 600</option><option value="ftse_all">🌍 FTSE All-World (Top 1500+ Global)</option><option value="ftse_intl">🌍 FTSE All-World (Ex-US / International)</option><option value="all">🇺🇸 US Top Market Cap (S&amp;P 500 + Large Cap)</option><option value="cached">⚡ Cached Only (&lt;24h • Instant)</option><option value="top50">S&P 500 — Top 50 Mega-Cap</option><option value="tech">S&P 500 — Information Technology</option><option value="fin">S&P 500 — Financials</option><option value="hc">S&P 500 — Health Care</option><option value="cons">S&P 500 — Consumer &amp; Retail</option><option value="ind">S&P 500 — Industrials &amp; Energy</option></select></div>
+      <div class="sf-grp"><label>Market ⓘ</label><select id="scrMarket"><option value="sp500">🇺🇸 S&amp;P 500 (US Only • ~500)</option><option value="eu600">🇪🇺 STOXX Europe 600 (Europe)</option><option value="sp_eu" selected>🇺🇸🇪🇺 S&amp;P 500 + STOXX Europe 600</option><option value="ftse_all">🌍 FTSE All-World (Top 1500+ Global)</option><option value="ftse_intl">🌍 FTSE All-World (Ex-US / International)</option><option value="all">🇺🇸 US Top Market Cap (S&amp;P 500 + Large Cap)</option><option value="cached">⚡ Cached Only (&lt;24h • Instant)</option><option value="top50">S&P 500 — Top 50 Mega-Cap</option><option value="tech">S&P 500 — Information Technology</option><option value="fin">S&P 500 — Financials</option><option value="hc">S&P 500 — Health Care</option><option value="cons">S&P 500 — Consumer &amp; Retail</option><option value="ind">S&P 500 — Industrials &amp; Energy</option></select></div>
       <div class="sf-grp"><label>Start date ⓘ</label><input type="date" id="scrStartDate" value="2026-12-24"></div>
       <div class="sf-grp"><label>Examination period ⓘ</label><select id="scrYears"><option value="10">10 years</option><option value="15">15 years</option><option value="20">20 years</option><option value="25">25 years</option><option value="30" selected>30 years</option><option value="35">35 years</option><option value="40">40 years</option><option value="45">45 years</option><option value="50">50 years</option><option value="99">All years (Max)</option></select></div>
       <div class="sf-grp"><label>Time period ⓘ</label><select id="scrDays"><option value="1-30">1 - 30 days</option><option value="1-45" selected>1 - 45 days</option><option value="31-60">31 - 60 days</option><option value="61-90">61 - 90 days</option><option value="1-90">1 - 90 days</option><option value="91-120">91 - 120 days</option></select></div>
@@ -37,7 +37,7 @@ document.getElementById("screenerView").innerHTML = `
   <div class="scr-main">
     <div class="prog-bar" id="scrProgBar"><div class="prog-fill" id="scrProgFill"></div></div>
     <div class="scr-topbar">
-      <div class="scr-count" id="scrCountLbl">Found 0 patterns</div>
+      <div class="scr-count" id="scrCountLbl">Alege filtrele și apasă Scan Market</div>
       <div class="pg-btns">
         <button class="btn" onclick="changeScrPage(-1)">&lt;</button>
         <span id="scrPageInfo" style="font-weight:600;padding:0 6px">Page 1</span>
