@@ -74,6 +74,7 @@ document.getElementById("root").innerHTML = `
   .rec-pill{background:#009bb0;color:#fff;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;letter-spacing:.4px}
   .rec-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center}
   .rec-box{background:#fff;border-radius:5px;padding:7px 5px;border:1px solid #e2e8f0}
+  .rec-box-avg{margin-top:6px;background:#fff;border-radius:5px;padding:7px 8px;border:1.5px solid #99f6e4;text-align:center}
   .rec-big{font-size:19px;font-weight:800;line-height:1.15;margin:2px 0}
   .rec-prob{font-size:11.5px;font-weight:700;color:#334155;margin-top:2px}
   .badge{font-size:11px;padding:3px 8px;border-radius:4px;background:#dcfce7;color:#166534;font-weight:600}
@@ -301,8 +302,13 @@ document.getElementById("root").innerHTML = `
             <div class="rec-box" style="border-color:#c7d2fe;background:#fafaff">
               <div style="font-size:10px;font-weight:800;color:#4f46e5">4Y ALPHA TARGET</div>
               <div class="rec-big" id="rec4yPct" style="color:#4f46e5">+0.00%</div>
-              <div class="rec-prob" id="rec4yProb">Prob: 0% • 0% Hit</div>
+              <div class="rec-prob" id="rec4yProb">Odds: 0% • 0% Hit</div>
             </div>
+          </div>
+          <div class="rec-box-avg">
+            <div style="font-size:10px;font-weight:800;color:#0f766e">COMBINED TARGET (AVG)</div>
+            <div class="rec-big" id="recAvgPct" style="color:#0f766e">+0.00%</div>
+            <div class="rec-prob" id="recAvgProb">Prob: 0% • 0% Hit</div>
           </div>
         </div>
       </div>
