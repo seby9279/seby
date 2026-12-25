@@ -113,7 +113,7 @@ function getUsdToEurRate(){
 function getScreenerUniverse(){
   hydratePreloadedDatabases();
   populateGlobalSearchDatalist();
-  const mkt = document.getElementById("scrMarket")?.value || "sp500";
+  const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
   const allSp = getSp500CleanList();
   const intlAll = getIntlList();
   const euAll = getEu600List();
@@ -393,7 +393,7 @@ async function runScreener(fetchMissing){
   const parts = sdVal.split("-").map(Number);
   const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||24);
   const [minD, maxD] = (daysEl.value || "1-30").split("-").map(Number);
-  const yrsCount = parseInt(yrsEl.value || "20", 10);
+  const yrsCount = parseInt(yrsEl.value || "30", 10);
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
 
