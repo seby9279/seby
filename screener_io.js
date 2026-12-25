@@ -38,13 +38,7 @@ function captureCurrentProfile(){
     acVol: document.getElementById("scrAcVol").value,
     minTargetAvg: document.getElementById("scrMinTargetAvg")?.value ?? "7",
     oddsFilter: document.getElementById("scrOddsFilter").value,
-    minCycles: document.getElementById("scrMinCycles")?.value || "3",
-    c1: document.getElementById("scrC1").checked,
-    c2: document.getElementById("scrC2").checked,
-    c3: document.getElementById("scrC3").checked,
-    c4: document.getElementById("scrC4").checked,
-    c5: document.getElementById("scrC5").checked,
-    c6: document.getElementById("scrC6").checked
+    minCycles: document.getElementById("scrMinCycles")?.value || "3"
   };
 }
 
@@ -73,10 +67,6 @@ function applyScreenerProfile(name){
   if(p.minCycles !== undefined && document.getElementById("scrMinCycles")){
     document.getElementById("scrMinCycles").value = p.minCycles;
   }
-  ["c1","c2","c3","c4","c5","c6"].forEach((k, idx) => {
-    const el = document.getElementById("scrC" + (idx+1));
-    if(el && p[k] !== undefined) el.checked = !!p[k];
-  });
   runScreener(false);
 }
 
@@ -138,48 +128,6 @@ async function pushProfilesToGithub(profs){
       badge.textContent = "☁️ Profiluri sincronizate pe GitHub!";
     }
   }catch(e){}
-}
-
-function saveDBFile(){
-  const slimAll = {};
-  Object.keys(st.cache).forEach(sym => { slimAll[sym] = packToSlim(st.cache[sym]); });
-  const content = "var SP500_PRELOADED_DB = " + JSON.stringify(slimAll) + ";";
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([content], { type: "application/javascript" }));
-  a.download = "sp500_db.js";
-  a.click();
-}
-
-function loadDBFile(input){
-  const file = input.files[0];
-  if(!file) return;
-  const reader = new FileReader();
-  reader.onload = async e => {
-    try{
-      let txt = e.target.result.trim();
-      const eqIdx = txt.indexOf("=");
-      if(eqIdx !== -1 && eqIdx < 40) txt = txt.slice(eqIdx + 1).trim();
-      if(txt.endsWith(";")) txt = txt.slice(0, -1).trim();
-      const parsed = JSON.parse(txt);
-      let added = 0;
-      Object.keys(parsed).forEach(sym => {
-        if(parsed[sym] && (parsed[sym].y || parsed[sym].byYr)){
-          st.cache[sym] = slimToPack(parsed[sym]);
-          added++;
-        }
-      });
-      saveCacheLocal();
-      await writeLinkedDBFile();
-      const badge = document.getElementById("statusBadge");
-      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-      badge.textContent = "✅ Încărcate " + added + " companii în baza locală!";
-      runScreener(false);
-    }catch(err){
-      alert("Eroare la citirea fișierului DB: " + err.message);
-    }
-  };
-  reader.readAsText(file);
-  input.value = "";
 }
 
 async function bootScreenerApp(){
