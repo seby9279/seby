@@ -18,37 +18,60 @@ function getSp500CleanList(){
     : [];
 }
 
+function parseRawDbEntry(sym, entry){
+  if(!entry || !entry.y) return null;
+  const byYr = {};
+  const yrKeys = Object.keys(entry.y);
+  for(let k = 0; k < yrKeys.length; k++){
+    const yrStr = yrKeys[k];
+    const yr = Number(yrStr);
+    const rawStr = String(entry.y[yrStr]);
+    if(!rawStr) continue;
+    const tokens = rawStr.split("|");
+    const pts = [];
+    for(let j = 0; j < tokens.length; j++){
+      const sep = tokens[j].indexOf(":");
+      if(sep === -1) continue;
+      const d = Number(tokens[j].slice(0, sep));
+      const c = Number(tokens[j].slice(sep + 1));
+      if(c > 0 && !isNaN(d)) pts.push({ doy: d, c });
+    }
+    if(pts.length) byYr[yr] = pts;
+  }
+  return {
+    byYr,
+    mc: Number(entry.mc) || 0,
+    exch: (entry.m && entry.m.exchange) || "Global",
+    ts: entry.ts || Date.now()
+  };
+}
+
+function hydrateSymbolOnDemand(sym){
+  if(typeof st === "undefined" || !st.cache) return false;
+  if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0) return true;
+
+  const sources = [
+    typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
+    typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
+    typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
+  ];
+  for(let i = 0; i < sources.length; i++){
+    const db = sources[i];
+    if(db && db[sym]){
+      const parsed = parseRawDbEntry(sym, db[sym]);
+      if(parsed){
+        st.cache[sym] = parsed;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function hydratePreloadedDatabases(){
   if(typeof st === "undefined" || !st.cache) return;
-  const attachDb = (rawDb) => {
-    if(!rawDb) return;
-    Object.keys(rawDb).forEach(sym => {
-      const entry = rawDb[sym];
-      if(!entry || !entry.y) return;
-      if(!st.cache[sym]){
-        const byYr = {};
-        Object.keys(entry.y).forEach(yrStr => {
-          const yr = Number(yrStr);
-          const pts = String(entry.y[yrStr]).split("|").map(tok => {
-            const [d, c] = tok.split(":");
-            return { doy: Number(d), c: Number(c) };
-          }).filter(p => !isNaN(p.doy) && !isNaN(p.c) && p.c > 0);
-          if(pts.length) byYr[yr] = pts;
-        });
-        st.cache[sym] = {
-          byYr,
-          mc: Number(entry.mc) || 0,
-          exch: (entry.m && entry.m.exchange) || "Global",
-          ts: entry.ts || Date.now()
-        };
-      } else if(entry.mc && !st.cache[sym].mc){
-        st.cache[sym].mc = Number(entry.mc) || 0;
-      }
-    });
-  };
-  if(typeof SP500_PRELOADED_DB !== "undefined") attachDb(SP500_PRELOADED_DB);
-  if(typeof INTL_PRELOADED_DB !== "undefined") attachDb(INTL_PRELOADED_DB);
-  if(typeof EU600_PRELOADED_DB !== "undefined") attachDb(EU600_PRELOADED_DB);
+  hydrateSymbolOnDemand("EUR/USD");
+  hydrateSymbolOnDemand("SPY");
 }
 
 function populateGlobalSearchDatalist(){
@@ -69,7 +92,6 @@ function populateGlobalSearchDatalist(){
 function resolveAndLoadSearch(rawInput){
   const q = (rawInput || "").trim();
   if(!q) return;
-  hydratePreloadedDatabases();
   const up = q.toUpperCase();
   const allItems = [...getSp500CleanList(), ...getEu600List(), ...getIntlList()];
 
@@ -81,6 +103,7 @@ function resolveAndLoadSearch(rawInput){
     const byName = allItems.find(x => x.n && x.n.toLowerCase().includes(q.toLowerCase()));
     if(byName) targetSym = byName.s;
   }
+  hydrateSymbolOnDemand(targetSym);
   switchView("chart");
   loadLive(targetSym);
 }
@@ -104,6 +127,7 @@ function getLatestCloseFromPack(pack){
 }
 
 function getUsdToEurRate(){
+  hydrateSymbolOnDemand("EUR/USD");
   const eurPack = st.cache && st.cache["EUR/USD"];
   const eurUsd = getLatestCloseFromPack(eurPack);
   if(eurUsd > 0.5 && eurUsd < 2.5) return 1 / eurUsd;
@@ -112,7 +136,6 @@ function getUsdToEurRate(){
 
 function getScreenerUniverse(){
   hydratePreloadedDatabases();
-  populateGlobalSearchDatalist();
   const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
   const allSp = getSp500CleanList();
   const intlAll = getIntlList();
@@ -401,6 +424,10 @@ async function runScreener(fetchMissing){
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
 
   const universe = getScreenerUniverse();
+  for(let i = 0; i < universe.length; i++){
+    if(universe[i] && universe[i].s) hydrateSymbolOnDemand(universe[i].s);
+  }
+
   const cachedItems = universe.filter(it => it && it.s && hasAnyCache(it.s));
   const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
 
