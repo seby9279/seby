@@ -1,6 +1,6 @@
 if(typeof st !== "undefined"){
-  st.scrSortCol = "months";
-  st.scrSortAsc = true;
+  st.scrSortCol = "qHitRate";
+  st.scrSortAsc = false;
 }
 
 function toggleScrSort(col){
@@ -29,15 +29,16 @@ function calcTargetDivergencePct(r){
 
 function getFilteredScreenerRows(){
   const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
+  const minHit = parseFloat(document.getElementById("scrHitFilter")?.value || "60");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
-  const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "3", 10);
+  const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "5", 10);
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "10");
   const maxDiv = parseFloat(document.getElementById("scrMaxDivFilter")?.value || "25");
   const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
   const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
   const maxResults = parseInt(document.getElementById("scrMaxCompanies")?.value || "100", 10);
 
-  const col = st.scrSortCol || "months";
+  const col = st.scrSortCol || "qHitRate";
   const mult = st.scrSortAsc ? 1 : -1;
 
   const sorted = st.scrResults
@@ -51,7 +52,8 @@ function getFilteredScreenerRows(){
       const mcVal = r.marketCapB || 0;
       const passesMc = (minMc <= 0) || (mcVal >= minMc) || (mcVal === 0 && minMc <= 10);
       const passesDiv = (r.targetDivPct || 0) <= maxDiv;
-      return passesMc && passesDiv && r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc && avgTVal >= minTargetAvg;
+      const passesHit = (r.qHitRate || 0) >= minHit;
+      return passesMc && passesDiv && passesHit && r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc && avgTVal >= minTargetAvg;
     })
     .sort((a,b) => {
       const va = a[col] !== undefined ? a[col] : 0;
@@ -76,7 +78,7 @@ function changeScrPage(delta){
 }
 
 function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle){
-  const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "20", 10);
+  const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "30", 10);
   const exactCycle = cycle !== undefined ? cycle : (document.getElementById("scrCycle")?.value || "all");
   const params = new URLSearchParams({
     sym: sym,
