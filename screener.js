@@ -38,7 +38,6 @@ function getActive4YCycles(){
   return enabled;
 }
 
-// Calculează exact aceleași trade-uri ca chart_calc.js (prima zi reală >= sDoy, ultima zi reală <= eDoy)
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir){
   const sign = dir === "long" ? 1 : -1;
   const trades = [];
@@ -68,7 +67,7 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir){
   return trades;
 }
 
-// Formula unificată 1:1 cu chart_calc.js pentru 4Y Quant Return, Vol. Factor și Real Odds
+// Calcul UNIC bazat exclusiv pe randamentele reale `pct` (identic 1:1 cu chart_calc.js)
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   if(!allTrades.length) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0 };
 
@@ -96,16 +95,18 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
     const clampedRatio = Math.max(0.55, Math.min(1.65, ratio));
     const decayWeight = Math.exp(-0.18 * age);
     t.volFactor = volMode === "on" ? (1.0 + (clampedRatio - 1.0) * decayWeight) : 1.0;
-    t.quantPct = t.pct * t.volFactor;
   });
 
   const wSumTotal = trades.reduce((a, b) => a + b.wRec, 0);
-  const quantRet = wSumTotal > 0
-    ? trades.reduce((a, b) => a + b.quantPct * b.wRec, 0) / wSumTotal
+  const avgVolFactor = wSumTotal > 0
+    ? trades.reduce((a, b) => a + b.volFactor * b.wRec, 0) / wSumTotal
+    : 1.0;
+  const weightedRealAvg = wSumTotal > 0
+    ? trades.reduce((a, b) => a + b.pct * b.wRec, 0) / wSumTotal
     : 0;
-  const avgVolFactor = trades.reduce((a, b) => a + b.volFactor, 0) / totalYrs;
+  const quantRet = weightedRealAvg * avgVolFactor;
 
-  const winTrades = trades.filter(t => t.quantPct > 0);
+  const winTrades = trades.filter(t => t.pct > 0);
   const wPos = winTrades.reduce((a, b) => a + b.wRec, 0);
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
