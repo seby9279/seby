@@ -1,3 +1,14 @@
+function renderInlineYearCheckboxes(){
+  const box = document.getElementById("inlineYrCheckboxes");
+  if(!box || !st || !st.availYrs) return;
+  const maxSpan = st.activeYearsSpan || st.availYrs.length;
+  const scopeYrs = st.availYrs.slice(-maxSpan).slice().reverse();
+  box.innerHTML = scopeYrs.map(y => {
+    const isChk = st.selectedYrs.includes(y);
+    return `<label class="iyr-item ${isChk ? "chk" : ""}"><input type="checkbox" value="${y}" ${isChk ? "checked" : ""} onchange="toggleInlineYear(${y}, this.checked)"><span>${y}</span></label>`;
+  }).join("");
+}
+
 function syncActiveElectionCycleUI(yrs){
   let detected = "custom";
   if(yrs && yrs.length > 0){
@@ -231,6 +242,7 @@ function calc(){
   const viewAnchor = st.viewStartDoy;
   const yrOffset = getEffectiveYrOffset();
 
+  renderInlineYearCheckboxes();
   syncActiveElectionCycleUI(yrs);
   renderCompanyHeader(st.sym);
 
@@ -244,7 +256,6 @@ function calc(){
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  // Curba din grafic rămâne mereu fixată pe anii de bază (yrs) ca să nu sară când selectezi între Dec și Ian
   const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
 
   const trades = [];
