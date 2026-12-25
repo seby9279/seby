@@ -6,14 +6,16 @@ function getIntlList(){
 
 function hydratePreloadedDatabases(){
   if(typeof st === "undefined" || !st.cache) return;
-  if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB){
-    Object.keys(INTL_PRELOADED_DB).forEach(sym => {
-      if(!st.cache[sym] && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].y){
-        const rawY = INTL_PRELOADED_DB[sym].y;
+  const attachDb = (rawDb) => {
+    if(!rawDb) return;
+    Object.keys(rawDb).forEach(sym => {
+      const entry = rawDb[sym];
+      if(!entry || !entry.y) return;
+      if(!st.cache[sym]){
         const byYr = {};
-        Object.keys(rawY).forEach(yrStr => {
+        Object.keys(entry.y).forEach(yrStr => {
           const yr = Number(yrStr);
-          const pts = String(rawY[yrStr]).split("|").map(tok => {
+          const pts = String(entry.y[yrStr]).split("|").map(tok => {
             const [d, c] = tok.split(":");
             return { doy: Number(d), c: Number(c) };
           }).filter(p => !isNaN(p.doy) && !isNaN(p.c) && p.c > 0);
@@ -21,12 +23,24 @@ function hydratePreloadedDatabases(){
         });
         st.cache[sym] = {
           byYr,
-          exch: (INTL_PRELOADED_DB[sym].m && INTL_PRELOADED_DB[sym].m.exchange) || "Global",
-          ts: INTL_PRELOADED_DB[sym].ts || Date.now()
+          mc: Number(entry.mc) || 0,
+          exch: (entry.m && entry.m.exchange) || "Global",
+          ts: entry.ts || Date.now()
         };
+      } else if(entry.mc && !st.cache[sym].mc){
+        st.cache[sym].mc = Number(entry.mc) || 0;
       }
     });
-  }
+  };
+  if(typeof SP500_PRELOADED_DB !== "undefined") attachDb(SP500_PRELOADED_DB);
+  if(typeof INTL_PRELOADED_DB !== "undefined") attachDb(INTL_PRELOADED_DB);
+}
+
+function getSymbolMarketCap(sym){
+  if(st.cache && st.cache[sym] && st.cache[sym].mc > 0) return st.cache[sym].mc;
+  if(typeof SP500_PRELOADED_DB !== "undefined" && SP500_PRELOADED_DB[sym] && SP500_PRELOADED_DB[sym].mc > 0) return Number(SP500_PRELOADED_DB[sym].mc);
+  if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
+  return 0;
 }
 
 function getLatestCloseFromPack(pack){
@@ -62,24 +76,14 @@ function getScreenerUniverse(){
   } else if(mkt === "ftse_intl"){
     resultList = intlAll.filter(x => !x.sec || !x.sec.startsWith("US Large Cap"));
   } else if(mkt === "ftse_all"){
-    const prioSet = new Set(PRIORITY_SYMS);
-    const usTop = PRIORITY_SYMS.map(s => allSp.find(x => x.s === s)).filter(Boolean);
-    const usRest = allSp.filter(x => !prioSet.has(x.s));
-    const usOrdered = [...usTop, ...usRest];
-
     const merged = [];
     const seen = new Set();
-    const maxLen = Math.max(usOrdered.length, intlAll.length);
-    for(let i = 0; i < maxLen; i++){
-      if(i < usOrdered.length && !seen.has(usOrdered[i].s)){
-        merged.push(usOrdered[i]);
-        seen.add(usOrdered[i].s);
+    [...allSp, ...intlAll].forEach(it => {
+      if(it && it.s && !seen.has(it.s)){
+        merged.push(it);
+        seen.add(it.s);
       }
-      if(i < intlAll.length && !seen.has(intlAll[i].s)){
-        merged.push(intlAll[i]);
-        seen.add(intlAll[i].s);
-      }
-    }
+    });
     resultList = merged;
   } else {
     let list = [...allSp];
@@ -90,17 +94,26 @@ function getScreenerUniverse(){
     else if(mkt === "cons") list = list.filter(x => x.sec && x.sec.includes("Consumer"));
     else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy");
 
-    const prioSet = new Set(PRIORITY_SYMS);
-    const top = PRIORITY_SYMS.map(s => list.find(x => x.s === s)).filter(Boolean);
-    const rest = list.filter(x => !prioSet.has(x.s));
-    resultList = [...top, ...rest];
+    resultList = [...list];
     if(mkt === "all"){
       const usExtra = intlAll.filter(x => x.sec && x.sec.startsWith("US Large Cap"));
       const seen = new Set(resultList.map(x => x.s));
       usExtra.forEach(x => { if(!seen.has(x.s)){ resultList.push(x); seen.add(x.s); } });
     }
   }
-  return resultList;
+
+  // Ordonare dinamică descrescătoare după Market Cap-ul live din baza de date
+  return resultList.sort((a, b) => {
+    const mcA = getSymbolMarketCap(a.s);
+    const mcB = getSymbolMarketCap(b.s);
+    if(mcA !== mcB) return mcB - mcA;
+    const pA = PRIORITY_SYMS.indexOf(a.s);
+    const pB = PRIORITY_SYMS.indexOf(b.s);
+    if(pA !== -1 && pB !== -1) return pA - pB;
+    if(pA !== -1) return -1;
+    if(pB !== -1) return 1;
+    return 0;
+  });
 }
 
 function toggleScreenerScan(){
@@ -263,9 +276,10 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
   const usdToEur = getUsdToEurRate();
   const mult = dir === "long" ? (1 + avgTarget / 100) : (1 - avgTarget / 100);
   const targetPriceEur = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * mult * usdToEur) : 0;
+  const marketCapB = getSymbolMarketCap(item.s);
 
   return {
-    sym: item.s, name: item.n, sec: item.sec,
+    sym: item.s, name: item.n, sec: item.sec, marketCapB,
     sDoy: best.sDoy, eDoy: best.eDoy,
     sStr: doyToStr(best.sDoy), eStr: doyToStr(best.eDoy),
     days: best.dur, months: best.dur / 30.4375,
