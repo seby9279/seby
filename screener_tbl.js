@@ -1,6 +1,9 @@
 function toggleScrSort(col){
   if(st.scrSortCol === col) st.scrSortAsc = !st.scrSortAsc;
-  else { st.scrSortCol = col; st.scrSortAsc = false; }
+  else {
+    st.scrSortCol = col;
+    st.scrSortAsc = (col === "months" || col === "days");
+  }
   st.scrPage = 1;
   renderScreenerTable();
 }
@@ -12,7 +15,11 @@ function getFilteredScreenerRows(){
   const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
   const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
 
-  const col = st.scrSortCol || "rOdds";
+  if(!st.scrSortCol){
+    st.scrSortCol = "months";
+    st.scrSortAsc = true;
+  }
+  const col = st.scrSortCol;
   const mult = st.scrSortAsc ? 1 : -1;
 
   return st.scrResults
@@ -25,7 +32,11 @@ function getFilteredScreenerRows(){
       const va = a[col] !== undefined ? a[col] : 0;
       const vb = b[col] !== undefined ? b[col] : 0;
       if(typeof va === "string") return va.localeCompare(vb) * mult;
-      return (va - vb) * mult;
+      const diff = (va - vb) * mult;
+      if(diff !== 0) return diff;
+      const tA = a.avgTarget !== undefined ? a.avgTarget : 0;
+      const tB = b.avgTarget !== undefined ? b.avgTarget : 0;
+      return tB - tA;
     });
 }
 
