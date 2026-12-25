@@ -37,7 +37,6 @@ function captureCurrentProfile(){
     acRec: document.getElementById("scrAcRec").value,
     acVol: document.getElementById("scrAcVol").value,
     oddsFilter: document.getElementById("scrOddsFilter").value,
-    minCycles: document.getElementById("scrMinCycles")?.value || "6",
     c1: document.getElementById("scrC1").checked,
     c2: document.getElementById("scrC2").checked,
     c3: document.getElementById("scrC3").checked,
@@ -66,9 +65,6 @@ function applyScreenerProfile(name){
   if(p.acRec) document.getElementById("scrAcRec").value = p.acRec;
   if(p.acVol) document.getElementById("scrAcVol").value = p.acVol;
   if(p.oddsFilter !== undefined) document.getElementById("scrOddsFilter").value = p.oddsFilter;
-  if(p.minCycles !== undefined && document.getElementById("scrMinCycles")){
-    document.getElementById("scrMinCycles").value = p.minCycles;
-  }
   ["c1","c2","c3","c4","c5","c6"].forEach((k, idx) => {
     const el = document.getElementById("scrC" + (idx+1));
     if(el && p[k] !== undefined) el.checked = !!p[k];
