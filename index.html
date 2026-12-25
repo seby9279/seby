@@ -52,28 +52,53 @@ if(localStorage.getItem(AUTH_KEY) === "1"){
 </script>
 
 <script>document.write('<script src="profiles.js?t=' + Date.now() + '"><\/script>');</script>
-<script src="sp500_a.js?v=40"></script>
-<script src="sp500_b.js?v=40"></script>
-<script src="ftse_intl.js?v=40"></script>
-<script src="eu600.js?v=40"></script>
-<script src="sp500_db.js?v=40"></script>
-<script src="intl_db.js?v=40"></script>
-<script src="eu600_db.js?v=40"></script>
+<script src="sp500_a.js?v=41"></script>
+<script src="sp500_b.js?v=41"></script>
+<script src="ftse_intl.js?v=41"></script>
+<script src="eu600.js?v=41"></script>
+<script src="sp500_db.js?v=41"></script>
+<script src="intl_db.js?v=41"></script>
+<script src="eu600_db.js?v=41"></script>
 <script>
 if(typeof SP500_PRELOADED_DB !== "undefined"){
   if(typeof INTL_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
   if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
 }
 </script>
-<script src="ui_chart.js?v=40"></script>
-<script src="ui_screener.js?v=40"></script>
-<script src="core.js?v=40"></script>
-<script src="chart_ui.js?v=40"></script>
-<script src="chart_calc.js?v=40"></script>
-<script src="chart_svg.js?v=40"></script>
-<script src="screener.js?v=40"></script>
-<script src="screener_tbl.js?v=40"></script>
-<script src="screener_io.js?v=40"></script>
+<script src="ui_chart.js?v=41"></script>
+<script src="ui_screener.js?v=41"></script>
+<script src="core.js?v=41"></script>
+<script src="chart_ui.js?v=41"></script>
+<script src="chart_calc.js?v=41"></script>
+<script src="chart_svg.js?v=41"></script>
+<script src="screener.js?v=41"></script>
+<script>
+(function(){
+  const origRun = window.runScreener;
+  let manualTriggered = false;
+  window.runScreener = function(fetchMissing){
+    if(!manualTriggered && !fetchMissing){
+      if(typeof renderScreenerTable === "function") renderScreenerTable();
+      const lbl = document.getElementById("scrCountLbl");
+      if(lbl && (!st.scrResults || !st.scrResults.length)){
+        lbl.textContent = "Alege filtrele și apasă Scan Market";
+      }
+      return Promise.resolve();
+    }
+    return origRun.apply(this, arguments);
+  };
+  const btn = document.getElementById("btnRunScr");
+  if(btn){
+    btn.addEventListener("click", function(){ manualTriggered = true; }, true);
+  }
+  const profSel = document.getElementById("scrProfileSel");
+  if(profSel){
+    profSel.addEventListener("change", function(){ manualTriggered = true; }, true);
+  }
+})();
+</script>
+<script src="screener_tbl.js?v=41"></script>
+<script src="screener_io.js?v=41"></script>
 <script>
 (function(){
   function syncBrowserTitle(){
