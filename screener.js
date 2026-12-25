@@ -198,11 +198,13 @@ function toggleScreenerScan(){
   }
 }
 
-function extractExactTrades(pack, yrsList, sDoy, eDoy, dir){
+function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   const sign = dir === "long" ? 1 : -1;
+  const off = yrOffset || 0;
   const trades = [];
 
-  yrsList.forEach(yr => {
+  yrsList.forEach(baseYr => {
+    const yr = baseYr + off;
     const arr = pack.byYr[yr];
     if(!arr) return;
     const sPt = arr.find(p => p.doy >= sDoy);
@@ -306,7 +308,7 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   return { quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs, sxHitRate, qHitRate };
 }
 
-function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
+function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
   if(!pack || !pack.byYr) return null;
   const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a,b)=>a-b);
   let sliceYrs = validYrs.slice(-yrsCount);
@@ -316,9 +318,10 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
   let best = null;
   for(let shift = -3; shift <= 3; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
+    const yrOffset = (baseSDoy >= 334 && sDoy < 30) ? 1 : 0;
     for(let dur = minD; dur <= maxD; dur++){
       const eDoy = (sDoy + dur) % 365;
-      const trades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, dir);
+      const trades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, dir, yrOffset);
       const cnt = trades.length;
       if(cnt < 2) continue;
 
@@ -331,7 +334,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
       if(!best || score > best.score){
-        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, trades };
+        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, trades, yrOffset };
       }
     }
   }
@@ -358,7 +361,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir){
     days: best.dur, months: best.dur / 30.4375,
     avgRet: best.avgRet, annRet,
     winPct: best.winPct, wins: best.wins, cnt: best.cnt,
-    dir, yrsCount, cycle,
+    dir, yrsCount, cycle, yrOffset: best.yrOffset || 0, refDate: refDateStr || "",
     quantRet: alpha.quantRet, avgTarget, targetPriceEur, lastPriceUsd,
     volFactor: alpha.volFactor, rOdds: alpha.rOdds,
     sxHitRate: alpha.sxHitRate, qHitRate: alpha.qHitRate,
@@ -404,7 +407,7 @@ async function runScreener(fetchMissing){
   st.scrResults = [];
   for(let i=0; i<cachedItems.length; i++){
     const it = cachedItems[i];
-    const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir);
+    const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
     if(res) st.scrResults.push(res);
   }
   renderScreenerTable();
@@ -450,7 +453,7 @@ async function runScreener(fetchMissing){
         badge.textContent = `⏳ Descarc (${done+1}/${totalMissing}): ${it.s} • Scanate: ${st.scrResults.length}`;
       }
       const pack = await fetchSymbolSeries(it.s, false);
-      const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir);
+      const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
       if(res){
         st.scrResults.push(res);
         renderScreenerTable();
