@@ -321,14 +321,17 @@ function calc(){
   }
   setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • " + Math.round(qHitRate) + "% Hit");
 
+  const invEur = (typeof getInvestEurAmount === "function") ? getInvestEurAmount() : 1000;
+  const combEur = invEur * (combinedAvgPct / 100);
+  const combEurStr = (combEur >= 0 ? "+" : "") + combEur.toFixed(2) + " €";
   const combPctEl = document.getElementById("recAvgPct");
   if(combPctEl){
-    combPctEl.textContent = fmtPct(combinedAvgPct);
+    combPctEl.textContent = fmtPct(combinedAvgPct) + " / " + combEurStr;
     combPctEl.style.color = combinedAvgPct >= 0 ? "#0f766e" : "#e0483e";
   }
   const combProb = Math.round((winRate + realOdds) / 2);
   const combHit = Math.round((winRate + qHitRate) / 2);
-  setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit");
+  setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit (Capital: " + invEur + " €)");
 
   document.getElementById("tB").innerHTML = trades.map(t => {
     const cls = t.pct >= 0 ? "pos" : "neg";
