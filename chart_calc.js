@@ -104,6 +104,30 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   return { sxArr, alArr };
 }
 
+function getChartLatestPriceUsd(){
+  if(!st.byYear) return 0;
+  const yrs = Object.keys(st.byYear).map(Number).sort((a, b) => b - a);
+  for(let i = 0; i < yrs.length; i++){
+    const arr = st.byYear[yrs[i]];
+    if(arr && arr.length > 0) return arr[arr.length - 1].c || 0;
+  }
+  return 0;
+}
+
+function getChartUsdToEurRate(){
+  if(st.cache && st.cache["EUR/USD"] && st.cache["EUR/USD"].byYr){
+    const yrs = Object.keys(st.cache["EUR/USD"].byYr).map(Number).sort((a, b) => b - a);
+    for(let i = 0; i < yrs.length; i++){
+      const arr = st.cache["EUR/USD"].byYr[yrs[i]];
+      if(arr && arr.length > 0){
+        const rate = arr[arr.length - 1].c;
+        if(rate > 0.5 && rate < 2.5) return 1 / rate;
+      }
+    }
+  }
+  return 0.92;
+}
+
 function calc(){
   if(!st.availYrs.length) return;
   const yrs = [...st.selectedYrs].sort((a, b) => a - b);
@@ -321,17 +345,22 @@ function calc(){
   }
   setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • " + Math.round(qHitRate) + "% Hit");
 
-  const invEur = (typeof getInvestEurAmount === "function") ? getInvestEurAmount() : 1000;
-  const combEur = invEur * (combinedAvgPct / 100);
-  const combEurStr = (combEur >= 0 ? "+" : "") + combEur.toFixed(2) + " €";
+  const lastPriceUsd = getChartLatestPriceUsd();
+  const usdToEur = getChartUsdToEurRate();
+  const dirMult = st.dir === "long" ? (1 + combinedAvgPct / 100) : (1 - combinedAvgPct / 100);
+  const targetPriceEur = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * dirMult * usdToEur) : 0;
+  const curPriceEur = lastPriceUsd > 0 ? (lastPriceUsd * usdToEur) : 0;
+
   const combPctEl = document.getElementById("recAvgPct");
   if(combPctEl){
-    combPctEl.textContent = fmtPct(combinedAvgPct) + " / " + combEurStr;
+    combPctEl.textContent = targetPriceEur > 0
+      ? (fmtPct(combinedAvgPct) + " / " + targetPriceEur.toFixed(2) + " €")
+      : fmtPct(combinedAvgPct);
     combPctEl.style.color = combinedAvgPct >= 0 ? "#0f766e" : "#e0483e";
   }
   const combProb = Math.round((winRate + realOdds) / 2);
   const combHit = Math.round((winRate + qHitRate) / 2);
-  setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit (Capital: " + invEur + " €)");
+  setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit" + (curPriceEur > 0 ? (" • Azi: " + curPriceEur.toFixed(2) + " €") : ""));
 
   document.getElementById("tB").innerHTML = trades.map(t => {
     const cls = t.pct >= 0 ? "pos" : "neg";
