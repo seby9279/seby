@@ -74,15 +74,13 @@ function renderCompanyHeader(sym){
 function getEffectiveYrOffset(){
   const qp = new URLSearchParams(window.location.search);
   const explicitOff = parseInt(qp.get("yoff") || "0", 10);
-  if(explicitOff === 1) return 1;
+  if(explicitOff === 1 && st.sDoy < 150 && st.eDoy >= st.sDoy) return 1;
 
   const origS = parseInt(qp.get("s") || "-1", 10);
   const origE = parseInt(qp.get("e") || "-1", 10);
   const refStr = qp.get("ref") || "";
   const refMonth = refStr ? Number(refStr.split("-")[1] || 0) : 0;
 
-  // Dacă pattern-ul deschis din Screener a trecut peste Anul Nou (Dec -> Ian/Feb)
-  // sau data de referință a fost în a doua jumătate a anului și graficul afișează începutul anului următor:
   const crossedYearBoundary = (origS >= 0 && origE >= 0 && origE < origS);
   const viewCrossesNewYear = (st.viewStartDoy !== undefined && st.viewStartDoy !== null && st.viewStartDoy > 180);
 
@@ -92,15 +90,13 @@ function getEffectiveYrOffset(){
   return 0;
 }
 
-function buildContinuous365Series(yrs, anchorDoy, recMode, volMode, yrOffset){
+function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   const totalYrs = yrs.length;
-  const off = yrOffset || 0;
   const useRec = (recMode !== "off");
   const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
   const wArr = yrs.map((_, i) => useRec ? Math.exp(-decayRate * (totalYrs - 1 - i)) : 1.0);
 
-  const yrVolScale = yrs.map((baseYr, i) => {
-    const yr = baseYr + off;
+  const yrVolScale = yrs.map((yr, i) => {
     if(volMode === "off") return 1.0;
     const arr = st.byYear[yr];
     if(!arr || arr.length < 2) return 1.0;
@@ -141,8 +137,8 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode, yrOffset){
     let sumAl = 0, wSumAl = 0;
 
     for(let i = 0; i < totalYrs; i++){
-      const yPrev = yrs[i] + off + prevStep;
-      const yCurr = yrs[i] + off + currStep;
+      const yPrev = yrs[i] + prevStep;
+      const yCurr = yrs[i] + currStep;
       const dPrev = dailyByYear[yPrev];
       const dCurr = dailyByYear[yCurr];
       if(!dPrev || !dCurr) continue;
@@ -241,14 +237,15 @@ function calc(){
   document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + (yrOffset ? " (+1Y)" : "");
   document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + (yrOffset ? " (+1Y) ▾" : " ▾");
 
-  const dispFirstYr = (yrs[0] || 0) + yrOffset;
-  const dispLastYr = (yrs[yrs.length - 1] || 0) + yrOffset;
+  const dispFirstYr = (yrs[0] || 0);
+  const dispLastYr = (yrs[yrs.length - 1] || 0);
   document.getElementById("cSub").textContent = "Seasonal trend of " + st.sym + " over " + yrs.length + " years (" + dispFirstYr + " – " + dispLastYr + ")";
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode, yrOffset);
+  // Curba din grafic rămâne mereu fixată pe anii de bază (yrs) ca să nu sară când selectezi între Dec și Ian
+  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
 
   const trades = [];
   const totalYrs = yrs.length;
