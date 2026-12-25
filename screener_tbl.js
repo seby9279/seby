@@ -1,95 +1,111 @@
+function toggleScrSort(col){
+  if(st.scrSortCol === col) st.scrSortAsc = !st.scrSortAsc;
+  else { st.scrSortCol = col; st.scrSortAsc = false; }
+  st.scrPage = 1;
+  renderScreenerTable();
+}
+
+function getFilteredScreenerRows(){
+  const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
+  const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
+  const col = st.scrSortCol || "rOdds";
+  const mult = st.scrSortAsc ? 1 : -1;
+
+  return st.scrResults
+    .filter(r => r.winPct >= minWin && (r.rOdds || 0) >= minOdds)
+    .sort((a,b) => {
+      const va = a[col] !== undefined ? a[col] : 0;
+      const vb = b[col] !== undefined ? b[col] : 0;
+      if(typeof va === "string") return va.localeCompare(vb) * mult;
+      return (va - vb) * mult;
+    });
+}
+
+function changeScrPage(delta){
+  const rows = getFilteredScreenerRows();
+  const pgSize = parseInt(document.getElementById("scrPageSize").value, 10);
+  const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
+  st.scrPage = Math.max(1, Math.min(maxP, st.scrPage + delta));
+  renderScreenerTable();
+}
+
+function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle){
+  const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "99", 10);
+  const exactCycle = cycle !== undefined ? cycle : (document.getElementById("scrCycle")?.value || "all");
+  const params = new URLSearchParams({
+    sym: sym,
+    s: sDoy,
+    e: eDoy,
+    dir: dir,
+    yrs: exactYrs,
+    cyc: exactCycle
+  });
+  const url = window.location.pathname + "?" + params.toString();
+  window.open(url, "_blank");
+}
+
 function renderScreenerTable(){
-  const winMin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
-  const oddsMin = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
-  const filtered = st.scrResults.filter(r => r.winRatio >= winMin && (r.rOdds || 0) >= oddsMin);
+  const rows = getFilteredScreenerRows();
+  const pgSize = parseInt(document.getElementById("scrPageSize").value, 10);
+  const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
+  if(st.scrPage > maxP) st.scrPage = maxP;
 
-  const pageSize = parseInt(document.getElementById("scrPageSize")?.value || "500", 10);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  if((st.scrPage || 1) > totalPages) st.scrPage = totalPages;
-  const startIdx = ((st.scrPage || 1) - 1) * pageSize;
-  const pageRows = filtered.slice(startIdx, startIdx + pageSize);
+  document.getElementById("scrCountLbl").textContent = "Found " + rows.length + " patterns";
+  document.getElementById("scrPageInfo").textContent = "Page " + st.scrPage + " of " + maxP;
 
-  const dbCount = Object.keys(st.cache).length;
-  const statusSuffix = (typeof scrLiveStatus !== "undefined" && scrLiveStatus) ? (" • " + scrLiveStatus) : "";
-  const cntEl = document.getElementById("scrCountLbl");
-  if(cntEl) cntEl.innerHTML = `Found <b>${filtered.length}</b> patterns <span style="font-size:12px;color:#64748b;font-weight:400">(DB salvat: ${dbCount} companii${statusSuffix})</span>`;
-
-  const pgEl = document.getElementById("scrPageInfo");
-  if(pgEl) pgEl.textContent = `Page ${st.scrPage || 1} / ${totalPages}`;
-
-  const cols = [
-    {k:"rank", l:"Rank", al:false},
-    {k:"sym", l:"Symbol", al:false},
-    {k:"name", l:"Instrument", al:false},
-    {k:"avg", l:"Average return", al:false},
-    {k:"qRet", l:"[4Y] Quant Return", al:true},
-    {k:"rOdds", l:"[4Y] Real Odds", al:true},
-    {k:"hitP", l:"[4Y] Hit Prob.", al:true},
-    {k:"days", l:"Months", al:false},
-    {k:"cycCnt", l:"[4Y] Cycles", al:true},
-    {k:"ann", l:"Annualized return", al:false},
-    {k:"vFac", l:"[4Y] Vol. Factor", al:true},
-    {k:"med", l:"Median return", al:false},
-    {k:"startStr", l:"Pattern start", al:false},
-    {k:"endStr", l:"Pattern end", al:false},
-    {k:"days", l:"Days", al:false},
-    {k:"winRatio", l:"Win rate", al:false},
-    {k:"winners", l:"Winners", al:false},
-    {k:"trades", l:"Trades", al:false},
-    {k:"sharpe", l:"Sharpe", al:false}
-  ];
-
+  const arrow = col => st.scrSortCol === col ? (st.scrSortAsc ? " ▲" : " ▼") : "";
   const thead = document.querySelector("#screenerView thead tr");
   if(thead){
-    thead.innerHTML = cols.map(c => {
-      const arrow = (st.scrSortCol === c.k && c.l !== "Days") ? (st.scrSortAsc ? " ▲" : " ▼") : "";
-      const cls = c.al ? " class='th-al'" : "";
-      const click = c.k !== "rank" ? ` onclick="sortScreenerBy('${c.k}')"` : "";
-      return `<th${cls} style="cursor:pointer"${click}>${c.l}${arrow}</th>`;
-    }).join("");
+    thead.innerHTML = `
+      <th>Rank</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('sym')">Symbol${arrow('sym')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('name')">Instrument${arrow('name')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('avgRet')">Average return${arrow('avgRet')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Quant Return${arrow('quantRet')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('rOdds')">[4Y] Real Odds${arrow('rOdds')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('volFactor')">[4Y] Vol. Factor${arrow('volFactor')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('annRet')">Annualized return${arrow('annRet')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('winPct')">Win %${arrow('winPct')}</th>
+      <th>Wins</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('sDoy')">Start date${arrow('sDoy')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('eDoy')">End date${arrow('eDoy')}</th>
+      <th style="cursor:pointer" onclick="toggleScrSort('days')">Days${arrow('days')}</th>
+    `;
   }
 
-  const tbody = document.getElementById("scrTBody");
-  if(!tbody) return;
-
-  if(!pageRows.length){
-    tbody.innerHTML = `<tr><td colspan="${cols.length}" style="text-align:center;padding:24px;color:#64748b">Niciun rezultat pentru filtrele selectate.</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = pageRows.map((r, idx) => {
-    const rank = startIdx + idx + 1;
-    const cAnn = r.ann >= 0 ? "pos" : "neg";
-    const cAvg = r.avg >= 0 ? "pos" : "neg";
-    const cQ   = (r.qRet || 0) >= 0 ? "pos" : "neg";
-    const cMed = r.med >= 0 ? "pos" : "neg";
-    const monthsTxt = (r.days / 30.4375).toFixed(1) + " mo";
-    const cycTxt = (r.cycCnt || 0) + " cyc";
-    return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrs},'${r.cycle}')">
-      <td>${rank}</td>
-      <td style="font-weight:700;color:#0f172a">${r.sym}</td>
+  const startIdx = (st.scrPage - 1) * pgSize;
+  const slice = rows.slice(startIdx, startIdx + pgSize);
+  document.getElementById("scrTBody").innerHTML = slice.map((r, idx) => {
+    const cls = r.avgRet >= 0 ? "pos" : "neg";
+    const aCls = r.annRet >= 0 ? "pos" : "neg";
+    const qCls = (r.quantRet || 0) >= 0 ? "pos" : "neg";
+    const odds = Math.round(r.rOdds || 0);
+    const oddsCol = odds >= 75 ? "#166534" : (odds >= 60 ? "#3730a3" : "#64748b");
+    const oddsBg = odds >= 75 ? "#dcfce7" : (odds >= 60 ? "#eef2ff" : "#f1f5f9");
+    return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrsCount},'${r.cycle}')">
+      <td>${startIdx + idx + 1}</td>
+      <td><b>${r.sym}</b></td>
       <td>${r.name}</td>
-      <td class="${cAvg}" style="font-weight:800;font-size:12.5px">${fmtPct(r.avg)}</td>
-      <td class="td-al ${cQ}" style="font-weight:800;font-size:12.5px">${fmtPct(r.qRet || 0)}</td>
-      <td class="td-al" style="font-weight:700;color:#4f46e5">${(r.rOdds || 50).toFixed(0)}%</td>
-      <td class="td-al">${(r.hitP || 0).toFixed(0)}%</td>
-      <td style="font-weight:700;color:#009bb0">${monthsTxt}</td>
-      <td class="td-al" style="font-weight:700;color:#3730a3">${cycTxt}</td>
-      <td class="${cAnn}">${fmtPct(r.ann)}</td>
-      <td class="td-al">${(r.vFac || 1).toFixed(2)}x</td>
-      <td class="${cMed}">${fmtPct(r.med)}</td>
-      <td>${r.startStr}</td>
-      <td>${r.endStr}</td>
+      <td class="${cls}">${fmtPct(r.avgRet)}</td>
+      <td class="td-al ${qCls}"><b>${fmtPct(r.quantRet || 0)}</b></td>
+      <td class="td-al"><span style="background:${oddsBg};color:${oddsCol};padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px">${odds}%</span></td>
+      <td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor || 1).toFixed(2)}x</td>
+      <td class="${aCls}">${fmtPct(r.annRet)}</td>
+      <td><b>${r.winPct.toFixed(2)}%</b></td>
+      <td>${r.wins} / ${r.cnt}</td>
+      <td>${r.sStr}</td>
+      <td>${r.eStr}</td>
       <td>${r.days}</td>
-      <td style="font-weight:600">${r.winRatio.toFixed(1)}%</td>
-      <td>${r.winners}</td>
-      <td>${r.trades}</td>
-      <td>${r.sharpe.toFixed(2)}</td>
     </tr>`;
   }).join("");
 }
 
-function openScreenerPattern(sym, sDoy, eDoy, dir, yrs, cycle){
-  const url = `${window.location.pathname}?sym=${encodeURIComponent(sym)}&sDoy=${sDoy}&eDoy=${eDoy}&dir=${dir}&yrs=${yrs}&cycle=${cycle}`;
-  window.open(url, "_blank");
+function exportScreenerCSV(){
+  const rows = getFilteredScreenerRows();
+  let csv = "Rank,Symbol,Instrument,Average Return %,4Y Quant Return %,4Y Real Odds %,4Y Vol Factor,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
+    rows.map((r,i)=>`${i+1},${r.sym},"${r.name}",${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.download = "seasonax_4y_screener.csv";
+  a.click();
 }
