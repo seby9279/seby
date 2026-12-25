@@ -29,14 +29,6 @@ document.getElementById("screenerView").innerHTML = `
     <span>Min. Target Avg (%): <input type="number" id="scrMinTargetAvg" value="7" step="0.5" style="width:62px;padding:4px 6px;border:1px solid #c7d2fe;border-radius:4px;font-size:11.5px;font-weight:700;color:#0f766e;background:#fff" oninput="st.scrPage=1;renderScreenerTable()"></span>
     <span>Min. Real Odds: <select id="scrOddsFilter" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">---</option><option value="60">&gt;= 60%</option><option value="70">&gt;= 70%</option><option value="80">&gt;= 80%</option></select></span>
     <span>Min. Cycles: <select id="scrMinCycles" onchange="st.scrPage=1;renderScreenerTable()"><option value="0">All (Min 2)</option><option value="3" selected>&gt;= 3 cyc</option><option value="4">&gt;= 4 cyc</option><option value="5">&gt;= 5 cyc</option><option value="6">&gt;= 6 cyc</option><option value="7">&gt;= 7 cyc</option><option value="8">&gt;= 8 cyc</option><option value="9">&gt;= 9 cyc</option><option value="10">&gt;= 10 cyc</option></select></span>
-    <span style="color:#c7d2fe">|</span>
-    <b style="color:#3730a3">4Y Cycles:</b>
-    <label><input type="checkbox" id="scrC1" checked> C1(4Y)</label>
-    <label><input type="checkbox" id="scrC2" checked> C2(8Y)</label>
-    <label><input type="checkbox" id="scrC3" checked> C3(12Y)</label>
-    <label><input type="checkbox" id="scrC4" checked> C4(16Y)</label>
-    <label><input type="checkbox" id="scrC5" checked> C5(20Y)</label>
-    <label><input type="checkbox" id="scrC6" checked> C6(24Y)</label>
   </div>
   <div class="scr-main">
     <div class="prog-bar" id="scrProgBar"><div class="prog-fill" id="scrProgFill"></div></div>
@@ -55,10 +47,6 @@ document.getElementById("screenerView").innerHTML = `
           <option value="99999">All</option>
         </select>
         <button class="btn" onclick="exportScreenerCSV()">⬇ Export CSV</button>
-        <button class="btn" id="btnAutoFile" style="border-color:#009bb0;color:#009bb0" onclick="linkDiskDBFile()">🔗 Auto-Save File</button>
-        <button class="btn" onclick="saveDBFile()">💾 Save DB</button>
-        <button class="btn" onclick="document.getElementById('dbFileIn').click()">📂 Load DB</button>
-        <input type="file" id="dbFileIn" accept=".js,.json" style="display:none" onchange="loadDBFile(this)">
       </div>
     </div>
     <div class="card"><div class="twrap" style="max-height:none"><table><thead><tr></tr></thead><tbody id="scrTBody"></tbody></table></div></div>
