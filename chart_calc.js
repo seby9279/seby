@@ -1,3 +1,30 @@
+function syncActiveElectionCycleUI(yrs){
+  let detected = "custom";
+  if(yrs && yrs.length > 0){
+    const allElec = yrs.every(y => y % 4 === 0);
+    const allPost = yrs.every(y => y % 4 === 1);
+    const allMid  = yrs.every(y => y % 4 === 2);
+    const allPre  = yrs.every(y => y % 4 === 3);
+    if(allElec) detected = "elec";
+    else if(allPost) detected = "post";
+    else if(allMid) detected = "mid";
+    else if(allPre) detected = "pre";
+    else if(st.activeChartCycle === "all" || (!st.activeChartCycle && yrs.length >= 4)) detected = "all";
+  }
+
+  document.querySelectorAll("#chartCycleBar .cyc-opt").forEach(el => {
+    const isAct = el.getAttribute("data-cyc") === detected;
+    el.classList.toggle("active", isAct);
+    el.style.fontWeight = isAct ? "800" : "400";
+  });
+
+  document.querySelectorAll("#fltBar .flt-lnk[data-cyc]").forEach(el => {
+    const isAct = el.getAttribute("data-cyc") === detected;
+    el.classList.toggle("on", isAct);
+    el.style.fontWeight = isAct ? "800" : "400";
+  });
+}
+
 function renderCompanyHeader(sym){
   const spItem = (typeof SP500_ALL !== "undefined") ? SP500_ALL.find(x => x.s === sym) : null;
   const euItem = (typeof STOXX_EU600_ALL !== "undefined") ? STOXX_EU600_ALL.find(x => x.s === sym) : null;
@@ -187,6 +214,7 @@ function calc(){
   const wLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
   const yrOffset = getEffectiveYrOffset();
 
+  syncActiveElectionCycleUI(yrs);
   renderCompanyHeader(st.sym);
 
   document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + (yrOffset ? " (+1Y)" : "");
