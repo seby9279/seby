@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Download & Build sp500_db.js & intl_db.js (Sorted by Live Market Cap)
+      - name: Download & Build sp500_db.js & intl_db.js
         run: |
           python - << 'EOF'
           import re, json, time
@@ -36,7 +36,7 @@ jobs:
                   try:
                       with open(fname, "r", encoding="utf-8") as f:
                           txt = f.read()
-                      for s in re.findall(r's:\s*"([A-Z0-9.\-=]+)"', txt):
+                      for s in re.findall(r's:\s*"([A-Z0-9.\-=&]+)"', txt):
                           if s not in seen:
                               seen.add(s)
                               syms.append(s)
@@ -52,7 +52,6 @@ jobs:
           extras = ["SPY", "QQQ", "DIA", "GC=F", "EURUSD=X", "BTC-USD"]
           us_all = us_syms + [x for x in extras if x not in us_set]
 
-          # Cursuri FX pentru conversia Market Cap în USD (aproximativ, pentru clasament global unitar)
           fx_pairs = {
               "GBP": "GBPUSD=X", "EUR": "EURUSD=X", "CHF": "CHFUSD=X",
               "JPY": "JPYUSD=X", "AUD": "AUDUSD=X", "HKD": "HKDUSD=X",
@@ -75,7 +74,7 @@ jobs:
               pass
 
           def suffix_currency(sym):
-              if sym.endswith(".L"): return "GBP", 0.01  # LSE cotează în pence (GBp)
+              if sym.endswith(".L"): return "GBP", 0.01
               if any(sym.endswith(x) for x in [".DE", ".PA", ".AS", ".MC", ".MI", ".HE", ".BR", ".LS", ".VI"]): return "EUR", 1.0
               if sym.endswith(".SW"): return "CHF", 1.0
               if sym.endswith(".T"): return "JPY", 1.0
@@ -87,7 +86,7 @@ jobs:
               if sym.endswith(".NS"): return "INR", 1.0
               if sym.endswith(".SA"): return "BRL", 1.0
               if sym.endswith(".MX"): return "MXN", 1.0
-              if sym.endswith(".JO"): return "ZAR", 0.01  # JSE cotează în ZAc
+              if sym.endswith(".JO"): return "ZAR", 0.01
               if sym.endswith(".SR"): return "SAR", 1.0
               if sym.endswith(".ST"): return "SEK", 1.0
               if sym.endswith(".OL"): return "NOK", 1.0
@@ -95,7 +94,7 @@ jobs:
               if sym.endswith(".SI"): return "SGD", 1.0
               return "USD", 1.0
 
-          def get_market_cap_usd_billions(y_sym, orig_sym):
+          def get_mc_usd_b(y_sym, orig_sym):
               if orig_sym in extras:
                   return 0.0
               try:
@@ -105,8 +104,7 @@ jobs:
                       return 0.0
                   cur, mult = suffix_currency(orig_sym)
                   rate = fx_to_usd.get(cur, 1.0)
-                  mc_usd = float(raw_mc) * mult * rate
-                  return round(mc_usd / 1e9, 2)
+                  return round((float(raw_mc) * mult * rate) / 1e9, 2)
               except Exception:
                   return 0.0
 
@@ -119,11 +117,11 @@ jobs:
           def download_group(tickers, label):
               db = {}
               batch_size = 50
-              total_batches = (len(tickers) - 1) // batch_size + 1
+              total_batches = max(1, (len(tickers) - 1) // batch_size + 1)
               for i in range(0, len(tickers), batch_size):
                   batch = tickers[i:i+batch_size]
                   y_batch = [s.replace(".", "-") if not any(x in s for x in intl_suffixes) else s for s in batch]
-                  print(f"[{label}] Batch {i//batch_size + 1}/{total_batches} ({len(batch)} symbols)...")
+                  print(f"[{label}] Batch {i//batch_size + 1}/{total_batches}...")
                   try:
                       df = yf.download(y_batch, start="1970-01-01", interval="1d", auto_adjust=True, group_by="ticker", progress=False, threads=True)
                   except Exception as e:
@@ -149,10 +147,9 @@ jobs:
                           if len(by_yr) >= 2:
                               slim_y = {yr: "|".join(pts) for yr, pts in by_yr.items()}
                               out_key = "XAU/USD" if orig_s == "GC=F" else ("EUR/USD" if orig_s == "EURUSD=X" else ("BTC/USD" if orig_s == "BTC-USD" else orig_s))
-                              mc_b = get_market_cap_usd_billions(y_s, orig_s)
                               db[out_key] = {
                                   "y": slim_y,
-                                  "mc": mc_b,
+                                  "mc": get_mc_usd_b(y_s, orig_s),
                                   "m": {"exchange": "Global / NYSE / NASDAQ", "currency": "USD"},
                                   "ts": int(time.time() * 1000)
                               }
@@ -160,17 +157,15 @@ jobs:
                           pass
                   time.sleep(1.5)
 
-              # Sortează dicționarul descrescător după Market Cap
-              sorted_items = sorted(db.items(), key=lambda kv: kv[1].get("mc", 0), reverse=True)
-              return dict(sorted_items)
+              return dict(sorted(db.items(), key=lambda kv: kv[1].get("mc", 0), reverse=True))
 
           us_db = download_group(us_all, "US + Macro")
-          print(f"Total US + Macro symbols saved: {len(us_db)}")
+          print(f"Total US + Macro saved: {len(us_db)}")
           with open("sp500_db.js", "w", encoding="utf-8") as out:
               out.write("var SP500_PRELOADED_DB = " + json.dumps(us_db, separators=(",", ":")) + ";")
 
           intl_db = download_group(intl_syms, "FTSE Global / Intl")
-          print(f"Total Intl / FTSE Global symbols saved: {len(intl_db)}")
+          print(f"Total Intl saved: {len(intl_db)}")
           with open("intl_db.js", "w", encoding="utf-8") as out:
               out.write("var INTL_PRELOADED_DB = " + json.dumps(intl_db, separators=(",", ":")) + ";")
           EOF
@@ -180,4 +175,4 @@ jobs:
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
           git add sp500_db.js intl_db.js
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update FTSE All-World Top 1500 DB + Live Market Cap" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update FTSE All-World Top 1500 DB + Market Cap" && git push)
