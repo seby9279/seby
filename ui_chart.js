@@ -3,14 +3,22 @@ document.getElementById("root").innerHTML = `
   :root{--bg:#f3f5f8;--card:#fff;--bdr:#dfe4ec;--txt:#1e293b;--mut:#64748b;--teal:#009bb0;--red:#e0483e;--alp:#4f46e5}
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:12px;user-select:none;-webkit-text-size-adjust:100%}
-  .top{min-height:44px;background:var(--card);border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;padding:5px 16px;gap:10px;flex-wrap:wrap}
+  .top{min-height:44px;background:var(--card);border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;padding:5px 16px;gap:10px;flex-wrap:wrap;position:relative;z-index:90}
   .top-l{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .logo{font-weight:800;font-size:17px;color:#0f172a;letter-spacing:-.5px;cursor:pointer}.logo span{color:var(--teal)}
   .nav-tab{background:none;border:none;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;padding:6px 4px;border-bottom:2px solid transparent}
   .nav-tab:hover{color:var(--teal)}.nav-tab.active{color:#0f172a;border-bottom-color:var(--teal)}
+  .pop-wrap{position:relative;display:inline-block}
+  .pop-menu{display:none;position:absolute;left:0;top:34px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 16px 38px rgba(15,23,42,.22);z-index:120;padding:16px 20px;width:680px;max-width:95vw}
+  .pop-menu.open{display:block}
+  .pop-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+  @media(max-width:680px){.pop-grid{grid-template-columns:repeat(2,1fr);gap:12px}}
+  .pop-col h4{font-size:11px;font-weight:600;color:#94a3b8;margin-bottom:9px;letter-spacing:.2px}
+  .pop-item{padding:5px 6px;border-radius:4px;font-size:12.5px;font-weight:700;color:#1e293b;cursor:pointer;transition:all .12s;white-space:nowrap}
+  .pop-item:hover{background:#e6f7f9;color:#009bb0}
   .srch{display:flex;align-items:center;gap:5px;background:#eef2f6;border:1px solid #d5dce6;border-radius:5px;padding:3px 8px}
   .srch select,.srch input{border:none;background:transparent;font-size:12px;font-weight:600;color:#334155;outline:none}
-  .srch input{width:165px}
+  .srch input{width:195px}
   .sub{background:var(--card);border-bottom:1px solid var(--bdr);padding:8px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;position:relative}
   .ttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .ttl h1{font-size:18px;font-weight:700;color:#0f172a}
@@ -150,20 +158,68 @@ document.getElementById("root").innerHTML = `
 <header class="top">
   <div class="top-l">
     <div class="logo" onclick="switchView('screener')">season<span>ax</span></div>
+    <div class="pop-wrap" id="popInstWrap">
+      <button class="nav-tab" onclick="togglePopularMenu(event)">Popular Instruments ▾</button>
+      <div class="pop-menu" id="popInstMenu">
+        <div class="pop-grid">
+          <div class="pop-col">
+            <h4>Currencies</h4>
+            <div class="pop-item" onclick="pickPopularSym('EUR/USD')">EUR/USD</div>
+            <div class="pop-item" onclick="pickPopularSym('GBP/USD')">GBP/USD</div>
+            <div class="pop-item" onclick="pickPopularSym('USD/JPY')">USD/JPY</div>
+            <div class="pop-item" onclick="pickPopularSym('AUD/USD')">AUD/USD</div>
+            <div class="pop-item" onclick="pickPopularSym('USD/CHF')">USD/CHF</div>
+            <div class="pop-item" onclick="pickPopularSym('USD/CAD')">USD/CAD</div>
+            <div class="pop-item" onclick="pickPopularSym('NZD/USD')">NZD/USD</div>
+            <div class="pop-item" onclick="pickPopularSym('EUR/AUD')">EUR/AUD</div>
+            <div class="pop-item" onclick="pickPopularSym('GBP/JPY')">GBP/JPY</div>
+            <div class="pop-item" onclick="pickPopularSym('EUR/GBP')">EUR/GBP</div>
+          </div>
+          <div class="pop-col">
+            <h4>Commodities</h4>
+            <div class="pop-item" onclick="pickPopularSym('XAU/USD')">Gold</div>
+            <div class="pop-item" onclick="pickPopularSym('XAG/USD')">Silver</div>
+            <div class="pop-item" onclick="pickPopularSym('PL=F')">Platinum</div>
+            <div class="pop-item" onclick="pickPopularSym('HG=F')">Copper</div>
+            <div class="pop-item" onclick="pickPopularSym('CL=F')">WTI Crude Oil</div>
+            <div class="pop-item" onclick="pickPopularSym('PA=F')">Palladium</div>
+            <div class="pop-item" onclick="pickPopularSym('NG=F')">Natural Gas</div>
+            <div class="pop-item" onclick="pickPopularSym('ZC=F')">Corn</div>
+            <div class="pop-item" onclick="pickPopularSym('ZS=F')">Soybeans</div>
+            <div class="pop-item" onclick="pickPopularSym('ZW=F')">Wheat</div>
+          </div>
+          <div class="pop-col">
+            <h4>Crypto (Top 10)</h4>
+            <div class="pop-item" onclick="pickPopularSym('BTC/USD')">Bitcoin (BTC)</div>
+            <div class="pop-item" onclick="pickPopularSym('ETH/USD')">Ethereum (ETH)</div>
+            <div class="pop-item" onclick="pickPopularSym('XRP/USD')">XRP (XRP)</div>
+            <div class="pop-item" onclick="pickPopularSym('BNB/USD')">BNB (BNB)</div>
+            <div class="pop-item" onclick="pickPopularSym('SOL/USD')">Solana (SOL)</div>
+            <div class="pop-item" onclick="pickPopularSym('DOGE/USD')">Dogecoin (DOGE)</div>
+            <div class="pop-item" onclick="pickPopularSym('ADA/USD')">Cardano (ADA)</div>
+            <div class="pop-item" onclick="pickPopularSym('TRX/USD')">TRON (TRX)</div>
+            <div class="pop-item" onclick="pickPopularSym('AVAX/USD')">Avalanche (AVAX)</div>
+            <div class="pop-item" onclick="pickPopularSym('LINK/USD')">Chainlink (LINK)</div>
+          </div>
+          <div class="pop-col">
+            <h4>Indices</h4>
+            <div class="pop-item" onclick="pickPopularSym('^GSPC')">S&amp;P 500</div>
+            <div class="pop-item" onclick="pickPopularSym('^DJI')">Dow Jones</div>
+            <div class="pop-item" onclick="pickPopularSym('^IXIC')">NASDAQ 100</div>
+            <div class="pop-item" onclick="pickPopularSym('^GDAXI')">DAX</div>
+            <div class="pop-item" onclick="pickPopularSym('^STOXX50E')">EuroStoxx 50</div>
+            <div class="pop-item" onclick="pickPopularSym('^FCHI')">CAC 40</div>
+            <div class="pop-item" onclick="pickPopularSym('^N225')">Nikkei 225</div>
+            <div class="pop-item" onclick="pickPopularSym('^VIX')">CBOE Volatility Index</div>
+            <div class="pop-item" onclick="pickPopularSym('DX-Y.NYB')">U.S. Dollar Index</div>
+          </div>
+        </div>
+      </div>
+    </div>
     <button class="nav-tab" id="tabChart" onclick="switchView('chart')">Seasonal Chart</button>
     <button class="nav-tab active" id="tabScreener" onclick="switchView('screener')">Screener</button>
-    <div class="srch"><span>📋</span>
-      <select id="presetSel" onchange="switchView('chart');loadLive(this.value)">
-        <option value="SPY">S&P 500 ETF (SPY)</option><option value="QQQ">NASDAQ 100 ETF (QQQ)</option>
-        <option value="DIA">Dow Jones ETF (DIA)</option><option value="AAPL">Apple (AAPL)</option>
-        <option value="NVDA">NVIDIA (NVDA)</option><option value="MSFT">Microsoft (MSFT)</option>
-        <option value="RHM.DE">Rheinmetall (RHM.DE)</option><option value="SAP.DE">SAP SE (SAP.DE)</option>
-        <option value="MC.PA">LVMH (MC.PA)</option><option value="NESN.SW">Nestle (NESN.SW)</option>
-        <option value="XAU/USD">Gold Spot (XAU/USD)</option><option value="EUR/USD">EUR / USD (EUR/USD)</option><option value="BTC/USD">Bitcoin (BTC/USD)</option>
-      </select>
-    </div>
     <div class="srch"><span>🔍</span>
-      <input id="customSym" list="globalSymList" placeholder="Search name or ticker (ex: RHM.DE, Rheinmetall)" onfocus="if(typeof populateGlobalSearchDatalist==='function')populateGlobalSearchDatalist()" onkeydown="if(event.key==='Enter'&&this.value.trim()){resolveAndLoadSearch(this.value)}">
+      <input id="customSym" list="globalSymList" placeholder="Search name or ticker (ex: Gold, DAX, BTC)" onfocus="if(typeof populateGlobalSearchDatalist==='function')populateGlobalSearchDatalist()" onkeydown="if(event.key==='Enter'&&this.value.trim()){resolveAndLoadSearch(this.value)}">
       <datalist id="globalSymList"></datalist>
       <button class="btn" style="padding:2px 7px" onclick="resolveAndLoadSearch(document.getElementById('customSym').value)">Go</button>
     </div>
@@ -327,6 +383,27 @@ document.getElementById("root").innerHTML = `
 </div>
 <div id="screenerView" class="scr-view"></div>
 `;
+
+function togglePopularMenu(e){
+  if(e) e.stopPropagation();
+  const m = document.getElementById("popInstMenu");
+  if(m) m.classList.toggle("open");
+}
+
+document.addEventListener("click", function(e){
+  const wrap = document.getElementById("popInstWrap");
+  const menu = document.getElementById("popInstMenu");
+  if(wrap && menu && !wrap.contains(e.target)){
+    menu.classList.remove("open");
+  }
+});
+
+function pickPopularSym(sym){
+  const menu = document.getElementById("popInstMenu");
+  if(menu) menu.classList.remove("open");
+  switchView("chart");
+  loadLive(sym);
+}
 
 function selectChartElectionCycle(cyc){
   if(typeof st === "undefined" || !st.availYrs || !st.availYrs.length) return;
