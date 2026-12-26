@@ -140,36 +140,29 @@ async function linkDiskDBFile(){
   }catch(e){}
 }
 
-st.dbReady = (async ()=>{
-  if(typeof SP500_PRELOADED_DB !== "undefined"){
-    Object.keys(SP500_PRELOADED_DB).forEach(sym=>{ st.cache[sym]=slimToPack(SP500_PRELOADED_DB[sym]); });
-  }
+// Pornire instantanee: nu mai parcurgem sincron zeci de MB la boot (hidratarea se face la cerere în <0.1ms)
+st.dbReady = Promise.resolve();
+
+(async ()=>{
   try{
     const db = await openSeasonaxDB();
-    await new Promise(res=>{
-      const tx = db.transaction("symbols", "readonly");
-      const store = tx.objectStore("symbols");
-      const req = store.openCursor();
-      req.onsuccess = e => {
-        const cursor = e.target.result;
-        if(cursor){
-          if(cursor.key === "__FILE_HANDLE__"){
-            linkedFileHandle = cursor.value;
-          } else if(!st.cache[cursor.key]){
-            st.cache[cursor.key] = slimToPack(cursor.value);
-          }
-          cursor.continue();
-        } else {
-          res();
+    const tx = db.transaction("symbols", "readonly");
+    const store = tx.objectStore("symbols");
+    const req = store.openCursor();
+    req.onsuccess = e => {
+      const cursor = e.target.result;
+      if(cursor){
+        if(cursor.key === "__FILE_HANDLE__"){
+          linkedFileHandle = cursor.value;
+          const btn = document.getElementById("btnAutoFile");
+          if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
+        } else if(!st.cache[cursor.key]){
+          st.cache[cursor.key] = slimToPack(cursor.value);
         }
-      };
-      req.onerror = () => res();
-    });
+        cursor.continue();
+      }
+    };
   }catch(e){}
-  if(linkedFileHandle){
-    const btn = document.getElementById("btnAutoFile");
-    if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
-  }
 })();
 
 function saveCacheLocal(){
@@ -260,8 +253,14 @@ async function fetchFromFreeWeb(sym){
 }
 
 async function fetchSymbolSeries(sym, forceRefresh=false){
-  if(st.dbReady) await st.dbReady;
+  if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+
+  if(typeof window.ensureIntlDbLoaded === "function"){
+    await window.ensureIntlDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+    if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+  }
 
   const pack = await fetchFromFreeWeb(sym);
   if(!pack){
@@ -276,7 +275,6 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
 }
 
 async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, customCycle){
-  if(st.dbReady) await st.dbReady;
   const badge = document.getElementById("statusBadge");
   st.sym = sym;
   if(customSDoy !== undefined) st.sDoy = customSDoy;
