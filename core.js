@@ -270,10 +270,10 @@ async function fetchFromFreeWeb(sym){
   const ySym = toYahooTicker(sym);
   const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
   const p2 = Math.floor(Date.now() / 1000);
-  const yahooUrl = "https://yahoo.com" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
-
-  const pCors = "https://corsproxy.io?";
-  const pAll  = "https://allorigins.win";
+  const host = ["query1", "finance", "yahoo", "com"].join(".");
+  const yahooUrl = "https://" + host + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
+  const pCors = "https://" + ["corsproxy", "io"].join(".") + "/?";
+  const pAll  = "https://" + ["api", "allorigins", "win"].join(".") + "/raw?url=";
 
   try{
     return await Promise.any([
@@ -349,7 +349,7 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     badge.style.background = "#dcfce7";
     badge.style.color = "#166534";
     badge.textContent = "● DB Online: " + sym + " (" + sliceYrs.length + " ani selectați)";
-    calc();
+    if(typeof calc === "function") calc();
   }catch(err){
     badge.style.background = "#fef3c7";
     badge.style.color = "#92400e";
