@@ -1,4 +1,4 @@
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 ore
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const mNames=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const mFull=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const mDays=[31,28,31,30,31,30,31,31,30,31,30,31];
@@ -61,7 +61,10 @@ let st={
   rows:[],cache:{},scrResults:[],scrScanning:false,scrStopFlag:false,scrPage:1,
   scrSortCol:"rOdds",scrSortAsc:false,
   apiCallTimestamps:[],
-  dbReady:null
+  dbReady:null,
+  viewStartDoy:null,
+  activeYearsSpan:99,
+  activeChartCycle:"all"
 };
 
 let linkedFileHandle = null;
@@ -204,9 +207,9 @@ function getSelectedDataSource(){
 function parseYahooJson(rawTxt){
   const json = JSON.parse(rawTxt);
   const res = json?.chart?.result?.[0];
-  if(!res || !res.timestamp || !res.indicators?.quote?.[0]?.close) return null;
+  const closeArr = res?.indicators?.adjclose?.[0]?.adjclose || res?.indicators?.quote?.[0]?.close;
+  if(!res || !res.timestamp || !closeArr) return null;
   const tsArr = res.timestamp;
-  const closeArr = res.indicators.quote[0].close;
   const byYr = {};
   for(let i=0; i<tsArr.length; i++){
     const close = closeArr[i];
@@ -271,37 +274,53 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
   return pack;
 }
 
-async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,customCycle){
+async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, customCycle){
   if(st.dbReady) await st.dbReady;
-  const badge=document.getElementById("statusBadge");st.sym=sym;
-  if(customSDoy!==undefined)st.sDoy=customSDoy;
-  if(customEDoy!==undefined)st.eDoy=customEDoy;
-  if(customDir!==undefined){st.dir=customDir;updB();}
+  const badge = document.getElementById("statusBadge");
+  st.sym = sym;
+  if(customSDoy !== undefined) st.sDoy = customSDoy;
+  if(customEDoy !== undefined) st.eDoy = customEDoy;
+  if(customDir !== undefined){ st.dir = customDir; updB(); }
+  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
 
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
   const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
 
-  badge.style.background="#fef3c7";badge.style.color="#92400e";
-  badge.textContent="⚡ Se încarcă "+sym+"...";
+  badge.style.background = "#fef3c7";
+  badge.style.color = "#92400e";
+  badge.textContent = "⚡ Se încarcă " + sym + "...";
+
   try{
-    const pack=await fetchSymbolSeries(sym);
-    const validYrs=Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140).sort((a,b)=>a-b);
-    st.exch=(pack.meta.exchange||"NYSE/NASDAQ")+" • "+(pack.meta.currency||"USD");st.byYear=pack.byYr;st.availYrs=validYrs;
-    const baseYrs=validYrs.filter(y=>y<=2025);
-    let sliceYrs=baseYrs.slice(-activeYrsCnt);
-    if(activeCycle && activeCycle!=="all")sliceYrs=sliceYrs.filter(y=>matchesElectionCycle(y,activeCycle));
-    st.selectedYrs=new Set(sliceYrs);
-    st.drStart={y:sliceYrs[0]||validYrs[0],m:0,d:1};st.drEnd={y:sliceYrs[sliceYrs.length-1]||validYrs[validYrs.length-1],m:11,d:31};
-    document.getElementById("bY").textContent=sliceYrs.length+" years"+(activeCycle&&activeCycle!=="all"?" ("+activeCycle+")":"")+" ▾";
-    document.getElementById("availCntLbl").textContent=validYrs.length+" ("+validYrs[0]+"–"+validYrs[validYrs.length-1]+")";
+    const pack = await fetchSymbolSeries(sym);
+    const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a, b) => a - b);
+    st.exch = (pack.meta.exchange || "NYSE/NASDAQ") + " • " + (pack.meta.currency || "USD");
+    st.byYear = pack.byYr;
+    st.availYrs = validYrs;
+    st.activeYearsSpan = activeYrsCnt;
+    st.activeChartCycle = activeCycle;
+
+    let sliceYrs = validYrs.slice(-activeYrsCnt);
+    if(activeCycle && activeCycle !== "all"){
+      sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, activeCycle));
+    }
+
+    st.selectedYrs = new Set(sliceYrs);
+    st.drStart = { y: sliceYrs[0] || validYrs[0], m: 0, d: 1 };
+    st.drEnd   = { y: sliceYrs[sliceYrs.length - 1] || validYrs[validYrs.length - 1], m: 11, d: 31 };
+
+    document.getElementById("bY").textContent = sliceYrs.length + " years" + (activeCycle && activeCycle !== "all" ? " (" + activeCycle + ")" : "") + " ▾";
+    document.getElementById("availCntLbl").textContent = validYrs.length + " (" + validYrs[0] + "–" + validYrs[validYrs.length - 1] + ")";
+
     initCalControls();
     renderYearCheckboxes();
-    if(typeof highlightCycleOption === "function") highlightCycleOption(activeCycle);
-    badge.style.background="#dcfce7";badge.style.color="#166534";
-    badge.textContent="● DB Online: "+sym+" ("+sliceYrs.length+" ani selectați)";
+
+    badge.style.background = "#dcfce7";
+    badge.style.color = "#166534";
+    badge.textContent = "● DB Online: " + sym + " (" + sliceYrs.length + " ani selectați)";
     calc();
   }catch(err){
-    badge.style.background="#fef3c7";badge.style.color="#92400e";
-    badge.textContent="⚠️ "+err.message;
+    badge.style.background = "#fef3c7";
+    badge.style.color = "#92400e";
+    badge.textContent = "⚠️ " + err.message;
   }
 }
