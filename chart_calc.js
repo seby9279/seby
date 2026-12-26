@@ -75,6 +75,34 @@ function getEffectiveYrOffset(){
   return 0;
 }
 
+function fmtPriceVal(v){
+  return Math.abs(v) < 10 ? v.toFixed(4) : v.toFixed(2);
+}
+
+function extractSeasonaxWindow(yr, sDoy, eDoy){
+  const arr = st.byYear[yr];
+  if(!arr || !arr.length) return null;
+  const sIdx = arr.findIndex(p => p.doy >= sDoy);
+  if(sIdx === -1) return null;
+  const sPt = arr[sIdx];
+
+  if(eDoy >= sDoy){
+    let eIdx = arr.findIndex((p, idx) => idx >= sIdx && p.doy >= eDoy);
+    if(eIdx === -1) eIdx = arr.length - 1;
+    const sub = arr.slice(sIdx, eIdx + 1);
+    if(sub.length < 2) return null;
+    return { sPt, ePt: sub[sub.length - 1], sub, endYr: yr };
+  } else {
+    const nextArr = st.byYear[yr + 1];
+    if(!nextArr || !nextArr.length) return null;
+    let eIdxNext = nextArr.findIndex(p => p.doy >= eDoy);
+    if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
+    const sub = [...arr.slice(sIdx), ...nextArr.slice(0, eIdxNext + 1)];
+    if(sub.length < 2) return null;
+    return { sPt, ePt: sub[sub.length - 1], sub, endYr: yr + 1 };
+  }
+}
+
 function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   const totalYrs = yrs.length;
   const useRec = (recMode !== "off");
@@ -275,22 +303,9 @@ function computeNext4YPatterns(){
 
           for(let i = 0; i < baseYrs.length; i++){
             const yr = baseYrs[i];
-            const arr = st.byYear[yr];
-            if(!arr || !arr.length) continue;
-            const sPt = arr.find(p => p.doy >= sDoy);
-            if(!sPt) continue;
-
-            let ePt = null, sub = [];
-            if(eDoy >= sDoy){
-              sub = arr.filter(p => p.doy >= sDoy && p.doy <= eDoy);
-              ePt = sub[sub.length - 1];
-            } else {
-              const nextArr = st.byYear[yr + 1];
-              if(!nextArr || !nextArr.length) continue;
-              sub = [...arr.filter(p => p.doy >= sDoy), ...nextArr.filter(p => p.doy <= eDoy)];
-              ePt = sub[sub.length - 1];
-            }
-            if(!ePt || sub.length < 2) continue;
+            const win = extractSeasonaxWindow(yr, sDoy, eDoy);
+            if(!win) continue;
+            const { sPt, ePt, sub } = win;
             const pct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
             let rise = 0;
             for(let j = 0; j < sub.length; j++){
@@ -453,24 +468,9 @@ function calc(){
 
   yrs.forEach((baseYr, yrIdx) => {
     const yr = baseYr + yrOffset;
-    const arr = st.byYear[yr];
-    if(!arr) return;
-    let sPt = arr.find(p => p.doy >= st.sDoy);
-    if(!sPt) return;
-
-    let ePt = null, sub = [], endYr = yr;
-    if(st.eDoy >= st.sDoy){
-      sub = arr.filter(p => p.doy >= st.sDoy && p.doy <= st.eDoy);
-      ePt = sub[sub.length - 1];
-      endYr = yr;
-    } else {
-      const nextArr = st.byYear[yr + 1];
-      if(!nextArr) return;
-      sub = [...arr.filter(p => p.doy >= st.sDoy), ...nextArr.filter(p => p.doy <= st.eDoy)];
-      ePt = sub[sub.length - 1];
-      endYr = yr + 1;
-    }
-    if(!ePt || sub.length < 2) return;
+    const win = extractSeasonaxWindow(yr, st.sDoy, st.eDoy);
+    if(!win) return;
+    const { sPt, ePt, sub, endYr } = win;
 
     const sign = st.dir === "long" ? 1 : -1;
     const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
@@ -627,7 +627,7 @@ function calc(){
         : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (${tgtTxt})</span>`;
     }
 
-    return `<tr><td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td><td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td><td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td><td class="${cls}">${fmtPct(t.pct)}</td><td class="td-sx">${sxHitBadge}</td><td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td><td class="td-al">${hitBadge}</td></tr>`;
+    return `<tr><td>${t.sDt}</td><td>${fmtPriceVal(t.sP)}</td><td>${t.eDt}</td><td>${fmtPriceVal(t.eP)}</td><td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td><td class="${cls}">${(t.prof >= 0 ? "+" : "") + fmtPriceVal(t.prof)}</td><td class="${cls}">${fmtPct(t.pct)}</td><td class="td-sx">${sxHitBadge}</td><td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td><td class="td-al">${hitBadge}</td></tr>`;
   }).join("");
 
   renderNext4YPatterns();
