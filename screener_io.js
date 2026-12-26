@@ -150,8 +150,9 @@ async function bootScreenerApp(){
     const sDoy = p.get("s") !== null ? parseInt(p.get("s"), 10) : 120;
     const eDoy = p.get("e") !== null ? parseInt(p.get("e"), 10) : 229;
     const dir  = p.get("dir") || "long";
-    const yrs  = p.get("yrs") !== null ? parseInt(p.get("yrs"), 10) : 35;
+    const yrs  = p.get("yrs") !== null ? parseInt(p.get("yrs"), 10) : 30;
     const cyc  = p.get("cyc") || "all";
+    const yoff = p.get("yoff") !== null ? parseInt(p.get("yoff"), 10) : 0;
     const inv  = p.get("inv");
 
     const yrsEl = document.getElementById("scrYears");
@@ -167,6 +168,7 @@ async function bootScreenerApp(){
     st.sDoy = sDoy;
     st.eDoy = eDoy;
     st.dir = dir;
+    st.scrYrOffset = yoff;
     st.viewStartDoy = (sDoy - 140 + 365) % 365;
 
     document.getElementById("chartView").style.display = "block";
