@@ -4,6 +4,7 @@ function updB(){
   document.getElementById("bS").className="btn"+(st.dir==="short"?" shrt":"");
 }
 function shiftD(delta){
+  st.scrYrOffset = 0;
   st.sDoy=(st.sDoy+delta+365)%365;
   st.eDoy=(st.eDoy+delta+365)%365;
   calc();
@@ -16,6 +17,7 @@ function shiftChart(delta){
   calc();
 }
 function resetOpt(){
+  st.scrYrOffset = 0;
   st.sDoy=120;
   st.eDoy=229;
   st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
@@ -99,6 +101,7 @@ function pickPatDay(side, m, d){
 }
 
 function applyPatDates(){
+  st.scrYrOffset = 0;
   st.sDoy = patTmpS;
   st.eDoy = patTmpE;
   st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
@@ -142,6 +145,7 @@ function setPresetYrs(n){
   syncCalDropdowns();renderCals();
 }
 function applyDR(){
+  st.scrYrOffset = 0;
   const rangeYrs = st.availYrs.filter(y => y >= st.drStart.y && y <= st.drEnd.y);
   st.activeYearsSpan = rangeYrs.length;
   const cyc = st.activeChartCycle || "all";
@@ -171,6 +175,7 @@ function toggleYr(y, chk){
   calc();
 }
 function setAllYrs(all){
+  st.scrYrOffset = 0;
   st.selectedYrs = all ? new Set(st.availYrs) : new Set();
   st.activeChartCycle = all ? "all" : "custom";
   st.activeYearsSpan = st.availYrs.length;
@@ -179,6 +184,7 @@ function setAllYrs(all){
   calc();
 }
 function filterCycle(type){
+  st.scrYrOffset = 0;
   st.selectedYrs=new Set(st.availYrs.filter(y=>{
     if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
     if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
