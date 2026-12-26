@@ -13,6 +13,10 @@ function toggleScrSort(col){
   renderScreenerTable();
 }
 
+function sortScr(col){
+  toggleScrSort(col);
+}
+
 function formatMarketCapB(mcB){
   if(!mcB || mcB <= 0) return "—";
   if(mcB >= 1000) return (mcB / 1000).toFixed(2) + " T$";
@@ -29,19 +33,19 @@ function calcTargetDivergencePct(r){
 
 function getFilteredScreenerRows(){
   const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
-  const minHit = parseFloat(document.getElementById("scrHitFilter")?.value || "80");
+  const minHit = parseFloat((document.getElementById("scrMin4yHit") || document.getElementById("scrHitFilter"))?.value || "80");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "5", 10);
-  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "10");
-  const maxDiv = parseFloat(document.getElementById("scrMaxDivFilter")?.value || "25");
+  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "50");
+  const maxDiv = parseFloat((document.getElementById("scrMaxDivPct") || document.getElementById("scrMaxDivFilter"))?.value || "25");
   const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
   const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
-  const maxResults = parseInt(document.getElementById("scrMaxCompanies")?.value || "100", 10);
+  const maxResults = parseInt((document.getElementById("scrMaxResults") || document.getElementById("scrMaxCompanies"))?.value || "100", 10);
 
   const col = st.scrSortCol || "qHitRate";
   const mult = st.scrSortAsc ? 1 : -1;
 
-  const sorted = st.scrResults
+  const sorted = (st.scrResults || [])
     .map(r => {
       if(r.targetDivPct === undefined) r.targetDivPct = calcTargetDivergencePct(r);
       return r;
@@ -71,11 +75,14 @@ function getFilteredScreenerRows(){
 
 function changeScrPage(delta){
   const rows = getFilteredScreenerRows();
-  const pgSize = parseInt(document.getElementById("scrPageSize").value, 10);
+  const pgSize = parseInt((document.getElementById("scrPerPage") || document.getElementById("scrPageSize"))?.value || "100", 10);
   const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
-  st.scrPage = Math.max(1, Math.min(maxP, st.scrPage + delta));
+  st.scrPage = Math.max(1, Math.min(maxP, (st.scrPage || 1) + delta));
   renderScreenerTable();
 }
+
+function scrPrevPage(){ changeScrPage(-1); }
+function scrNextPage(){ changeScrPage(1); }
 
 function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
   const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "30", 10);
@@ -97,13 +104,16 @@ function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
 
 function renderScreenerTable(){
   const rows = getFilteredScreenerRows();
-  const pgSize = parseInt(document.getElementById("scrPageSize").value, 10);
+  const pgSize = parseInt((document.getElementById("scrPerPage") || document.getElementById("scrPageSize"))?.value || "100", 10);
   const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
-  if(st.scrPage > maxP) st.scrPage = maxP;
+  if((st.scrPage || 1) > maxP) st.scrPage = maxP;
+  if(!st.scrPage || st.scrPage < 1) st.scrPage = 1;
 
-  const totalScanned = st.scrResults.length;
-  document.getElementById("scrCountLbl").textContent = "Showing Top " + rows.length + " patterns (din " + totalScanned + " simboluri scanate)";
-  document.getElementById("scrPageInfo").textContent = "Page " + st.scrPage + " of " + maxP;
+  const totalScanned = (st.scrResults || []).length;
+  const countEl = document.getElementById("scrCountLbl");
+  if(countEl) countEl.textContent = "Showing Top " + rows.length + " patterns (din " + totalScanned + " simboluri scanate)";
+  const pageEl = document.getElementById("scrPageLbl") || document.getElementById("scrPageInfo");
+  if(pageEl) pageEl.textContent = "Page " + st.scrPage + " of " + maxP;
 
   const arrow = col => st.scrSortCol === col ? (st.scrSortAsc ? " ▲" : " ▼") : "";
   const thead = document.querySelector("#screenerView thead tr");
@@ -134,7 +144,10 @@ function renderScreenerTable(){
 
   const startIdx = (st.scrPage - 1) * pgSize;
   const slice = rows.slice(startIdx, startIdx + pgSize);
-  document.getElementById("scrTBody").innerHTML = slice.map((r, idx) => {
+  const tbody = document.getElementById("scrTBody");
+  if(!tbody) return;
+
+  tbody.innerHTML = slice.map((r, idx) => {
     const cls = r.avgRet >= 0 ? "pos" : "neg";
     const aCls = r.annRet >= 0 ? "pos" : "neg";
     const qCls = (r.quantRet || 0) >= 0 ? "pos" : "neg";
