@@ -245,18 +245,18 @@ function buildMiniBarsSVG(pcts){
 }
 
 function computeNext4YPatterns(){
-  if(!st.availYrs || st.availYrs.length < 4) return [];
+  if(!st.availYrs || st.availYrs.length < 2) return [];
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  const futureYears = [2027, 2028, 2029, 2030];
+  const futureYears = [2026, 2027, 2028, 2029];
   const cycNames = { 0: "Election", 1: "Post-Elec", 2: "Midterm", 3: "Pre-Elec" };
   const results = [];
 
   futureYears.forEach(fYr => {
     const mod = fYr % 4;
-    const baseYrs = st.availYrs.slice(-32).filter(y => (y % 4) === mod);
-    if(baseYrs.length < 3) return;
+    const baseYrs = st.availYrs.slice(-36).filter(y => (y % 4) === mod);
+    if(baseYrs.length < 2) return;
 
     ["long", "short"].forEach(dir => {
       const sign = dir === "long" ? 1 : -1;
@@ -270,7 +270,7 @@ function computeNext4YPatterns(){
           for(let i = 0; i < baseYrs.length; i++){
             const yr = baseYrs[i];
             const arr = st.byYear[yr];
-            if(!arr) continue;
+            if(!arr || !arr.length) continue;
             const sPt = arr.find(p => p.doy >= sDoy);
             if(!sPt) continue;
 
@@ -280,7 +280,7 @@ function computeNext4YPatterns(){
               ePt = sub[sub.length - 1];
             } else {
               const nextArr = st.byYear[yr + 1];
-              if(!nextArr) continue;
+              if(!nextArr || !nextArr.length) continue;
               sub = [...arr.filter(p => p.doy >= sDoy), ...nextArr.filter(p => p.doy <= eDoy)];
               ePt = sub[sub.length - 1];
             }
@@ -294,13 +294,13 @@ function computeNext4YPatterns(){
             trades.push({ yr, pct, rise });
           }
 
-          if(trades.length < 3) continue;
+          if(trades.length < 2) continue;
           const wins = trades.filter(t => t.pct > 0).length;
           const winPct = (wins / trades.length) * 100;
-          if(winPct < 65) continue;
+          if(winPct < 55) continue;
 
           const avgRet = trades.reduce((a, b) => a + b.pct, 0) / trades.length;
-          if(avgRet < 2.5) continue;
+          if(avgRet <= 0.5) continue;
 
           const { qAvgPct } = compute4YAlphaFromSlice(trades, recMode, volMode);
           const avgTarget = (avgRet + qAvgPct) / 2;
@@ -387,7 +387,7 @@ function renderNext4YPatterns(){
     });
 
   if(!filtered.length){
-    box.innerHTML = `<div style="padding:14px;text-align:center;color:#64748b;font-size:11px">Nu s-au găsit pattern-uri ≤ 3 luni cu Win ≥ 65% pentru filtrul selectat.</div>`;
+    box.innerHTML = `<div style="padding:14px;text-align:center;color:#64748b;font-size:11px">Nu s-au găsit pattern-uri ≤ 3 luni cu Win ≥ 55% pentru filtrul selectat.</div>`;
     return;
   }
 
