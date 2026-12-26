@@ -25,7 +25,6 @@ function getSp500CleanList(){
       merged.push(x);
     }
   });
-  // Completează până la ~500 companii US folosind intrările US din ftse_intl.js
   intlAll.forEach(x => {
     const isUs = (x.sec && x.sec.startsWith("US")) || (!x.s.includes(".") && !x.s.includes("/"));
     if(isUs && !seen.has(x.s) && merged.length < 505){
@@ -248,43 +247,79 @@ function toggleScreenerScan(){
   }
 }
 
+function getFastDayTables(pack){
+  if(pack._fastDays) return pack._fastDays;
+  const tables = {};
+  const yrs = Object.keys(pack.byYr);
+  for(let k = 0; k < yrs.length; k++){
+    const yr = Number(yrs[k]);
+    const arr = pack.byYr[yr];
+    if(!arr || !arr.length) continue;
+    // nextClose[d] = primul close la doy >= d; lastClose = ultimul close din an
+    const nextC = new Float64Array(365);
+    const nextIdx = new Int16Array(365);
+    let ptr = 0;
+    for(let d = 0; d < 365; d++){
+      while(ptr < arr.length && arr[ptr].doy < d) ptr++;
+      if(ptr < arr.length){
+        nextC[d] = arr[ptr].c;
+        nextIdx[d] = ptr;
+      } else {
+        nextC[d] = arr[arr.length - 1].c;
+        nextIdx[d] = arr.length - 1;
+      }
+    }
+    tables[yr] = { arr, nextC, nextIdx, firstDoy: arr[0].doy, lastDoy: arr[arr.length - 1].doy };
+  }
+  pack._fastDays = tables;
+  return tables;
+}
+
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   const sign = dir === "long" ? 1 : -1;
   const off = yrOffset || 0;
   const trades = [];
+  const fast = getFastDayTables(pack);
 
-  yrsList.forEach(baseYr => {
-    const yr = baseYr + off;
-    const arr = pack.byYr[yr];
-    if(!arr || !arr.length) return;
-    const sIdx = arr.findIndex(p => p.doy >= sDoy);
-    if(sIdx === -1) return;
-    const sPt = arr[sIdx];
+  for(let k = 0; k < yrsList.length; k++){
+    const yr = yrsList[k] + off;
+    const tCur = fast[yr];
+    if(!tCur || sDoy > tCur.lastDoy) continue;
+    const sIdx = tCur.nextIdx[sDoy];
+    const sP = tCur.arr[sIdx].c;
 
-    let ePt = null, sub = [];
     if(eDoy >= sDoy){
-      let eIdx = arr.findIndex((p, idx) => idx >= sIdx && p.doy >= eDoy);
-      if(eIdx === -1) eIdx = arr.length - 1;
-      sub = arr.slice(sIdx, eIdx + 1);
-      ePt = sub[sub.length - 1];
+      const eIdx = tCur.nextIdx[eDoy];
+      if(eIdx <= sIdx) continue;
+      const eP = tCur.arr[eIdx].c;
+      const rawPct = ((eP - sP) / sP) * 100 * sign;
+      let mxR = 0;
+      const arr = tCur.arr;
+      for(let j = sIdx; j <= eIdx; j++){
+        const mv = ((arr[j].c - sP) / sP) * 100 * sign;
+        if(mv > mxR) mxR = mv;
+      }
+      trades.push({ yr, pct: rawPct, rise: mxR });
     } else {
-      const nextArr = pack.byYr[yr + 1];
-      if(!nextArr || !nextArr.length) return;
-      let eIdxNext = nextArr.findIndex(p => p.doy >= eDoy);
-      if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
-      sub = [...arr.slice(sIdx), ...nextArr.slice(0, eIdxNext + 1)];
-      ePt = sub[sub.length - 1];
+      const tNext = fast[yr + 1];
+      if(!tNext) continue;
+      const eIdxNext = tNext.nextIdx[eDoy];
+      const eP = tNext.arr[eIdxNext].c;
+      const rawPct = ((eP - sP) / sP) * 100 * sign;
+      let mxR = 0;
+      const arr1 = tCur.arr;
+      for(let j = sIdx; j < arr1.length; j++){
+        const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
+        if(mv > mxR) mxR = mv;
+      }
+      const arr2 = tNext.arr;
+      for(let j = 0; j <= eIdxNext; j++){
+        const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+        if(mv > mxR) mxR = mv;
+      }
+      trades.push({ yr, pct: rawPct, rise: mxR });
     }
-    if(!ePt || sub.length < 2) return;
-
-    const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
-    let mxR = 0;
-    for(let j = 0; j < sub.length; j++){
-      const mv = ((sub[j].c - sPt.c) / sPt.c) * 100 * sign;
-      if(mv > mxR) mxR = mv;
-    }
-    trades.push({ yr, pct: rawPct, rise: mxR });
-  });
+  }
 
   return trades;
 }
@@ -370,34 +405,54 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   if(cycle && cycle !== "all") sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle));
   if(sliceYrs.length < 2) return null;
 
+  const fast = getFastDayTables(pack);
+  const sign = dir === "long" ? 1 : -1;
+
   let best = null;
   for(let shift = -3; shift <= 3; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
     const yrOffset = (baseSDoy >= 334 && sDoy < 30) ? 1 : 0;
+
     for(let dur = minD; dur <= maxD; dur++){
       const eDoy = (sDoy + dur) % 365;
-      const trades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, dir, yrOffset);
-      const cnt = trades.length;
-      if(cnt < 2) continue;
+      let sum = 0, wins = 0, cnt = 0;
 
-      let sum = 0, wins = 0;
-      for(let i = 0; i < cnt; i++){
-        sum += trades[i].pct;
-        if(trades[i].pct > 0) wins++;
+      for(let k = 0; k < sliceYrs.length; k++){
+        const yr = sliceYrs[k] + yrOffset;
+        const tCur = fast[yr];
+        if(!tCur || sDoy > tCur.lastDoy) continue;
+        const sP = tCur.nextC[sDoy];
+        let eP = 0;
+        if(eDoy >= sDoy){
+          if(tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
+          eP = tCur.nextC[eDoy];
+        } else {
+          const tNext = fast[yr + 1];
+          if(!tNext) continue;
+          eP = tNext.nextC[eDoy];
+        }
+        const pct = ((eP - sP) / sP) * 100 * sign;
+        sum += pct;
+        if(pct > 0) wins++;
+        cnt++;
       }
+
+      if(cnt < 2) continue;
       const avgRet = sum / cnt;
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
       if(!best || score > best.score){
-        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, trades, yrOffset };
+        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrOffset };
       }
     }
   }
   if(!best) return null;
 
+  // Extragem trade-urile detaliate (cu Max Rise) DOAR pentru fereastra câștigătoare
+  const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
-  const alpha = calcAlphaMetricsFromTrades(best.trades, recMode, volMode);
+  const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
 
   const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
   const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
@@ -479,7 +534,7 @@ async function runScreener(fetchMissing){
   await yieldFrame();
 
   st.scrResults = [];
-  const CHUNK_SIZE = 180;
+  const CHUNK_SIZE = 65;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
