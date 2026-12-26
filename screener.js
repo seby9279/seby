@@ -412,7 +412,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   let best = null;
   for(let shift = -3; shift <= 3; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
-    const yrOffset = (baseSDoy >= 334 && sDoy < 30) ? 1 : 0;
+    const yrOffset = 0;
 
     for(let dur = minD; dur <= maxD; dur++){
       const eDoy = (sDoy + dur) % 365;
