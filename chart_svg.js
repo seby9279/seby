@@ -113,14 +113,40 @@ function drawSub(trades){
   if(!trades.length){cB.innerHTML="";bB.innerHTML="";return}
   const show4Y = show4YCurveEnabled();
 
-  let cSx=100, cAl=100;
-  const ptsSx=[], ptsAl=[];
-  trades.forEach((t,i)=>{
-    cSx *= (1 + t.pct / 100);
-    cAl *= (1 + (t.pct * (t.volFactor || 1)) / 100);
-    ptsSx.push({x:pad.l+((i+.5)/trades.length)*pw, v:cSx, yr:String(t.yr).slice(2)});
-    ptsAl.push({x:pad.l+((i+.5)/trades.length)*pw, v:cAl});
+  // Construiește seria zilnică continuă pe parcursul tuturor ferestrelor din trades (cu toate fluctuațiile intra-trade)
+  let baseSx = 100, baseAl = 100;
+  const rawPtsSx = [{ v: 100, yr: String(trades[0].yr).slice(2), isStart: true }];
+  const rawPtsAl = [{ v: 100 }];
+
+  trades.forEach(t => {
+    const vf = t.volFactor || 1;
+    const path = (t.pathPcts && t.pathPcts.length >= 2) ? t.pathPcts : [0, t.pct];
+    for(let j = 1; j < path.length; j++){
+      const dayPct = path[j];
+      rawPtsSx.push({
+        v: baseSx * (1 + dayPct / 100),
+        yr: j === 1 ? String(t.yr).slice(2) : null,
+        isStart: j === 1
+      });
+      rawPtsAl.push({
+        v: baseAl * (1 + (dayPct * vf) / 100)
+      });
+    }
+    baseSx *= (1 + t.pct / 100);
+    baseAl *= (1 + (t.pct * vf) / 100);
   });
+
+  const totalPts = Math.max(1, rawPtsSx.length - 1);
+  const ptsSx = rawPtsSx.map((p, idx) => ({
+    x: pad.l + (idx / totalPts) * pw,
+    v: p.v,
+    yr: p.yr,
+    isStart: p.isStart
+  }));
+  const ptsAl = rawPtsAl.map((p, idx) => ({
+    x: pad.l + (idx / totalPts) * pw,
+    v: p.v
+  }));
 
   const allV = show4Y ? [...ptsSx.map(p=>p.v), ...ptsAl.map(p=>p.v)] : ptsSx.map(p=>p.v);
   let mn=Math.min(...allV),mx=Math.max(...allV);
@@ -128,26 +154,37 @@ function drawSub(trades){
   const yC=v=>pad.t+ph-((v-mn)/(mx-mn))*ph;
   let gC="",stC=Math.max(1,Math.round((mx-mn)/4));
   for(let v=Math.ceil(mn/stC)*stC;v<=mx;v+=stC)gC+='<line x1="'+pad.l+'" y1="'+yC(v)+'" x2="'+(W-pad.r)+'" y2="'+yC(v)+'" stroke="#eef2f6"/><text x="'+(pad.l-5)+'" y="'+(yC(v)+3)+'" text-anchor="end" fill="#94a3b8" font-size="9.5">'+v.toFixed(0)+'</text>';
-  const stepLbl=Math.max(1,Math.ceil(ptsSx.length/12));
-  const xLbl=ptsSx.map((p,i)=>i%stepLbl===0?'<text x="'+p.x+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+p.yr+'</text>':"").join("");
+
+  const zeroLineC = (mn < 100 && mx > 100)
+    ? '<line x1="'+pad.l+'" y1="'+yC(100).toFixed(1)+'" x2="'+(W-pad.r)+'" y2="'+yC(100).toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="2,2"/>'
+    : '';
+
+  const yearMarkers = ptsSx.filter(p => p.yr);
+  const stepLblC = Math.max(1, Math.ceil(yearMarkers.length / 10));
+  const xLbl = yearMarkers.map((p, i) => i % stepLblC === 0
+    ? '<text x="'+p.x.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+p.yr+'</text>'
+    : ''
+  ).join("");
+
   const pStrSx=ptsSx.map(p=>p.x.toFixed(1)+","+yC(p.v).toFixed(1)).join(" ");
   const pStrAl=ptsAl.map(p=>p.x.toFixed(1)+","+yC(p.v).toFixed(1)).join(" ");
 
   const cumAlSvg = show4Y
-    ? '<polyline fill="none" stroke="#4f46e5" stroke-width="1.3" stroke-opacity="0.85" points="'+pStrAl+'"/>'
+    ? '<polyline fill="none" stroke="#4f46e5" stroke-width="1.35" stroke-opacity="0.88" points="'+pStrAl+'"/>'
     : '';
 
-  cB.innerHTML='<svg width="'+W+'" height="'+H+'">'+gC+xLbl+
-    '<polyline fill="none" stroke="#009bb0" stroke-width="1.8" points="'+pStrSx+'"/>'+
+  cB.innerHTML='<svg width="'+W+'" height="'+H+'">'+gC+zeroLineC+xLbl+
+    '<polyline fill="none" stroke="#009bb0" stroke-width="1.65" points="'+pStrSx+'"/>'+
     cumAlSvg+'</svg>';
 
+  const stepLblB=Math.max(1,Math.ceil(trades.length/12));
   const bMax=Math.max(5,...trades.map(t=>Math.abs(t.pct)))*1.15,yB=v=>pad.t+ph-((v+bMax)/(2*bMax))*ph,zY=yB(0);
   let gB="",stB=Math.max(1,Math.round(bMax/2));
   for(let v=-stB*2;v<=stB*2;v+=stB)if(Math.abs(v)<=bMax)gB+='<line x1="'+pad.l+'" y1="'+yB(v)+'" x2="'+(W-pad.r)+'" y2="'+yB(v)+'" stroke="'+(v===0?"#cbd5e1":"#eef2f6")+'"/><text x="'+(pad.l-5)+'" y="'+(yB(v)+3)+'" text-anchor="end" fill="#94a3b8" font-size="9.5">'+v+'%</text>';
   const bw=Math.max(4,Math.min(26,(pw/trades.length)*.65));
   const bars=trades.map((t,i)=>{
     const cx=pad.l+((i+.5)/trades.length)*pw,y0=t.pct>=0?yB(t.pct):zY,h=Math.max(1,Math.abs(yB(t.pct)-zY));
-    const lbl=i%stepLbl===0?'<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
+    const lbl=i%stepLblB===0?'<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
     return '<rect x="'+(cx-bw/2)+'" y="'+y0+'" width="'+bw+'" height="'+h+'" fill="'+(t.pct>=0?"#009bb0":"#e0483e")+'" rx="1"/>'+lbl;
   }).join("");
   bB.innerHTML='<svg width="'+W+'" height="'+H+'">'+gB+bars+'</svg>';
