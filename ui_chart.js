@@ -28,7 +28,7 @@ document.getElementById("root").innerHTML = `
   .ctrls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;position:relative}
   .btn{background:#fff;border:1px solid #d5dce6;padding:4px 9px;border-radius:4px;font-size:11.5px;font-weight:600;color:#334155;cursor:pointer}
   .btn:hover{border-color:var(--teal);color:var(--teal)}.btn.act{background:#e6f7f9;border-color:var(--teal);color:var(--teal)}
-  .btn.shrt{background:#fdecec;border-color:var(--red);color:var(--red)}.btn.gry{background:#94a3b8;border-color:#94a3b8;color:#fff}
+  .btn.shrt{background:#fdecec;border-color:var(--red);color:var(--red)}.btn.gry{background:#94a3b8;border-color:var(--red);color:#fff}
   .btn.teal-solid{background:var(--teal);border-color:var(--teal);color:#fff}
   .cyc-strip{display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #d5dce6;border-radius:5px;padding:3px 9px;flex-wrap:wrap}
   .cyc-strip-lbl{font-size:11px;font-weight:600;color:#334155}
@@ -84,7 +84,7 @@ document.getElementById("root").innerHTML = `
   .rec-pill{background:#009bb0;color:#fff;font-weight:800;font-size:10.5px;padding:2px 7px;border-radius:4px;letter-spacing:.3px}
   .rec-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center}
   .rec-box{background:#fff;border-radius:5px;padding:6px 5px;border:1px solid #e2e8f0}
-  .rec-box-avg{margin-top:6px;background:#fff;border-radius:5px;padding:6px 8px;border:1.5px solid #99f6e4;text-align:center}
+  .rec-box-avg{margin-top:6px;background:#fff;border-radius:5px;padding:6px 8px;border-radius:5px;border:1.5px solid #99f6e4;text-align:center}
   .rec-big{font-size:17px;font-weight:800;line-height:1.15;margin:2px 0}
   .rec-prob{font-size:10.5px;font-weight:700;color:#334155;margin-top:2px}
   .pat4y-wrap{margin-top:8px;border-top:1px solid #e2e8f0;padding-top:8px}
@@ -287,7 +287,7 @@ document.getElementById("root").innerHTML = `
           <span id="cSub">Seasonal trend (Real Daily Closes)</span>
           <div style="display:flex;align-items:center;gap:12px">
             <span><i class="dot" style="background:#009bb0"></i><b style="color:#009bb0">Seasonax (Arith.)</b></span>
-            <span><i class="dot" style="background:#4f46e5"></i><b style="color:#4f46e5">4Y Alpha (Quant)</b></span>
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#4f46e5;font-weight:700"><input type="checkbox" id="chkShow4yCurve" onchange="calc()" style="accent-color:#4f46e5;cursor:pointer"> <i class="dot" style="background:#4f46e5;margin-right:0"></i>4Y Alpha (Quant)</label>
             <span id="wLbl" style="color:var(--teal);font-weight:700">01 May – 18 Aug</span>
           </div>
         </div>
