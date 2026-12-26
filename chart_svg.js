@@ -60,7 +60,7 @@ function drawMain(sxArr, alArr, viewAnchor){
   const kStart = (st.sDoy - anchor + 365) % 365;
   const kEnd   = (st.eDoy - anchor + 365) % 365;
   const winLen = (st.eDoy - st.sDoy + 365) % 365;
-  const hasSelection = (st.sDoy !== st.eDoy) && (winLen > 0);
+  const hasSelection = !st.noSelection && (st.sDoy !== st.eDoy) && (winLen > 0);
 
   const defsSvg = '<defs>' +
     '<linearGradient id="fullGradSx" x1="0" y1="0" x2="0" y2="1">' +
@@ -73,7 +73,6 @@ function drawMain(sxArr, alArr, viewAnchor){
   let hi = "";
 
   if(!hasSelection){
-    // Fără perioadă selectată (click simplu pe grafic): umple tot anul cu gradient ca în Seasonax
     const fullAreaSx = lineSx + " L" + ptsSx[ptsSx.length - 1][0].toFixed(1) + "," + (pad.t + ph) + " L" + ptsSx[0][0].toFixed(1) + "," + (pad.t + ph) + " Z";
     baseCurveSvg = '<path d="' + fullAreaSx + '" fill="url(#fullGradSx)"/>' +
       '<path d="' + lineSx + '" fill="none" stroke="#009bb0" stroke-width="1.8"/>';
@@ -107,9 +106,11 @@ function drawMain(sxArr, alArr, viewAnchor){
     const k=Math.max(0,Math.min(364,Math.round(((e.clientX-r.left-pad.l)/pw)*364)));
     const clickedDoy=(anchor + k) % 365;
     st.drag=true;
+    st.dragMoved=false;
     st.anc=clickedDoy;
     st.sDoy=clickedDoy;
     st.eDoy=clickedDoy;
+    st.noSelection=true;
     drawMain(sxArr, alArr, anchor);
   };
   svg.onmousemove=e=>{
@@ -119,7 +120,9 @@ function drawMain(sxArr, alArr, viewAnchor){
     cL.setAttribute("x1",xOf(k));cL.setAttribute("x2",xOf(k));cL.setAttribute("visibility","visible");
     tip.style.display="block";tip.style.left=Math.min(W-180,Math.max(8,mxP+10))+"px";tip.style.top="14px";
     tip.textContent=doyToStr(hoverDoy)+" | SX: "+sxArr[k].toFixed(2)+(show4Y ? (" | 4Y: "+alArr[k].toFixed(2)) : "");
-    if(st.drag){
+    if(st.drag && hoverDoy !== st.anc){
+      st.dragMoved=true;
+      st.noSelection=false;
       if(hoverDoy >= st.anc){
         st.sDoy = st.anc;
         st.eDoy = hoverDoy;
@@ -139,7 +142,8 @@ function drawMain(sxArr, alArr, viewAnchor){
 window.onmouseup=()=>{
   if(st.drag){
     st.drag=false;
-    if(st.sDoy === st.eDoy){
+    if(!st.dragMoved || st.sDoy === st.eDoy){
+      st.noSelection = true;
       st.sDoy = 0;
       st.eDoy = 364;
     }
@@ -147,8 +151,80 @@ window.onmouseup=()=>{
   }
 };
 
+function renderLabeledBarChart(container, items, decimals, clickableMonths){
+  if(!container) return;
+  const W = container.clientWidth || 450;
+  const H = 155;
+  const pad = { l: 38, r: 10, t: 18, b: 22 };
+  const pw = W - pad.l - pad.r;
+  const ph = H - pad.t - pad.b;
+
+  const vals = items.map(it => it.val);
+  const maxPos = Math.max(0.05, ...vals.filter(v => v > 0));
+  const minNeg = Math.min(0, ...vals.filter(v => v < 0));
+  const topVal = maxPos * 1.25;
+  const botVal = minNeg < 0 ? minNeg * 1.32 : 0;
+  const span = Math.max(0.05, topVal - botVal);
+
+  const yOf = v => pad.t + ((topVal - v) / span) * ph;
+  const zY = yOf(0);
+
+  let gridSvg = '<line x1="' + pad.l + '" y1="' + zY.toFixed(1) + '" x2="' + (W - pad.r) + '" y2="' + zY.toFixed(1) + '" stroke="#cbd5e1" stroke-width="1"/>';
+  const topTick = Number(maxPos.toFixed(decimals));
+  if(topTick > 0){
+    const yTop = yOf(topTick);
+    gridSvg += '<line x1="' + pad.l + '" y1="' + yTop.toFixed(1) + '" x2="' + (W - pad.r) + '" y2="' + yTop.toFixed(1) + '" stroke="#eef2f6"/>' +
+      '<text x="' + (pad.l - 5) + '" y="' + (yTop + 3).toFixed(1) + '" text-anchor="end" fill="#94a3b8" font-size="9">' + topTick.toFixed(decimals) + '%</text>';
+  }
+  gridSvg += '<text x="' + (pad.l - 5) + '" y="' + (zY + 3).toFixed(1) + '" text-anchor="end" fill="#94a3b8" font-size="9">0%</text>';
+
+  const slotW = pw / items.length;
+  const bw = Math.max(12, Math.min(54, slotW * 0.66));
+
+  const barsSvg = items.map((it, i) => {
+    const cx = pad.l + (i + 0.5) * slotW;
+    const v = it.val;
+    const isPos = v >= 0;
+    const col = isPos ? "#2da6bc" : "#d94b43";
+    const yVal = yOf(v);
+    const yRect = isPos ? yVal : zY;
+    const hRect = Math.max(1.5, Math.abs(yVal - zY));
+
+    const pctTxt = (v > 0 ? "+" : "") + v.toFixed(decimals) + "%";
+    const yTxt = isPos ? Math.max(11, yRect - 3) : Math.min(H - 18, zY + hRect + 10);
+    const clickAttr = clickableMonths ? (' style="cursor:pointer" onclick="selectMonthFromOverview(' + it.mIdx + ')"') : "";
+
+    return '<g' + clickAttr + '>' +
+      '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yRect.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hRect.toFixed(1) + '" fill="' + col + '" rx="1"/>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + yTxt.toFixed(1) + '" text-anchor="middle" fill="' + (isPos ? "#0e7490" : "#b91c1c") + '" font-size="' + (items.length > 8 ? "8.8" : "9.5") + '" font-weight="700">' + pctTxt + '</text>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#64748b" font-size="9.5">' + it.label + '</text>' +
+    '</g>';
+  }).join("");
+
+  container.innerHTML = '<svg width="' + W + '" height="' + H + '">' + gridSvg + barsSvg + '</svg>';
+}
+
+function drawOverviewBars(stats){
+  const cB = document.getElementById("cumC");
+  const bB = document.getElementById("barC");
+  if(!cB || !bB || !stats) return;
+
+  const cTitle = cB.previousElementSibling;
+  const bTitle = bB.previousElementSibling;
+  if(cTitle) cTitle.textContent = "Average return by weekday (%)";
+  if(bTitle) bTitle.textContent = "Average return by month (%)";
+
+  renderLabeledBarChart(cB, stats.weekdays, 2, false);
+  renderLabeledBarChart(bB, stats.months, 2, true);
+}
+
 function drawSub(trades){
   const cB=document.getElementById("cumC"),bB=document.getElementById("barC");
+  const cTitle = cB?.previousElementSibling;
+  const bTitle = bB?.previousElementSibling;
+  if(cTitle) cTitle.textContent = "Cumulative profit";
+  if(bTitle) bTitle.textContent = "Individual returns";
+
   const W=cB.clientWidth||450,H=155,pad={l:42,r:14,t:12,b:22},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
   if(!trades.length){cB.innerHTML="";bB.innerHTML="";return}
   const show4Y = show4YCurveEnabled();
