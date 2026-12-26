@@ -305,11 +305,11 @@ document.getElementById("root").innerHTML = `
 
         <div class="pat4y-wrap">
           <div class="pat4y-hdr">
-            <span style="font-weight:800;font-size:11px;color:#0f172a">📅 PATTERNS 4 ANI (≤ 3 LUNI)</span>
+            <span style="font-weight:800;font-size:11px;color:#0f172a">📅 PATTERNS DE AZI (4Y • ≤ 3 LUNI)</span>
             <select id="pat4yDirFilter" onchange="renderNext4YPatterns()" style="padding:2px 5px;border:1px solid #cbd5e1;border-radius:4px;font-size:10.5px;font-weight:700;color:#334155">
-              <option value="both" selected>Long + Short</option>
-              <option value="long">Doar Long ▲</option>
-              <option value="short">Doar Short ▼</option>
+              <option value="long" selected>Doar Buy (Long) ▲</option>
+              <option value="both">Buy + Sell</option>
+              <option value="short">Doar Sell (Short) ▼</option>
             </select>
           </div>
           <div class="pat4y-tabs" id="pat4yYearTabs">
