@@ -14,13 +14,21 @@ function show4YCurveEnabled(){
   return !!document.getElementById("chkShow4yCurve")?.checked;
 }
 
-function drawMain(sxArr, alArr, viewAnchor){
+function showSmoothCurveEnabled(){
+  return !!document.getElementById("chkShowSmoothCurve")?.checked;
+}
+
+function drawMain(sxArr, alArr, viewAnchor, smArr){
   const box=document.getElementById("mC"),tip=document.getElementById("tip");
   const W=box.clientWidth||950,H=330,pad={l:42,r:16,t:16,b:28},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
   const anchor = (viewAnchor !== undefined && viewAnchor !== null) ? viewAnchor : 0;
   const show4Y = show4YCurveEnabled();
+  const showSm = showSmoothCurveEnabled() && Array.isArray(smArr) && smArr.length === 365;
 
-  const combined = show4Y ? [...sxArr, ...alArr] : [...sxArr];
+  const combined = [...sxArr];
+  if(show4Y) combined.push(...alArr);
+  if(showSm) combined.push(...smArr);
+
   let mn=Math.min(...combined),mx=Math.max(...combined);
   if(mx-mn<0.5){mx+=1;mn-=1}const mg=(mx-mn)*.08;mn-=mg;mx+=mg;
   const xOf=i=>pad.l+(i/364)*pw,yOf=v=>pad.t+ph-((v-mn)/(mx-mn))*ph;
@@ -43,8 +51,10 @@ function drawMain(sxArr, alArr, viewAnchor){
 
   const ptsSx=sxArr.map((v,i)=>[xOf(i),yOf(v)]);
   const ptsAl=alArr.map((v,i)=>[xOf(i),yOf(v)]);
+  const ptsSm=showSm ? smArr.map((v,i)=>[xOf(i),yOf(v)]) : [];
   const lineSx=buildSmoothPath(ptsSx);
   const lineAl=show4Y ? buildSmoothPath(ptsAl) : "";
+  const lineSm=showSm ? buildSmoothPath(ptsSm) : "";
 
   const kStart = (st.sDoy - anchor + 365) % 365;
   const winLen = (st.eDoy - st.sDoy + 365) % 365;
@@ -64,10 +74,13 @@ function drawMain(sxArr, alArr, viewAnchor){
   const alPathSvg = show4Y
     ? '<path d="'+lineAl+'" fill="none" stroke="#4f46e5" stroke-width="1.4" stroke-opacity="0.82"/>'
     : '';
+  const smPathSvg = showSm
+    ? '<path d="'+lineSm+'" fill="none" stroke="#d97706" stroke-width="1.8" stroke-opacity="0.92"/>'
+    : '';
 
   box.innerHTML='<svg id="mSvg" width="'+W+'" height="'+H+'">'+g+mTicks+
     '<path d="'+lineSx+'" fill="none" stroke="#8ad2dc" stroke-width="1.5"/>'+
-    alPathSvg+
+    alPathSvg+smPathSvg+
     hi+'<line id="cL" x1="0" y1="'+pad.t+'" x2="0" y2="'+(pad.t+ph)+'" stroke="#64748b" stroke-dasharray="3,3" visibility="hidden"/></svg>';
   box.appendChild(tip);
 
@@ -86,8 +99,8 @@ function drawMain(sxArr, alArr, viewAnchor){
     const k=Math.max(0,Math.min(364,Math.round(((mxP-pad.l)/pw)*364)));
     const hoverDoy=(anchor + k) % 365;
     cL.setAttribute("x1",xOf(k));cL.setAttribute("x2",xOf(k));cL.setAttribute("visibility","visible");
-    tip.style.display="block";tip.style.left=Math.min(W-180,Math.max(8,mxP+10))+"px";tip.style.top="14px";
-    tip.textContent=doyToStr(hoverDoy)+" | SX: "+sxArr[k].toFixed(2)+(show4Y ? (" | 4Y: "+alArr[k].toFixed(2)) : "");
+    tip.style.display="block";tip.style.left=Math.min(W-210,Math.max(8,mxP+10))+"px";tip.style.top="14px";
+    tip.textContent=doyToStr(hoverDoy)+" | SX: "+sxArr[k].toFixed(2)+(show4Y ? (" | 4Y: "+alArr[k].toFixed(2)) : "")+(showSm ? (" | Smooth: "+smArr[k].toFixed(2)) : "");
     if(st.drag){
       if(hoverDoy >= st.anc){
         st.sDoy = st.anc;
