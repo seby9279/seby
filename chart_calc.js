@@ -489,8 +489,11 @@ function calc(){
   syncActiveElectionCycleUI(yrs);
   renderCompanyHeader(st.sym);
 
-  document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy);
-  document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " ▾";
+  const durDays = ((st.eDoy - st.sDoy + 365) % 365) + 1;
+  const durMonths = (durDays / 30.4375).toFixed(1) + "m";
+  const rangeTxt = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " (" + durMonths + ")";
+  document.getElementById("wLbl").textContent = rangeTxt;
+  document.getElementById("sW").textContent = rangeTxt + " ▾";
 
   const dispFirstYr = (yrs[0] || 0) + yrOffset;
   const dispLastYr = (yrs[yrs.length - 1] || 0) + yrOffset;
