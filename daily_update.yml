@@ -40,7 +40,7 @@ jobs:
                   if os.path.exists(fn):
                       with open(fn, "r", encoding="utf-8") as f:
                           txt = f.read()
-                      syms += re.findall(r's:"([^"]+)"', txt)
+                      syms += re.findall(r'\bs\s*:\s*"([^"]+)"', txt)
               seen = set()
               out = []
               for s in syms:
@@ -68,8 +68,6 @@ jobs:
               db = load_existing_db(db_file, var_name)
               now_ms = int(time.time() * 1000)
 
-              # Pentru US (S&P 500 + macro), reîmprospătăm toate simbolurile (ultimii 50 ani)
-              # Pentru EU600 și FTSE Intl, reîmprospătăm incremental sau toate dacă lipsește DB
               batch_size = 50
               for i in range(0, len(syms), batch_size):
                   batch = syms[i:i+batch_size]
@@ -109,10 +107,20 @@ jobs:
                           if len(by_yr) >= 2:
                               slim_y = {yr: "|".join(pts) for yr, pts in by_yr.items()}
                               old_entry = db.get(orig_s, {})
+                              mc_val = old_entry.get("mc", 0)
+                              if not mc_val or mc_val <= 0:
+                                  try:
+                                      fi = yf.Ticker(y_s).fast_info
+                                      raw_mc = getattr(fi, "market_cap", None) or (fi.get("marketCap") if isinstance(fi, dict) else 0)
+                                      if raw_mc and raw_mc > 0:
+                                          mc_val = round(float(raw_mc) / 1e9, 1)
+                                  except Exception:
+                                      mc_val = 0
+
                               db[orig_s] = {
                                   "y": slim_y,
                                   "m": old_entry.get("m", {"exchange": "NYSE/NASDAQ" if is_sp500 else "Global", "currency": "USD"}),
-                                  "mc": old_entry.get("mc", 0),
+                                  "mc": mc_val,
                                   "ts": now_ms
                               }
                       except Exception:
