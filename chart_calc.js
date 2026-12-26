@@ -151,6 +151,71 @@ function extractSeasonaxWindow(yr, sDoy, eDoy){
   }
 }
 
+function computeMonthlyAndWeekdayStats(yrs){
+  const sign = st.dir === "short" ? -1 : 1;
+  const monthSums = new Array(12).fill(0);
+  const monthCnts = new Array(12).fill(0);
+  const dowSums = [0, 0, 0, 0, 0]; // Mon..Fri
+  const dowCnts = [0, 0, 0, 0, 0];
+
+  const mStartDoy = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  const mEndDoy   = [30, 58, 89, 119, 150, 180, 211, 242, 272, 303, 333, 364];
+
+  yrs.forEach(yr => {
+    const arr = st.byYear[yr];
+    if(!arr || arr.length < 2) return;
+
+    // 1. Randament mediu pe fiecare lună (Jan - Dec)
+    for(let m = 0; m < 12; m++){
+      const sD = mStartDoy[m];
+      const eD = mEndDoy[m];
+      let sIdx = arr.findIndex(p => p.doy >= sD && p.doy <= eD);
+      if(sIdx === -1) continue;
+      let eIdx = -1;
+      for(let j = arr.length - 1; j >= sIdx; j--){
+        if(arr[j].doy <= eD){ eIdx = j; break; }
+      }
+      if(eIdx > sIdx){
+        const p0 = arr[sIdx].c;
+        const p1 = arr[eIdx].c;
+        if(p0 > 0 && p1 > 0){
+          monthSums[m] += ((p1 - p0) / p0) * 100 * sign;
+          monthCnts[m]++;
+        }
+      }
+    }
+
+    // 2. Randament mediu pe ziua săptămânii (Mon - Fri)
+    for(let i = 1; i < arr.length; i++){
+      const pPrev = arr[i - 1].c;
+      const pCurr = arr[i].c;
+      if(pPrev <= 0 || pCurr <= 0) continue;
+      const d = new Date(Date.UTC(yr, 0, 1 + arr[i].doy));
+      const dow = d.getUTCDay(); // 1=Mon .. 5=Fri
+      if(dow >= 1 && dow <= 5){
+        dowSums[dow - 1] += ((pCurr - pPrev) / pPrev) * 100 * sign;
+        dowCnts[dow - 1]++;
+      }
+    }
+  });
+
+  const months = mNames.map((lbl, idx) => ({
+    label: lbl,
+    mIdx: idx,
+    sDoy: mStartDoy[idx],
+    eDoy: mEndDoy[idx],
+    val: monthCnts[idx] > 0 ? (monthSums[idx] / monthCnts[idx]) : 0
+  }));
+
+  const wdLabels = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const weekdays = wdLabels.map((lbl, idx) => ({
+    label: lbl,
+    val: dowCnts[idx] > 0 ? (dowSums[idx] / dowCnts[idx]) : 0
+  }));
+
+  return { months, weekdays };
+}
+
 function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   const totalYrs = yrs.length;
   const useRec = (recMode !== "off");
@@ -443,6 +508,7 @@ function applyPat4YItem(idx){
   st.sDoy = item.sDoy;
   st.eDoy = item.eDoy;
   st.dir = item.dir;
+  st.noSelection = false;
   st.viewStartDoy = 0;
   st.selectedYrs = new Set(item.yrsUsed);
   st.activeChartCycle = ["elec", "post", "mid", "pre"][item.fYr % 4];
@@ -451,6 +517,15 @@ function applyPat4YItem(idx){
   const bY = document.getElementById("bY");
   if(bY) bY.textContent = st.selectedYrs.size + " years (" + st.activeChartCycle + ") ▾";
   if(typeof renderYearCheckboxes === "function") renderYearCheckboxes();
+  calc();
+}
+
+function selectMonthFromOverview(mIdx){
+  const mStartDoy = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  const mEndDoy   = [30, 58, 89, 119, 150, 180, 211, 242, 272, 303, 333, 364];
+  st.noSelection = false;
+  st.sDoy = mStartDoy[mIdx] || 0;
+  st.eDoy = mEndDoy[mIdx] || 30;
   calc();
 }
 
@@ -478,7 +553,7 @@ function renderNext4YPatterns(){
   }
 
   box.innerHTML = filtered.map(item => {
-    const isAct = (st.sDoy === item.sDoy && st.eDoy === item.eDoy && st.dir === item.dir);
+    const isAct = !st.noSelection && (st.sDoy === item.sDoy && st.eDoy === item.eDoy && st.dir === item.dir);
     const dirTag = item.dir === "long"
       ? '<span style="color:#009bb0;font-weight:800">▲ BUY</span>'
       : '<span style="color:#e0483e;font-weight:800">▼ SELL</span>';
@@ -518,9 +593,13 @@ function calc(){
   syncActiveElectionCycleUI(yrs);
   renderCompanyHeader(st.sym);
 
+  const isDeselected = !!st.noSelection || (st.sDoy === st.eDoy);
+
   const durDays = ((st.eDoy - st.sDoy + 365) % 365) + 1;
   const durMonths = (durDays / 30.4375).toFixed(1) + "m";
-  const rangeTxt = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " (" + durMonths + ")";
+  const rangeTxt = isDeselected
+    ? "01 Jan – 31 Dec (12.0m)"
+    : (doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " (" + durMonths + ")");
   document.getElementById("wLbl").textContent = rangeTxt;
   document.getElementById("sW").textContent = rangeTxt + " ▾";
 
@@ -531,14 +610,18 @@ function calc(){
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  const { sxArr, alArr } = buildContinuous365Series(yrs.map(y => y + yrOffset), viewAnchor, recMode, volMode);
+  const effectiveYrs = yrs.map(y => y + yrOffset);
+  const { sxArr, alArr } = buildContinuous365Series(effectiveYrs, viewAnchor, recMode, volMode);
+
+  const effSDoy = isDeselected ? 0 : st.sDoy;
+  const effEDoy = isDeselected ? 364 : st.eDoy;
 
   const trades = [];
   const totalYrs = yrs.length;
 
   yrs.forEach((baseYr, yrIdx) => {
     const yr = baseYr + yrOffset;
-    const win = extractSeasonaxWindow(yr, st.sDoy, st.eDoy);
+    const win = extractSeasonaxWindow(yr, effSDoy, effEDoy);
     if(!win) return;
     const { sPt, ePt, sub, endYr } = win;
 
@@ -716,5 +799,10 @@ function calc(){
 
   renderNext4YPatterns();
   if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
-  if(typeof drawSub === "function") drawSub(trades);
+  if(isDeselected){
+    const overviewStats = computeMonthlyAndWeekdayStats(effectiveYrs);
+    if(typeof drawOverviewBars === "function") drawOverviewBars(overviewStats);
+  } else {
+    if(typeof drawSub === "function") drawSub(trades);
+  }
 }
