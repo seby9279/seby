@@ -51,14 +51,14 @@ if(localStorage.getItem(AUTH_KEY) === "1"){
 }
 </script>
 
-<script src="profiles.js?v=45"></script>
-<script src="sp500_a.js?v=45"></script>
-<script src="sp500_b.js?v=45"></script>
-<script src="ftse_intl.js?v=45"></script>
-<script src="eu600.js?v=45"></script>
-<script src="sp500_db.js?v=45"></script>
-<script src="intl_db.js?v=45"></script>
-<script src="eu600_db.js?v=45"></script>
+<script src="profiles.js?v=48"></script>
+<script src="sp500_a.js?v=48"></script>
+<script src="sp500_b.js?v=48"></script>
+<script src="ftse_intl.js?v=48"></script>
+<script src="eu600.js?v=48"></script>
+<script src="sp500_db.js?v=48"></script>
+<script src="intl_db.js?v=48"></script>
+<script src="eu600_db.js?v=48"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof INTL_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
@@ -70,15 +70,15 @@ Object.keys(SP500_PRELOADED_DB).forEach(function(k){
   }
 });
 </script>
-<script src="ui_chart.js?v=45"></script>
-<script src="ui_screener.js?v=45"></script>
-<script src="screener.js?v=45"></script>
-<script src="core.js?v=45"></script>
-<script src="chart_ui.js?v=45"></script>
-<script src="chart_calc.js?v=45"></script>
-<script src="chart_svg.js?v=45"></script>
-<script src="screener_tbl.js?v=45"></script>
-<script src="screener_io.js?v=45"></script>
+<script src="ui_chart.js?v=48"></script>
+<script src="ui_screener.js?v=48"></script>
+<script src="screener.js?v=48"></script>
+<script src="core.js?v=48"></script>
+<script src="chart_ui.js?v=48"></script>
+<script src="chart_calc.js?v=48"></script>
+<script src="chart_svg.js?v=48"></script>
+<script src="screener_tbl.js?v=48"></script>
+<script src="screener_io.js?v=48"></script>
 <script>
 (function(){
   const qp = new URLSearchParams(window.location.search);
@@ -134,15 +134,6 @@ Object.keys(SP500_PRELOADED_DB).forEach(function(k){
   if(cvEl) obs.observe(cvEl, { attributes: true, attributeFilter: ["style"] });
   if(tNEl) obs.observe(tNEl, { childList: true, characterData: true, subtree: true });
   syncBrowserTitle();
-
-  // Dacă s-a deschis un simbol din Screener (ex: ?sym=RHM.DE), asigură încărcarea lui imediată în Chart
-  if(initSym && typeof loadLive === "function"){
-    setTimeout(function(){
-      if(typeof switchView === "function") switchView("chart");
-      if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(initSym);
-      loadLive(initSym);
-    }, 60);
-  }
 })();
 </script>
 </body>
