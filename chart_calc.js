@@ -122,10 +122,10 @@ function extractSeasonaxWindow(yr, sDoy, eDoy){
   const arr = st.byYear[yr];
   if(!arr || !arr.length) return null;
   const sIdx = arr.findIndex(p => p.doy >= sDoy);
-  if(sIdx === -1) return null;
-  const sPt = arr[sIdx];
 
   if(eDoy >= sDoy){
+    if(sIdx === -1) return null;
+    const sPt = arr[sIdx];
     let eIdx = arr.findIndex((p, idx) => idx >= sIdx && p.doy >= eDoy);
     if(eIdx === -1) eIdx = arr.length - 1;
     const sub = arr.slice(sIdx, eIdx + 1);
@@ -136,6 +136,16 @@ function extractSeasonaxWindow(yr, sDoy, eDoy){
     if(!nextArr || !nextArr.length) return null;
     let eIdxNext = nextArr.findIndex(p => p.doy >= eDoy);
     if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
+
+    // Dacă 31 Dec pică în weekend și nu există tranzacții >= sDoy în yr, Seasonax intră în prima zi din ianuarie (yr + 1)
+    if(sIdx === -1){
+      if(sDoy < 350) return null;
+      const sub = nextArr.slice(0, eIdxNext + 1);
+      if(sub.length < 2) return null;
+      return { sPt: sub[0], ePt: sub[sub.length - 1], sub, endYr: yr + 1 };
+    }
+
+    const sPt = arr[sIdx];
     const sub = [...arr.slice(sIdx), ...nextArr.slice(0, eIdxNext + 1)];
     if(sub.length < 2) return null;
     return { sPt, ePt: sub[sub.length - 1], sub, endYr: yr + 1 };
