@@ -157,8 +157,6 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   });
 
   const dailyByYear = {};
-  const smoothByYear = {};
-
   Object.keys(st.byYear).forEach(yStr => {
     const arr = st.byYear[yStr];
     if(!arr || !arr.length) return;
@@ -174,29 +172,10 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
       dArr[d] = lastC;
     }
     dailyByYear[Number(yStr)] = dArr;
-
-    const sArr = new Array(365).fill(null);
-    for(let d = 0; d <= arr[0].doy; d++) sArr[d] = arr[0].c;
-    for(let idx = 0; idx < arr.length - 1; idx++){
-      const pA = arr[idx];
-      const pB = arr[idx + 1];
-      const span = pB.doy - pA.doy;
-      if(span <= 0){
-        sArr[pA.doy] = pA.c;
-      } else {
-        for(let step = 0; step <= span; step++){
-          sArr[pA.doy + step] = pA.c + (pB.c - pA.c) * (step / span);
-        }
-      }
-    }
-    const lastPt = arr[arr.length - 1];
-    for(let d = lastPt.doy; d < 365; d++) sArr[d] = lastPt.c;
-    smoothByYear[Number(yStr)] = sArr;
   });
 
   const sxArr = new Array(365).fill(100);
   const alArr = new Array(365).fill(100);
-  const smArr = new Array(365).fill(100);
 
   for(let k = 1; k < 365; k++){
     const prevAbs = anchorDoy + k - 1;
@@ -208,46 +187,32 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
 
     let sumSx = 0, cntSx = 0;
     let sumAl = 0, wSumAl = 0;
-    let sumSm = 0, cntSm = 0;
 
     for(let i = 0; i < totalYrs; i++){
       const yPrev = yrs[i] + prevStep;
       const yCurr = yrs[i] + currStep;
       const dPrev = dailyByYear[yPrev];
       const dCurr = dailyByYear[yCurr];
-      if(dPrev && dCurr){
-        const p0 = dPrev[prevDoy];
-        const p1 = dCurr[currDoy];
-        if(p0 != null && p1 != null && p0 > 0 && p1 > 0){
-          const r = (p1 / p0) - 1;
-          sumSx += r;
-          cntSx++;
-          sumAl += (r * yrVolScale[i]) * wArr[i];
-          wSumAl += wArr[i];
-        }
-      }
+      if(!dPrev || !dCurr) continue;
 
-      const spPrev = smoothByYear[yPrev];
-      const spCurr = smoothByYear[yCurr];
-      if(spPrev && spCurr){
-        const sp0 = spPrev[prevDoy];
-        const sp1 = spCurr[currDoy];
-        if(sp0 != null && sp1 != null && sp0 > 0 && sp1 > 0){
-          sumSm += (sp1 / sp0) - 1;
-          cntSm++;
-        }
+      const p0 = dPrev[prevDoy];
+      const p1 = dCurr[currDoy];
+      if(p0 != null && p1 != null && p0 > 0 && p1 > 0){
+        const r = (p1 / p0) - 1;
+        sumSx += r;
+        cntSx++;
+        sumAl += (r * yrVolScale[i]) * wArr[i];
+        wSumAl += wArr[i];
       }
     }
 
     const avgSx = cntSx > 0 ? (sumSx / cntSx) : 0;
     const avgAl = wSumAl > 0 ? (sumAl / wSumAl) : avgSx;
-    const avgSm = cntSm > 0 ? (sumSm / cntSm) : avgSx;
     sxArr[k] = sxArr[k - 1] * (1 + avgSx);
     alArr[k] = alArr[k - 1] * (1 + avgAl);
-    smArr[k] = smArr[k - 1] * (1 + avgSm);
   }
 
-  return { sxArr, alArr, smArr };
+  return { sxArr, alArr };
 }
 
 function getChartLatestPriceUsd(){
@@ -537,7 +502,7 @@ function calc(){
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  const { sxArr, alArr, smArr } = buildContinuous365Series(yrs.map(y => y + yrOffset), viewAnchor, recMode, volMode);
+  const { sxArr, alArr } = buildContinuous365Series(yrs.map(y => y + yrOffset), viewAnchor, recMode, volMode);
 
   const trades = [];
   const totalYrs = yrs.length;
@@ -720,6 +685,6 @@ function calc(){
   }).join("");
 
   renderNext4YPatterns();
-  if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor, smArr);
+  if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
   if(typeof drawSub === "function") drawSub(trades);
 }
