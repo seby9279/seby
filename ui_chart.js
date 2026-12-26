@@ -53,7 +53,7 @@ document.getElementById("root").innerHTML = `
   .yr-list{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:4px;max-height:84px;overflow-y:auto;padding:2px 0}
   .yr-item{display:inline-flex;align-items:center;gap:3px;cursor:pointer;font-size:11px;min-width:48px;color:#334155}
   .yr-item input{accent-color:#009bb0;cursor:pointer}
-  .grid{display:grid;grid-template-columns:1fr 315px;gap:10px;padding:10px 14px;max-width:1900px;margin:0 auto}
+  .grid{display:grid;grid-template-columns:1fr 330px;gap:10px;padding:10px 14px;max-width:1900px;margin:0 auto}
   @media(max-width:1100px){.grid{grid-template-columns:1fr}}
   .card{background:var(--card);border:1px solid var(--bdr);border-radius:5px;padding:10px 12px}
   .ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11.5px;color:var(--mut);font-weight:500;flex-wrap:wrap;gap:6px}
@@ -70,21 +70,26 @@ document.getElementById("root").innerHTML = `
   .dnav button:hover{background:rgba(0,0,0,.22)}
   .dnav span{font-weight:700;font-size:12px;cursor:pointer;padding:5px 10px;flex:1;text-align:center}
   .dnav span:hover{text-decoration:underline}
-  .donut{display:flex;flex-direction:column;align-items:center;padding:6px 0 4px}.leg{display:flex;gap:12px;font-size:10.5px;margin-top:3px;color:var(--mut)}
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
-  .srow{display:grid;grid-template-columns:1fr 1fr;gap:5px;text-align:center}.srow3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center}
-  .sbox{background:#f8fafc;border:1px solid #edf2f7;border-radius:4px;padding:4px}
-  .sval{font-size:12.5px;font-weight:700;color:var(--teal)}.sval.red{color:var(--red)}.sval.dk{color:#334155;font-size:11.5px}.sval.al{color:var(--alp);font-size:11px;font-weight:700}
-  .slbl{font-size:9px;color:var(--mut);margin-top:1px}.slbl.al{color:#6366f1;font-weight:600}
-  .sttl{font-size:10px;font-weight:700;color:var(--mut);text-align:center;margin:4px 0 3px;border-top:1px solid #f1f5f9;padding-top:3px}
-  .rec-card{margin-top:8px;border:1.5px solid #bae6fd;background:linear-gradient(180deg,#f0fdfa,#f5f7ff);border-radius:6px;padding:9px}
-  .rec-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;padding-bottom:5px;border-bottom:1px solid #e2e8f0}
-  .rec-pill{background:#009bb0;color:#fff;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;letter-spacing:.4px}
+  .rec-card{margin-top:8px;border:1.5px solid #bae6fd;background:linear-gradient(180deg,#f0fdfa,#f5f7ff);border-radius:6px;padding:8px}
+  .rec-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid #e2e8f0}
+  .rec-pill{background:#009bb0;color:#fff;font-weight:800;font-size:10.5px;padding:2px 7px;border-radius:4px;letter-spacing:.3px}
   .rec-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center}
-  .rec-box{background:#fff;border-radius:5px;padding:7px 5px;border:1px solid #e2e8f0}
-  .rec-box-avg{margin-top:6px;background:#fff;border-radius:5px;padding:7px 8px;border:1.5px solid #99f6e4;text-align:center}
-  .rec-big{font-size:19px;font-weight:800;line-height:1.15;margin:2px 0}
-  .rec-prob{font-size:11.5px;font-weight:700;color:#334155;margin-top:2px}
+  .rec-box{background:#fff;border-radius:5px;padding:6px 5px;border:1px solid #e2e8f0}
+  .rec-box-avg{margin-top:6px;background:#fff;border-radius:5px;padding:6px 8px;border:1.5px solid #99f6e4;text-align:center}
+  .rec-big{font-size:17px;font-weight:800;line-height:1.15;margin:2px 0}
+  .rec-prob{font-size:10.5px;font-weight:700;color:#334155;margin-top:2px}
+  .pat4y-wrap{margin-top:8px;border-top:1px solid #e2e8f0;padding-top:8px}
+  .pat4y-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:4px}
+  .pat4y-tabs{display:flex;gap:3px;margin-bottom:7px;flex-wrap:wrap}
+  .p4y-tab{flex:1;padding:4px 4px;font-size:10.5px;font-weight:700;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;border-radius:4px;cursor:pointer;text-align:center}
+  .p4y-tab.act{background:#009bb0;color:#fff;border-color:#009bb0}
+  .pat4y-list{display:flex;flex-direction:column;gap:7px;max-height:560px;overflow-y:auto;padding-right:2px}
+  .pat4y-item{background:#fff;border:1px solid #dfe4ec;border-radius:5px;padding:7px 8px 6px;cursor:pointer;transition:all .15s;text-align:center}
+  .pat4y-item:hover{border-color:#009bb0;background:#f0fdfa;transform:translateY(-1px);box-shadow:0 3px 8px rgba(0,155,176,.12)}
+  .pat4y-item.active-pat{border:1.5px solid #009bb0;background:#e6f7f9}
+  .pat4y-date{font-size:12px;font-weight:700;color:#009bb0;margin-top:3px}
+  .pat4y-meta{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:#475569;margin-top:4px;padding-top:4px;border-top:1px dashed #e2e8f0}
   .badge{font-size:11px;padding:3px 8px;border-radius:4px;background:#dcfce7;color:#166534;font-weight:600}
   .scr-view{display:block}.scr-banner{background:linear-gradient(90deg,#00899c,#00a6bc);color:#fff;padding:18px 24px}
   .scr-banner h2{font-size:19px;font-weight:600;margin-bottom:4px}.scr-banner p{font-size:12px;opacity:.92}
@@ -273,65 +278,48 @@ document.getElementById("root").innerHTML = `
             <button class="btn-cancel" style="padding:5px 14px" onclick="closePatPop()">Cancel</button>
           </div>
         </div>
-        <div class="donut">
-          <svg width="88" height="88" viewBox="0 0 36 36">
-            <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#cbd5e1" stroke-width="4.6"/>
-            <path id="dA" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#009bb0" stroke-width="4.6" stroke-dasharray="0,100"/>
-            <text x="18" y="20.5" text-anchor="middle" font-size="6.8" font-weight="bold" fill="#1e293b" id="dT">0%</text>
-          </svg>
-          <div class="leg"><span><i class="dot" style="background:#009bb0"></i><b id="wP">0%</b> Pattern</span><span><i class="dot" style="background:#cbd5e1"></i><b id="lP">100%</b> Rest</span></div>
-        </div>
-        <div class="srow">
-          <div class="sbox"><div class="sval" id="kAnn">+0.00%</div><div class="slbl">Annualized return</div><div class="sval al" id="k4Ann">+0.00%</div><div class="slbl al">4Y Annualized</div></div>
-          <div class="sbox"><div class="sval" id="kWin">0.00%</div><div class="slbl">Win rate</div><div class="sval al" id="k4Win">0.00%</div><div class="slbl al">4Y Hit / Win</div></div>
-        </div>
-        <div class="sttl">Return</div>
-        <div class="srow">
-          <div class="sbox"><div class="sval" id="kAvg">+0.00%</div><div class="slbl">Average return</div><div class="sval al" id="k4Avg">+0.00%</div><div class="slbl al">4Y Average</div><div class="sval" id="kAG" style="font-size:11px;margin-top:2px">+0.00%</div><div class="slbl">Annualized gain</div><div class="sval al" id="k4AG">+0.00%</div><div class="slbl al">4Y Ann. gain</div></div>
-          <div class="sbox"><div class="sval" id="kMed">+0.00%</div><div class="slbl">Median return</div><div class="sval al" id="k4Med">+0.00%</div><div class="slbl al">4Y Median</div><div class="sval" id="kAL" style="font-size:11px;margin-top:2px">+0.00%</div><div class="slbl">Annualized loss</div><div class="sval al" id="k4AL">+0.00%</div><div class="slbl al">4Y Ann. loss</div></div>
-        </div>
-        <div class="sttl">Profit</div>
-        <div class="srow">
-          <div class="sbox"><div class="sval" id="kTot">+0.00</div><div class="slbl">Total profit</div><div class="sval al" id="k4Tot">+0.00</div><div class="slbl al">4Y Total</div></div>
-          <div class="sbox"><div class="sval" id="kAvP">+0.00</div><div class="slbl">Average profit</div><div class="sval al" id="k4AvP">+0.00</div><div class="slbl al">4Y Average</div></div>
-        </div>
-        <div class="sttl">Gains / Losses</div>
-        <div class="srow">
-          <div class="sbox"><div class="sval" id="kGn">0</div><div class="slbl">Gains</div><div class="sval al" id="k4Gn">0</div><div class="slbl al">4Y Gains</div><div class="sval" id="kAvG" style="font-size:11px">+0.00%</div><div class="slbl">Avg gain</div><div class="sval al" id="k4AvG">+0.00%</div><div class="slbl al">4Y Avg gain</div><div class="sval" id="kMxG" style="font-size:11px">+0.00%</div><div class="slbl">Max profit</div><div class="sval al" id="k4MxG">+0.00%</div><div class="slbl al">4Y Max profit</div></div>
-          <div class="sbox"><div class="sval red" id="kLs">0</div><div class="slbl">Losses</div><div class="sval al" id="k4Ls">0</div><div class="slbl al">4Y Losses</div><div class="sval red" id="kAvL" style="font-size:11px">-0.00%</div><div class="slbl">Avg loss</div><div class="sval al" id="k4AvL">-0.00%</div><div class="slbl al">4Y Avg loss</div><div class="sval red" id="kMxL" style="font-size:11px">-0.00%</div><div class="slbl">Max loss</div><div class="sval al" id="k4MxL">-0.00%</div><div class="slbl al">4Y Max loss</div></div>
-        </div>
-        <div class="sttl">Risk metrics &amp; 4Y Edge</div>
-        <div class="srow3">
-          <div class="sbox"><div class="sval dk" id="kTrd">0</div><div class="slbl">Trades</div></div><div class="sbox"><div class="sval dk" id="kTD">0</div><div class="slbl">Trading days</div></div><div class="sbox"><div class="sval dk" id="kDys">0</div><div class="slbl">Calendar days</div></div>
-          <div class="sbox"><div class="sval dk" id="kVol">0.00%</div><div class="slbl">Volatility</div><div class="sval al" id="k4Vol">0.00%</div><div class="slbl al">4Y Vol.</div></div>
-          <div class="sbox"><div class="sval dk" id="kShp">0.00</div><div class="slbl">Sharpe</div><div class="sval al" id="k4Shp">0.00</div><div class="slbl al">4Y Sharpe</div></div>
-          <div class="sbox"><div class="sval red" id="kDD">-0.00%</div><div class="slbl">Max drop</div><div class="sval al" id="k4DD">-0.00%</div><div class="slbl al">4Y Drop</div></div>
-          <div class="sbox" style="background:#f5f7ff"><div class="sval al" id="kAcQ">+0.00%</div><div class="slbl al">4Y Quant</div></div>
-          <div class="sbox" style="background:#f5f7ff"><div class="sval al" id="kAcV">1.00x</div><div class="slbl al">4Y Factor</div></div>
-          <div class="sbox" style="background:#f5f7ff"><div class="sval al" id="kAcO">0%</div><div class="slbl al">4Y Odds</div></div>
-        </div>
+
         <div class="rec-card">
           <div class="rec-hdr">
-            <span style="font-weight:800;font-size:11px;color:#0f172a">TARGET &amp; PROBABILITY</span>
+            <span style="font-weight:800;font-size:11px;color:#0f172a">AVERAGE RETURN &amp; TARGET</span>
             <span class="rec-pill" id="recDirBadge">▲ BUY (LONG)</span>
           </div>
           <div class="rec-grid">
             <div class="rec-box" style="border-color:#bae6fd">
-              <div style="font-size:10px;font-weight:800;color:#009bb0">SEASONAX TARGET</div>
+              <div style="font-size:10px;font-weight:800;color:#009bb0">AVG RETURN (SX)</div>
               <div class="rec-big" id="recSxPct" style="color:#009bb0">+0.00%</div>
-              <div class="rec-prob" id="recSxProb">Prob: 0% • 0% Hit</div>
+              <div class="rec-prob" id="recSxProb">Win: 0% • Hit: 0%</div>
             </div>
             <div class="rec-box" style="border-color:#c7d2fe;background:#fafaff">
               <div style="font-size:10px;font-weight:800;color:#4f46e5">4Y ALPHA TARGET</div>
               <div class="rec-big" id="rec4yPct" style="color:#4f46e5">+0.00%</div>
-              <div class="rec-prob" id="rec4yProb">Odds: 0% • 0% Hit</div>
+              <div class="rec-prob" id="rec4yProb">Odds: 0% • Hit: 0%</div>
             </div>
           </div>
           <div class="rec-box-avg">
-            <div style="font-size:10px;font-weight:800;color:#0f766e">COMBINED TARGET (AVG)</div>
+            <div style="font-size:10px;font-weight:800;color:#0f766e">COMBINED AVG RETURN</div>
             <div class="rec-big" id="recAvgPct" style="color:#0f766e">+0.00%</div>
-            <div class="rec-prob" id="recAvgProb">Avg Prob: 0% • 0% Hit</div>
+            <div class="rec-prob" id="recAvgProb">Avg Prob: 0% • 0 Trades</div>
           </div>
+        </div>
+
+        <div class="pat4y-wrap">
+          <div class="pat4y-hdr">
+            <span style="font-weight:800;font-size:11px;color:#0f172a">📅 PATTERNS 4 ANI (≤ 3 LUNI)</span>
+            <select id="pat4yDirFilter" onchange="renderNext4YPatterns()" style="padding:2px 5px;border:1px solid #cbd5e1;border-radius:4px;font-size:10.5px;font-weight:700;color:#334155">
+              <option value="both" selected>Long + Short</option>
+              <option value="long">Doar Long ▲</option>
+              <option value="short">Doar Short ▼</option>
+            </select>
+          </div>
+          <div class="pat4y-tabs" id="pat4yYearTabs">
+            <button class="p4y-tab act" data-yr="all" onclick="setPat4YYearTab('all')">Toți (4Y)</button>
+            <button class="p4y-tab" data-yr="2027" onclick="setPat4YYearTab(2027)">2027</button>
+            <button class="p4y-tab" data-yr="2028" onclick="setPat4YYearTab(2028)">2028</button>
+            <button class="p4y-tab" data-yr="2029" onclick="setPat4YYearTab(2029)">2029</button>
+            <button class="p4y-tab" data-yr="2030" onclick="setPat4YYearTab(2030)">2030</button>
+          </div>
+          <div class="pat4y-list" id="pat4yList"></div>
         </div>
       </div>
     </aside>
