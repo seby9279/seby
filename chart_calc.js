@@ -205,10 +205,221 @@ function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
   };
 }
 
+let pat4YSelectedYr = "all";
+let pat4YCachedSym = "";
+let pat4YCachedList = [];
+
+function setPat4YYearTab(yr){
+  pat4YSelectedYr = yr;
+  document.querySelectorAll("#pat4yYearTabs .p4y-tab").forEach(btn => {
+    btn.classList.toggle("act", String(btn.getAttribute("data-yr")) === String(yr));
+  });
+  renderNext4YPatterns();
+}
+
+function buildMiniBarsSVG(pcts){
+  if(!pcts || !pcts.length) return "";
+  const W = 270, H = 44, padX = 8, padY = 4;
+  const maxAbs = Math.max(2, ...pcts.map(v => Math.abs(v)));
+  const zeroY = H * 0.68;
+  const topSpace = zeroY - padY;
+  const botSpace = H - zeroY - padY;
+  const n = pcts.length;
+  const slotW = (W - padX * 2) / n;
+  const barW = Math.max(4, Math.min(20, slotW * 0.68));
+
+  let rects = `<line x1="${padX}" y1="${zeroY.toFixed(1)}" x2="${W - padX}" y2="${zeroY.toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>`;
+  pcts.forEach((v, idx) => {
+    const cx = padX + (idx + 0.5) * slotW;
+    const x = (cx - barW / 2).toFixed(1);
+    if(v >= 0){
+      const h = Math.max(1.5, (v / maxAbs) * topSpace);
+      const y = (zeroY - h).toFixed(1);
+      rects += `<rect x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="#1da1b8" rx="0.8"/>`;
+    } else {
+      const h = Math.max(1.5, (Math.abs(v) / maxAbs) * botSpace);
+      rects += `<rect x="${x}" y="${zeroY.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="#e0483e" rx="0.8"/>`;
+    }
+  });
+  return `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block">${rects}</svg>`;
+}
+
+function computeNext4YPatterns(){
+  if(!st.availYrs || st.availYrs.length < 4) return [];
+  const recMode = document.getElementById("scrAcRec")?.value || "auto";
+  const volMode = document.getElementById("scrAcVol")?.value || "on";
+
+  const futureYears = [2027, 2028, 2029, 2030];
+  const cycNames = { 0: "Election", 1: "Post-Elec", 2: "Midterm", 3: "Pre-Elec" };
+  const results = [];
+
+  futureYears.forEach(fYr => {
+    const mod = fYr % 4;
+    const baseYrs = st.availYrs.slice(-32).filter(y => (y % 4) === mod);
+    if(baseYrs.length < 3) return;
+
+    ["long", "short"].forEach(dir => {
+      const sign = dir === "long" ? 1 : -1;
+      const candidates = [];
+
+      for(let sDoy = 0; sDoy < 365; sDoy += 5){
+        for(let dur = 14; dur <= 90; dur += 7){
+          const eDoy = (sDoy + dur) % 365;
+          const trades = [];
+
+          for(let i = 0; i < baseYrs.length; i++){
+            const yr = baseYrs[i];
+            const arr = st.byYear[yr];
+            if(!arr) continue;
+            const sPt = arr.find(p => p.doy >= sDoy);
+            if(!sPt) continue;
+
+            let ePt = null, sub = [];
+            if(eDoy >= sDoy){
+              sub = arr.filter(p => p.doy >= sDoy && p.doy <= eDoy);
+              ePt = sub[sub.length - 1];
+            } else {
+              const nextArr = st.byYear[yr + 1];
+              if(!nextArr) continue;
+              sub = [...arr.filter(p => p.doy >= sDoy), ...nextArr.filter(p => p.doy <= eDoy)];
+              ePt = sub[sub.length - 1];
+            }
+            if(!ePt || sub.length < 2) continue;
+            const pct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
+            let rise = 0;
+            for(let j = 0; j < sub.length; j++){
+              const mv = ((sub[j].c - sPt.c) / sPt.c) * 100 * sign;
+              if(mv > rise) rise = mv;
+            }
+            trades.push({ yr, pct, rise });
+          }
+
+          if(trades.length < 3) continue;
+          const wins = trades.filter(t => t.pct > 0).length;
+          const winPct = (wins / trades.length) * 100;
+          if(winPct < 65) continue;
+
+          const avgRet = trades.reduce((a, b) => a + b.pct, 0) / trades.length;
+          if(avgRet < 2.5) continue;
+
+          const { qAvgPct } = compute4YAlphaFromSlice(trades, recMode, volMode);
+          const avgTarget = (avgRet + qAvgPct) / 2;
+          const score = avgTarget * Math.pow(winPct / 100, 1.5);
+
+          candidates.push({
+            fYr,
+            cycLabel: cycNames[mod],
+            dir,
+            sDoy,
+            eDoy,
+            dur,
+            sStr: doyToStr(sDoy),
+            eStr: doyToStr(eDoy),
+            avgRet,
+            qAvgPct,
+            avgTarget,
+            winPct,
+            wins,
+            cnt: trades.length,
+            pcts: trades.map(t => t.pct),
+            yrsUsed: trades.map(t => t.yr),
+            score
+          });
+        }
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+      const picked = [];
+      for(let c of candidates){
+        const overlaps = picked.some(p => {
+          const d1 = Math.abs(p.sDoy - c.sDoy);
+          const wrapDist = Math.min(d1, 365 - d1);
+          return wrapDist < 20;
+        });
+        if(!overlaps){
+          picked.push(c);
+          if(picked.length >= 6) break;
+        }
+      }
+      results.push(...picked);
+    });
+  });
+
+  return results.sort((a, b) => {
+    if(a.fYr !== b.fYr) return a.fYr - b.fYr;
+    return a.sDoy - b.sDoy;
+  });
+}
+
+function applyPat4YItem(idx){
+  const item = pat4YCachedList[idx];
+  if(!item) return;
+  st.sDoy = item.sDoy;
+  st.eDoy = item.eDoy;
+  st.dir = item.dir;
+  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+  st.selectedYrs = new Set(item.yrsUsed);
+  st.activeChartCycle = ["elec", "post", "mid", "pre"][item.fYr % 4];
+
+  if(typeof updB === "function") updB();
+  const bY = document.getElementById("bY");
+  if(bY) bY.textContent = st.selectedYrs.size + " years (" + st.activeChartCycle + ") ▾";
+  if(typeof renderYearCheckboxes === "function") renderYearCheckboxes();
+  calc();
+}
+
+function renderNext4YPatterns(){
+  const box = document.getElementById("pat4yList");
+  if(!box) return;
+
+  if(pat4YCachedSym !== st.sym){
+    pat4YCachedSym = st.sym;
+    pat4YCachedList = computeNext4YPatterns();
+  }
+
+  const dirFilter = document.getElementById("pat4yDirFilter")?.value || "both";
+  const filtered = pat4YCachedList
+    .map((item, origIdx) => ({ ...item, origIdx }))
+    .filter(item => {
+      const yrOk = (pat4YSelectedYr === "all") || (Number(item.fYr) === Number(pat4YSelectedYr));
+      const dirOk = (dirFilter === "both") || (item.dir === dirFilter);
+      return yrOk && dirOk;
+    });
+
+  if(!filtered.length){
+    box.innerHTML = `<div style="padding:14px;text-align:center;color:#64748b;font-size:11px">Nu s-au găsit pattern-uri ≤ 3 luni cu Win ≥ 65% pentru filtrul selectat.</div>`;
+    return;
+  }
+
+  box.innerHTML = filtered.map(item => {
+    const isAct = (st.sDoy === item.sDoy && st.eDoy === item.eDoy && st.dir === item.dir);
+    const dirTag = item.dir === "long"
+      ? `<span style="color:#009bb0;font-weight:800">▲ LONG</span>`
+      : `<span style="color:#e0483e;font-weight:800">▼ SHORT</span>`;
+    const retCol = item.avgTarget >= 0 ? "#009bb0" : "#e0483e";
+
+    return `
+      <div class="pat4y-item${isAct ? " active-pat" : ""}" onclick="applyPat4YItem(${item.origIdx})" title="Click pentru a încărca acest pattern în grafic">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;margin-bottom:2px">
+          <span style="background:#eef2ff;color:#3730a3;font-weight:800;padding:1px 5px;border-radius:3px">${item.fYr} • ${item.cycLabel}</span>
+          ${dirTag}
+          <span style="color:#64748b;font-weight:600">${item.dur}d (${(item.dur/30.4).toFixed(1)}m)</span>
+        </div>
+        ${buildMiniBarsSVG(item.pcts)}
+        <div class="pat4y-date">${item.sStr} – ${item.eStr}</div>
+        <div class="pat4y-meta">
+          <span>Avg: <b style="color:${retCol}">${fmtPct(item.avgRet)}</b></span>
+          <span>4Y: <b style="color:#4f46e5">${fmtPct(item.qAvgPct)}</b></span>
+          <span>Win: <b>${Math.round(item.winPct)}%</b> (${item.wins}/${item.cnt})</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
 function calc(){
   if(!st.availYrs || !st.availYrs.length) return;
   const yrs = [...st.selectedYrs].sort((a, b) => a - b);
-  const wLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
 
   if(st.viewStartDoy === undefined || st.viewStartDoy === null){
     st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
@@ -303,43 +514,13 @@ function calc(){
 
   const pcts = trades.map(t => t.pct);
   const wins = trades.filter(t => t.pct > 0);
-  const losses = trades.filter(t => t.pct <= 0);
   const avgPct = n ? pcts.reduce((a, b) => a + b, 0) / n : 0;
-  const sortedP = [...pcts].sort((a, b) => a - b);
-  const medPct = n ? (n % 2 ? sortedP[(n - 1) / 2] : (sortedP[n / 2 - 1] + sortedP[n / 2]) / 2) : 0;
   const winRate = n ? (wins.length / n) * 100 : 0;
-  const annRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + avgPct / 100), 365 / wLen) - 1) * 100 : 0;
-  const avgGain = wins.length ? wins.reduce((a, b) => a + b.pct, 0) / wins.length : 0;
-  const avgLoss = losses.length ? losses.reduce((a, b) => a + b.pct, 0) / losses.length : 0;
-  const annGain = wLen > 0 && wins.length ? (Math.pow(Math.max(0.01, 1 + avgGain / 100), 365 / wLen) - 1) * 100 : 0;
-  const annLoss = wLen > 0 && losses.length ? (Math.pow(Math.max(0.01, 1 + avgLoss / 100), 365 / wLen) - 1) * 100 : 0;
-  const maxGain = wins.length ? Math.max(...wins.map(t => t.pct)) : 0;
-  const maxLoss = losses.length ? Math.min(...losses.map(t => t.pct)) : 0;
-  const totProf = trades.reduce((a, b) => a + b.prof, 0);
-  const avgProf = n ? totProf / n : 0;
-  const avgTD = n ? Math.round(trades.reduce((a, b) => a + b.td, 0) / n) : 0;
-  const maxDrop = n ? Math.min(...trades.map(t => t.drop)) : 0;
-  const stdDev = n > 1 ? Math.sqrt(pcts.reduce((a, b) => a + Math.pow(b - avgPct, 2), 0) / (n - 1)) : 0;
-  const sharpe = stdDev > 0 ? (avgPct / stdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
 
   const wSumTotal = trades.reduce((a, b) => a + b.wRec, 0);
   const weightedRealAvg = wSumTotal > 0 ? trades.reduce((a, b) => a + b.pct * b.wRec, 0) / wSumTotal : 0;
   const qAvgPct = weightedRealAvg * avgVolFactor;
   const combinedAvgPct = (avgPct + qAvgPct) / 2;
-
-  const qMedPct = medPct * avgVolFactor;
-  const qAnnRet = wLen > 0 ? (Math.pow(Math.max(0.01, 1 + qAvgPct / 100), 365 / wLen) - 1) * 100 : 0;
-  const qAvgGain = avgGain * avgVolFactor;
-  const qAvgLoss = avgLoss * avgVolFactor;
-  const qAnnGain = wLen > 0 && wins.length ? (Math.pow(Math.max(0.01, 1 + qAvgGain / 100), 365 / wLen) - 1) * 100 : 0;
-  const qAnnLoss = wLen > 0 && losses.length ? (Math.pow(Math.max(0.01, 1 + qAvgLoss / 100), 365 / wLen) - 1) * 100 : 0;
-  const qMaxGain = maxGain * avgVolFactor;
-  const qMaxLoss = maxLoss * avgVolFactor;
-  const qTotProf = totProf * avgVolFactor;
-  const qAvgProf = avgProf * avgVolFactor;
-  const qMaxDrop = maxDrop * avgVolFactor;
-  const qStdDev = stdDev * avgVolFactor;
-  const qSharpe = qStdDev > 0 ? (qAvgPct / qStdDev) * Math.sqrt(365 / Math.max(1, wLen)) : 0;
 
   let hitCount4y = 0;
   let hitCountSx = 0;
@@ -385,59 +566,6 @@ function calc(){
   const realOdds = n > 0 ? ((rawProb * n + 50 * 2) / (n + 2)) : 0;
 
   const setTxt = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
-  const patPct = (wLen / 365) * 100;
-  setTxt("dT", Math.round(winRate) + "%");
-  setTxt("wP", patPct.toFixed(2) + "%");
-  setTxt("lP", (100 - patPct).toFixed(2) + "%");
-  const dA = document.getElementById("dA");
-  if(dA) dA.setAttribute("stroke-dasharray", patPct.toFixed(1) + ",100");
-
-  setTxt("kAnn", fmtPct(annRet));
-  setTxt("kWin", winRate.toFixed(2) + "%");
-  setTxt("k4Ann", fmtPct(qAnnRet) + " (4Y)");
-  setTxt("k4Win", qHitRate.toFixed(2) + "% Hit");
-
-  setTxt("kAvg", fmtPct(avgPct));
-  setTxt("kMed", fmtPct(medPct));
-  setTxt("kAG", fmtPct(annGain));
-  setTxt("kAL", fmtPct(annLoss));
-  setTxt("k4Avg", fmtPct(qAvgPct));
-  setTxt("k4Med", fmtPct(qMedPct));
-  setTxt("k4AG", fmtPct(qAnnGain));
-  setTxt("k4AL", fmtPct(qAnnLoss));
-
-  setTxt("kTot", (totProf >= 0 ? "+" : "") + totProf.toFixed(2));
-  setTxt("kAvP", (avgProf >= 0 ? "+" : "") + avgProf.toFixed(2));
-  setTxt("k4Tot", (qTotProf >= 0 ? "+" : "") + qTotProf.toFixed(2));
-  setTxt("k4AvP", (qAvgProf >= 0 ? "+" : "") + qAvgProf.toFixed(2));
-
-  setTxt("kGn", wins.length);
-  setTxt("kLs", losses.length);
-  setTxt("kAvG", fmtPct(avgGain));
-  setTxt("kAvL", fmtPct(avgLoss));
-  setTxt("kMxG", fmtPct(maxGain));
-  setTxt("kMxL", fmtPct(maxLoss));
-
-  setTxt("k4Gn", wins.length);
-  setTxt("k4Ls", losses.length);
-  setTxt("k4AvG", fmtPct(qAvgGain));
-  setTxt("k4AvL", fmtPct(qAvgLoss));
-  setTxt("k4MxG", fmtPct(qMaxGain));
-  setTxt("k4MxL", fmtPct(qMaxLoss));
-
-  setTxt("kTrd", n);
-  setTxt("kTD", avgTD);
-  setTxt("kDys", wLen);
-  setTxt("kVol", stdDev.toFixed(2) + "%");
-  setTxt("kShp", sharpe.toFixed(2));
-  setTxt("kDD", fmtPct(maxDrop));
-
-  setTxt("k4Vol", qStdDev.toFixed(2) + "%");
-  setTxt("k4Shp", qSharpe.toFixed(2));
-  setTxt("k4DD", fmtPct(qMaxDrop));
-  setTxt("kAcQ", fmtPct(qAvgPct));
-  setTxt("kAcV", avgVolFactor.toFixed(2) + "x");
-  setTxt("kAcO", Math.round(realOdds) + "%");
 
   const recBadge = document.getElementById("recDirBadge");
   if(recBadge){
@@ -449,14 +577,14 @@ function calc(){
     sxPctEl.textContent = fmtPct(avgPct);
     sxPctEl.style.color = avgPct >= 0 ? "#009bb0" : "#e0483e";
   }
-  setTxt("recSxProb", "Prob: " + Math.round(winRate) + "% • " + Math.round(sxHitRate) + "% Hit");
+  setTxt("recSxProb", "Win: " + Math.round(winRate) + "% • Hit: " + Math.round(sxHitRate) + "%");
 
   const a4PctEl = document.getElementById("rec4yPct");
   if(a4PctEl){
     a4PctEl.textContent = fmtPct(qAvgPct);
     a4PctEl.style.color = qAvgPct >= 0 ? "#4f46e5" : "#e0483e";
   }
-  setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • " + Math.round(qHitRate) + "% Hit");
+  setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • Hit: " + Math.round(qHitRate) + "%");
 
   const lastPriceUsd = getChartLatestPriceUsd();
   const usdToEur = getChartUsdToEurRate();
@@ -472,8 +600,7 @@ function calc(){
     combPctEl.style.color = combinedAvgPct >= 0 ? "#0f766e" : "#e0483e";
   }
   const combProb = Math.round((winRate + realOdds) / 2);
-  const combHit = Math.round((sxHitRate + qHitRate) / 2);
-  setTxt("recAvgProb", "Avg Prob: " + combProb + "% • " + combHit + "% Hit" + (curPriceEur > 0 ? (" • Azi: " + curPriceEur.toFixed(2) + " €") : ""));
+  setTxt("recAvgProb", "Prob: " + combProb + "% • " + n + " Trades" + (curPriceEur > 0 ? (" • Azi: " + curPriceEur.toFixed(2) + " €") : ""));
 
   document.getElementById("tB").innerHTML = trades.map(t => {
     const cls = t.pct >= 0 ? "pos" : "neg";
@@ -495,8 +622,12 @@ function calc(){
     }
 
     return `<tr>
-      <td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td>
-      <td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td>
+      <td>${t.sDt}</td>
+      <td>${t.sP.toFixed(2)}</td>
+      <td>${t.eDt}</td>
+      <td>${t.eP.toFixed(2)}</td>
+      <td class="pos">${fmtPct(t.rise)}</td>
+      <td class="neg">${fmtPct(t.drop)}</td>
       <td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
       <td class="${cls}">${fmtPct(t.pct)}</td>
       <td class="td-sx">${sxHitBadge}</td>
@@ -505,6 +636,7 @@ function calc(){
     </tr>`;
   }).join("");
 
+  renderNext4YPatterns();
   if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
   if(typeof drawSub === "function") drawSub(trades);
 }
