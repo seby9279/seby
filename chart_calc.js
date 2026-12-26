@@ -665,7 +665,7 @@ function calc(){
         : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (' + tgtTxt + ')</span>';
     }
 
-    return '<tr><td>' + t.sDt + '</td><td>' + fmtPriceVal(t.sP) + '</td><td>' + t.eDt + '</td><td>' + fmtPriceVal(t.eP) + '</td><td class="pos">' + fmtPct(t.rise) + '</td><td class="neg">' + fmtPct(t.drop) + '</td><td class="' + cls + '">' + (t.prof >= 0 ? "+" : "") + fmtPriceVal(t.prof) + '</td><td class="' + cls + '">' + fmtPct(t.pct) + '</td><td class="td-sx">' + sxHitBadge + '</td><td class="td-al" style="color:#4f46e5;font-weight:600">' + t.volFactor.toFixed(2) + 'x</td><td class="td-al">' + hitBadge + '</td></tr>';
+    return '<tr><td>' + t.sDt + '</td><td>' + fmtPriceVal(t.sP) + '</td><td>' + t.eDt + '</td><td>' + fmtPriceVal(t.eP) + '</td><td class="pos">' + fmtPct(t.rise) + '</td><td class="neg">' + fmtPct(t.drop) + '</td><td class="' + cls + '">' + (t.prof >= 0 ? "+" : "") + fmtPriceVal(t.prof) + '</td><td class="' + cls + '"><b>' + fmtPct(t.pct) + '</b></td><td class="td-sx">' + sxHitBadge + '</td><td class="td-al" style="color:#4f46e5;font-weight:600">' + t.volFactor.toFixed(2) + 'x</td><td class="td-al">' + hitBadge + '</td></tr>';
   }).join("");
 
   renderNext4YPatterns();
