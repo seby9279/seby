@@ -49,15 +49,20 @@ function checkAuth(){
 if(localStorage.getItem(AUTH_KEY) === "1"){
   unlockApp();
 }
+
+// Versiune zilnică automată pentru bazele de date (previne cache-ul vechi după update-urile nocturne)
+window.DAILY_DB_VER = new Date().toISOString().slice(0, 10);
 </script>
 
-<script src="profiles.js?v=49"></script>
-<script src="sp500_a.js?v=49"></script>
-<script src="sp500_b.js?v=49"></script>
-<script src="ftse_intl.js?v=49"></script>
-<script src="eu600.js?v=49"></script>
-<script src="sp500_db.js?v=49"></script>
-<script src="eu600_db.js?v=49"></script>
+<script src="profiles.js?v=50"></script>
+<script src="sp500_a.js?v=50"></script>
+<script src="sp500_b.js?v=50"></script>
+<script src="ftse_intl.js?v=50"></script>
+<script src="eu600.js?v=50"></script>
+<script>
+document.write('<script src="sp500_db.js?v=' + window.DAILY_DB_VER + '"><\/script>');
+document.write('<script src="eu600_db.js?v=' + window.DAILY_DB_VER + '"><\/script>');
+</script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
@@ -70,7 +75,7 @@ window.ensureIntlDbLoaded = function(){
   }
   window._intlDbPromise = new Promise(function(resolve){
     const s = document.createElement("script");
-    s.src = "intl_db.js?v=49";
+    s.src = "intl_db.js?v=" + window.DAILY_DB_VER;
     s.async = true;
     s.onload = function(){
       if(typeof INTL_PRELOADED_DB !== "undefined"){
@@ -84,15 +89,15 @@ window.ensureIntlDbLoaded = function(){
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=49"></script>
-<script src="ui_screener.js?v=49"></script>
-<script src="screener.js?v=49"></script>
-<script src="core.js?v=49"></script>
-<script src="chart_ui.js?v=49"></script>
-<script src="chart_calc.js?v=49"></script>
-<script src="chart_svg.js?v=49"></script>
-<script src="screener_tbl.js?v=49"></script>
-<script src="screener_io.js?v=49"></script>
+<script src="ui_chart.js?v=50"></script>
+<script src="ui_screener.js?v=50"></script>
+<script src="screener.js?v=50"></script>
+<script src="core.js?v=50"></script>
+<script src="chart_ui.js?v=50"></script>
+<script src="chart_calc.js?v=50"></script>
+<script src="chart_svg.js?v=50"></script>
+<script src="screener_tbl.js?v=50"></script>
+<script src="screener_io.js?v=50"></script>
 <script>
 (function(){
   const qp = new URLSearchParams(window.location.search);
@@ -102,7 +107,6 @@ window.ensureIntlDbLoaded = function(){
     hydrateSymbolOnDemand(initSym);
   }
 
-  // Încarcă intl_db.js în fundal după afișarea UI-ului
   setTimeout(function(){
     if(typeof window.ensureIntlDbLoaded === "function") window.ensureIntlDbLoaded();
   }, 1500);
