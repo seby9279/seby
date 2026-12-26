@@ -13,9 +13,27 @@ function getEu600List(){
 }
 
 function getSp500CleanList(){
-  return (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL))
+  const base = (typeof SP500_ALL !== "undefined" && Array.isArray(SP500_ALL))
     ? SP500_ALL.filter(x => x && typeof x === "object" && x.s)
     : [];
+  const intlAll = getIntlList();
+  const seen = new Set();
+  const merged = [];
+  base.forEach(x => {
+    if(!seen.has(x.s)){
+      seen.add(x.s);
+      merged.push(x);
+    }
+  });
+  // Completează până la ~500 companii US folosind intrările US din ftse_intl.js
+  intlAll.forEach(x => {
+    const isUs = (x.sec && x.sec.startsWith("US")) || (!x.s.includes(".") && !x.s.includes("/"));
+    if(isUs && !seen.has(x.s) && merged.length < 505){
+      seen.add(x.s);
+      merged.push(x);
+    }
+  });
+  return merged;
 }
 
 function parseRawDbEntry(sym, entry){
@@ -424,7 +442,7 @@ async function runScreener(fetchMissing){
   if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
 
   const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
-  if((mkt === "ftse_all" || mkt === "ftse_intl" || mkt === "all") && typeof window.ensureIntlDbLoaded === "function"){
+  if((mkt === "sp_eu" || mkt === "sp500" || mkt === "ftse_all" || mkt === "ftse_intl" || mkt === "all") && typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
   }
 
