@@ -36,7 +36,7 @@ function getFilteredScreenerRows(){
   const minHit = parseFloat((document.getElementById("scrMin4yHit") || document.getElementById("scrHitFilter"))?.value || "80");
   const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "5", 10);
-  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "50");
+  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "100");
   const maxDiv = parseFloat((document.getElementById("scrMaxDivPct") || document.getElementById("scrMaxDivFilter"))?.value || "25");
   const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
   const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
