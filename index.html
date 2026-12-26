@@ -51,34 +51,48 @@ if(localStorage.getItem(AUTH_KEY) === "1"){
 }
 </script>
 
-<script src="profiles.js?v=48"></script>
-<script src="sp500_a.js?v=48"></script>
-<script src="sp500_b.js?v=48"></script>
-<script src="ftse_intl.js?v=48"></script>
-<script src="eu600.js?v=48"></script>
-<script src="sp500_db.js?v=48"></script>
-<script src="intl_db.js?v=48"></script>
-<script src="eu600_db.js?v=48"></script>
+<script src="profiles.js?v=49"></script>
+<script src="sp500_a.js?v=49"></script>
+<script src="sp500_b.js?v=49"></script>
+<script src="ftse_intl.js?v=49"></script>
+<script src="eu600.js?v=49"></script>
+<script src="sp500_db.js?v=49"></script>
+<script src="eu600_db.js?v=49"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
-if(typeof INTL_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
 
-Object.keys(SP500_PRELOADED_DB).forEach(function(k){
-  if(SP500_PRELOADED_DB[k] && !SP500_PRELOADED_DB[k].m){
-    SP500_PRELOADED_DB[k].m = { exchange: "Global", currency: "USD" };
+window.ensureIntlDbLoaded = function(){
+  if(window._intlDbPromise) return window._intlDbPromise;
+  if(typeof INTL_PRELOADED_DB !== "undefined"){
+    Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
+    return Promise.resolve();
   }
-});
+  window._intlDbPromise = new Promise(function(resolve){
+    const s = document.createElement("script");
+    s.src = "intl_db.js?v=49";
+    s.async = true;
+    s.onload = function(){
+      if(typeof INTL_PRELOADED_DB !== "undefined"){
+        Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
+      }
+      resolve();
+    };
+    s.onerror = function(){ resolve(); };
+    document.body.appendChild(s);
+  });
+  return window._intlDbPromise;
+};
 </script>
-<script src="ui_chart.js?v=48"></script>
-<script src="ui_screener.js?v=48"></script>
-<script src="screener.js?v=48"></script>
-<script src="core.js?v=48"></script>
-<script src="chart_ui.js?v=48"></script>
-<script src="chart_calc.js?v=48"></script>
-<script src="chart_svg.js?v=48"></script>
-<script src="screener_tbl.js?v=48"></script>
-<script src="screener_io.js?v=48"></script>
+<script src="ui_chart.js?v=49"></script>
+<script src="ui_screener.js?v=49"></script>
+<script src="screener.js?v=49"></script>
+<script src="core.js?v=49"></script>
+<script src="chart_ui.js?v=49"></script>
+<script src="chart_calc.js?v=49"></script>
+<script src="chart_svg.js?v=49"></script>
+<script src="screener_tbl.js?v=49"></script>
+<script src="screener_io.js?v=49"></script>
 <script>
 (function(){
   const qp = new URLSearchParams(window.location.search);
@@ -87,6 +101,11 @@ Object.keys(SP500_PRELOADED_DB).forEach(function(k){
     hydrateSymbolOnDemand("EUR/USD");
     hydrateSymbolOnDemand(initSym);
   }
+
+  // Încarcă intl_db.js în fundal după afișarea UI-ului
+  setTimeout(function(){
+    if(typeof window.ensureIntlDbLoaded === "function") window.ensureIntlDbLoaded();
+  }, 1500);
 
   const origRun = window.runScreener;
   let manualTriggered = false;
@@ -110,8 +129,13 @@ Object.keys(SP500_PRELOADED_DB).forEach(function(k){
 
   if(typeof window.loadLive === "function"){
     const origLoadLive = window.loadLive;
-    window.loadLive = function(sym){
-      if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+    window.loadLive = async function(sym){
+      if(typeof hydrateSymbolOnDemand === "function" && !hydrateSymbolOnDemand(sym)){
+        if(typeof window.ensureIntlDbLoaded === "function"){
+          await window.ensureIntlDbLoaded();
+          hydrateSymbolOnDemand(sym);
+        }
+      }
       return origLoadLive.apply(this, arguments);
     };
   }
