@@ -217,7 +217,7 @@ document.getElementById("screenerView").innerHTML = `
               <th class="th-al" style="cursor:pointer" onclick="sortScr('volFactor')">[4Y] Vol. Factor</th>
               <th style="cursor:pointer" onclick="sortScr('months')">Months</th>
               <th style="cursor:pointer" onclick="sortScr('cnt')">Cycles</th>
-              <th class="th-al" style="cursor:pointer;background:#e0f2fe;color:#0369a1" onclick="sortScr('targetPriceEur')" title="Prețul țintă estimat în EUR pe baza Target Avg și a cursului EUR/USD">Target Price (€)</th>
+              <th class="th-al" style="cursor:pointer;background:#e0f2fe;color:#0369a1" onclick="sortScr('targetPriceUsd')" title="Prețul țintă estimat în USD și EUR pe baza Target Avg și a cursului EUR/USD">Target Price ($ / €)</th>
               <th class="th-sx" style="cursor:pointer" onclick="sortScr('annRet')">Annualized return</th>
               <th class="th-sx" style="cursor:pointer" onclick="sortScr('winPct')">Win %</th>
               <th class="th-sx" style="cursor:pointer" onclick="sortScr('wins')">Wins</th>
