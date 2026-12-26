@@ -34,6 +34,41 @@ jobs:
           def date_to_doy(mo, dy):
               return min(364, sum(m_days[:mo-1]) + dy - 1)
 
+          POPULAR_EXTRAS = [
+              "SPY", "QQQ", "DIA",
+              "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CHF",
+              "USD/CAD", "NZD/USD", "EUR/AUD", "GBP/JPY", "EUR/GBP",
+              "XAU/USD", "XAG/USD", "PL=F", "HG=F", "CL=F",
+              "PA=F", "NG=F", "ZC=F", "ZS=F", "ZW=F",
+              "BTC/USD", "ETH/USD", "XRP/USD", "BNB/USD", "SOL/USD",
+              "DOGE/USD", "ADA/USD", "TRX/USD", "AVAX/USD", "LINK/USD",
+              "^GSPC", "^DJI", "^IXIC", "^GDAXI", "^STOXX50E",
+              "^FCHI", "^N225", "^VIX", "DX-Y.NYB"
+          ]
+
+          ALIAS_MAP = {
+              "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X",
+              "AUD/USD": "AUDUSD=X", "USD/CHF": "USDCHF=X", "USD/CAD": "USDCAD=X",
+              "NZD/USD": "NZDUSD=X", "EUR/AUD": "EURAUD=X", "GBP/JPY": "GBPJPY=X",
+              "EUR/GBP": "EURGBP=X", "XAU/USD": "GC=F", "XAG/USD": "SI=F",
+              "BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD", "XRP/USD": "XRP-USD",
+              "BNB/USD": "BNB-USD", "SOL/USD": "SOL-USD", "DOGE/USD": "DOGE-USD",
+              "ADA/USD": "ADA-USD", "TRX/USD": "TRX-USD", "AVAX/USD": "AVAX-USD",
+              "LINK/USD": "LINK-USD"
+          }
+
+          def to_yahoo(s):
+              if s in ALIAS_MAP:
+                  return ALIAS_MAP[s]
+              if s.endswith("/USD"):
+                  return s.replace("/USD", "-USD")
+              if "/" in s:
+                  return s.replace("/", "") + "=X"
+              intl_sufs = (".DE",".PA",".SW",".L",".AS",".MI",".MC",".ST",".CO",".OL",".HE",".BR",".VI",".LS",".IR",".WA",".PR",".BD",".AT",".TO",".AX",".HK",".T",".KS",".TW",".NS",".SA",".MX",".JK",".SI",".BK",".JO",".NYB")
+              if "." in s and not s.endswith(intl_sufs):
+                  return s.replace(".", "-")
+              return s
+
           def extract_symbols(files):
               syms = []
               for fn in files:
@@ -60,7 +95,8 @@ jobs:
               if txt.endswith(";"):
                   txt = txt[:-1]
               try:
-                  return json.loads(txt)
+                  data = json.loads(txt)
+                  return data if isinstance(data, dict) else {}
               except Exception:
                   return {}
 
@@ -71,13 +107,7 @@ jobs:
               batch_size = 50
               for i in range(0, len(syms), batch_size):
                   batch = syms[i:i+batch_size]
-                  y_map = {}
-                  for s in batch:
-                      if s == "XAU/USD": y_s = "GC=F"
-                      elif s == "EUR/USD": y_s = "EURUSD=X"
-                      elif s == "BTC/USD": y_s = "BTC-USD"
-                      else: y_s = s.replace(".", "-") if ("." in s and not any(s.endswith(suf) for suf in [".DE",".PA",".SW",".L",".AS",".MI",".MC",".ST",".CO",".OL",".HE",".BR",".VI",".LS",".IR",".WA",".PR",".BD",".AT",".TO",".AX",".HK",".T",".KS",".TW",".NS",".SA",".MX",".JK",".SI",".BK",".JO"])) else s
-                      y_map[y_s] = s
+                  y_map = {to_yahoo(s): s for s in batch}
 
                   try:
                       df = yf.download(list(y_map.keys()), period="max", interval="1d", group_by="ticker", auto_adjust=True, threads=True, progress=False)
@@ -119,7 +149,7 @@ jobs:
 
                               db[orig_s] = {
                                   "y": slim_y,
-                                  "m": old_entry.get("m", {"exchange": "NYSE/NASDAQ" if is_sp500 else "Global", "currency": "USD"}),
+                                  "m": {"exchange": "NYSE/NASDAQ" if is_sp500 else "Global", "currency": "USD"},
                                   "mc": mc_val,
                                   "ts": now_ms
                               }
@@ -127,12 +157,13 @@ jobs:
                           pass
                   time.sleep(1)
 
+              payload = json.dumps(db, separators=(",", ":"), ensure_ascii=True)
               with open(db_file, "w", encoding="utf-8") as f:
-                  f.write(f"var {var_name} = " + json.dumps(db, separators=(",", ":")) + ";\n")
+                  f.write(f"var {var_name} = {payload};\n")
               print(f"Saved {len(db)} symbols into {db_file}")
 
           sp_syms = extract_symbols(["sp500_a.js", "sp500_b.js"])
-          for extra in ["SPY", "QQQ", "DIA", "XAU/USD", "EUR/USD", "BTC/USD"]:
+          for extra in POPULAR_EXTRAS:
               if extra not in sp_syms:
                   sp_syms.append(extra)
           update_group(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", is_sp500=True)
@@ -151,5 +182,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@github.com"
           git add sp500_db.js eu600_db.js intl_db.js
-          git diff --staged --quiet || git commit -m "Auto-update daily market databases (4-decimal precision)"
+          git diff --staged --quiet || git commit -m "Auto-update daily market databases (clean JSON)"
           git push
