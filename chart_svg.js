@@ -113,7 +113,6 @@ function drawSub(trades){
   if(!trades.length){cB.innerHTML="";bB.innerHTML="";return}
   const show4Y = show4YCurveEnabled();
 
-  // Construiește seria zilnică continuă pe parcursul tuturor ferestrelor din trades (cu toate fluctuațiile intra-trade)
   let baseSx = 100, baseAl = 100;
   const rawPtsSx = [{ v: 100, yr: String(trades[0].yr).slice(2), isStart: true }];
   const rawPtsAl = [{ v: 100 }];
@@ -177,15 +176,31 @@ function drawSub(trades){
     '<polyline fill="none" stroke="#009bb0" stroke-width="1.65" points="'+pStrSx+'"/>'+
     cumAlSvg+'</svg>';
 
+  const bW=bB.clientWidth||W;
+  const bPw=bW-pad.l-pad.r;
   const stepLblB=Math.max(1,Math.ceil(trades.length/12));
-  const bMax=Math.max(5,...trades.map(t=>Math.abs(t.pct)))*1.15,yB=v=>pad.t+ph-((v+bMax)/(2*bMax))*ph,zY=yB(0);
-  let gB="",stB=Math.max(1,Math.round(bMax/2));
-  for(let v=-stB*2;v<=stB*2;v+=stB)if(Math.abs(v)<=bMax)gB+='<line x1="'+pad.l+'" y1="'+yB(v)+'" x2="'+(W-pad.r)+'" y2="'+yB(v)+'" stroke="'+(v===0?"#cbd5e1":"#eef2f6")+'"/><text x="'+(pad.l-5)+'" y="'+(yB(v)+3)+'" text-anchor="end" fill="#94a3b8" font-size="9.5">'+v+'%</text>';
-  const bw=Math.max(4,Math.min(26,(pw/trades.length)*.65));
+  const rawMax=Math.max(2,...trades.map(t=>Math.abs(t.pct)));
+  const niceStep=rawMax<=10?5:(rawMax<=20?10:(rawMax<=50?20:Math.ceil(rawMax/20)*10));
+  const bMax=Math.ceil(rawMax/niceStep)*niceStep;
+  const yB=v=>pad.t+ph-((v+bMax)/(2*bMax))*ph;
+  const zY=yB(0);
+
+  let gB="";
+  for(let v=-bMax;v<=bMax;v+=niceStep){
+    const yPos=yB(v);
+    gB+='<line x1="'+pad.l+'" y1="'+yPos.toFixed(1)+'" x2="'+(bW-pad.r)+'" y2="'+yPos.toFixed(1)+'" stroke="'+(v===0?"#cbd5e1":"#eef2f6")+'"/>'+
+      '<text x="'+(pad.l-6)+'" y="'+(yPos+3.5).toFixed(1)+'" text-anchor="end" fill="#94a3b8" font-size="9.5">'+v+'</text>';
+  }
+
+  const slotW=bPw/trades.length;
+  const bw=Math.max(6,Math.min(72,slotW*0.72));
   const bars=trades.map((t,i)=>{
-    const cx=pad.l+((i+.5)/trades.length)*pw,y0=t.pct>=0?yB(t.pct):zY,h=Math.max(1,Math.abs(yB(t.pct)-zY));
-    const lbl=i%stepLblB===0?'<text x="'+cx+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
-    return '<rect x="'+(cx-bw/2)+'" y="'+y0+'" width="'+bw+'" height="'+h+'" fill="'+(t.pct>=0?"#009bb0":"#e0483e")+'" rx="1"/>'+lbl;
+    const cx=pad.l+(i+0.5)*slotW;
+    const yVal=yB(t.pct);
+    const y0=t.pct>=0?yVal:zY;
+    const h=Math.max(1.5,Math.abs(yVal-zY));
+    const lbl=i%stepLblB===0?'<text x="'+cx.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
+    return '<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+y0.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+(t.pct>=0?"#00a5bb":"#e0483e")+'" rx="0.5"/>'+lbl;
   }).join("");
-  bB.innerHTML='<svg width="'+W+'" height="'+H+'">'+gB+bars+'</svg>';
+  bB.innerHTML='<svg width="'+bW+'" height="'+H+'">'+gB+bars+'</svg>';
 }
