@@ -36,9 +36,45 @@ function renderCompanyHeader(sym){
     "SPY": "SPDR S&P 500 ETF Trust",
     "QQQ": "Invesco QQQ Trust",
     "DIA": "SPDR Dow Jones Industrial Average ETF",
-    "XAU/USD": "Gold Spot / US Dollar",
     "EUR/USD": "Euro / US Dollar",
-    "BTC/USD": "Bitcoin / US Dollar"
+    "GBP/USD": "British Pound / US Dollar",
+    "USD/JPY": "US Dollar / Japanese Yen",
+    "AUD/USD": "Australian Dollar / US Dollar",
+    "USD/CHF": "US Dollar / Swiss Franc",
+    "USD/CAD": "US Dollar / Canadian Dollar",
+    "NZD/USD": "New Zealand Dollar / US Dollar",
+    "EUR/AUD": "Euro / Australian Dollar",
+    "GBP/JPY": "British Pound / Japanese Yen",
+    "EUR/GBP": "Euro / British Pound",
+    "XAU/USD": "Gold Spot / Futures (GC=F)",
+    "XAG/USD": "Silver Spot / Futures (SI=F)",
+    "PL=F": "Platinum Futures",
+    "HG=F": "Copper Futures",
+    "CL=F": "WTI Crude Oil Futures",
+    "PA=F": "Palladium Futures",
+    "NG=F": "Natural Gas Futures",
+    "ZC=F": "Corn Futures",
+    "ZS=F": "Soybeans Futures",
+    "ZW=F": "Wheat Futures",
+    "BTC/USD": "Bitcoin (BTC)",
+    "ETH/USD": "Ethereum (ETH)",
+    "XRP/USD": "XRP (XRP)",
+    "BNB/USD": "BNB (BNB)",
+    "SOL/USD": "Solana (SOL)",
+    "DOGE/USD": "Dogecoin (DOGE)",
+    "ADA/USD": "Cardano (ADA)",
+    "TRX/USD": "TRON (TRX)",
+    "AVAX/USD": "Avalanche (AVAX)",
+    "LINK/USD": "Chainlink (LINK)",
+    "^GSPC": "S&P 500 Index",
+    "^DJI": "Dow Jones Industrial Average",
+    "^IXIC": "NASDAQ Composite / 100",
+    "^GDAXI": "DAX Performance Index",
+    "^STOXX50E": "EURO STOXX 50",
+    "^FCHI": "CAC 40 Index",
+    "^N225": "Nikkei 225 Index",
+    "^VIX": "CBOE Volatility Index (VIX)",
+    "DX-Y.NYB": "U.S. Dollar Index (DXY)"
   };
   if(macroNames[sym]) companyName = macroNames[sym];
 
@@ -58,7 +94,10 @@ function renderCompanyHeader(sym){
   if(tPills){
     const pills = [];
     if(item && item.sec) pills.push("Sector: " + item.sec);
-    if(sym === "XAU/USD" || sym === "EUR/USD" || sym === "BTC/USD") pills.push("Asset: Macro / Spot");
+    if((sym.includes("/") && !sym.endsWith("/USD")) || sym.startsWith("USD/") || sym === "EUR/USD" || sym === "GBP/USD" || sym === "AUD/USD" || sym === "NZD/USD") pills.push("Asset: Currency (FX)");
+    else if(sym.endsWith("=F") || sym === "XAU/USD" || sym === "XAG/USD") pills.push("Asset: Commodity");
+    else if(sym.endsWith("/USD")) pills.push("Asset: Crypto");
+    else if(sym.startsWith("^") || sym === "DX-Y.NYB") pills.push("Asset: Market Index");
     else if(sym === "SPY" || sym === "QQQ" || sym === "DIA") pills.push("Asset: Index ETF");
     else if(euItem) pills.push("Index: STOXX Europe 600");
     else if(ftseItem) pills.push("Index: FTSE All-World");
