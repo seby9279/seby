@@ -285,10 +285,9 @@ document.getElementById("root").innerHTML = `
       <div class="card">
         <div class="ch">
           <span id="cSub">Seasonal trend (Real Daily Closes)</span>
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:12px">
             <span><i class="dot" style="background:#009bb0"></i><b style="color:#009bb0">Seasonax (Arith.)</b></span>
             <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#4f46e5;font-weight:700"><input type="checkbox" id="chkShow4yCurve" onchange="calc()" style="accent-color:#4f46e5;cursor:pointer"> <i class="dot" style="background:#4f46e5;margin-right:0"></i>4Y Alpha (Quant)</label>
-            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#d97706;font-weight:700"><input type="checkbox" id="chkShowSmoothCurve" onchange="calc()" style="accent-color:#d97706;cursor:pointer"> <i class="dot" style="background:#d97706;margin-right:0"></i>Smooth (Interp.)</label>
             <span id="wLbl" style="color:var(--teal);font-weight:700">01 May – 18 Aug</span>
           </div>
         </div>
