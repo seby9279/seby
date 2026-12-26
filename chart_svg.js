@@ -60,16 +60,30 @@ function drawMain(sxArr, alArr, viewAnchor){
   const kStart = (st.sDoy - anchor + 365) % 365;
   const kEnd   = (st.eDoy - anchor + 365) % 365;
   const winLen = (st.eDoy - st.sDoy + 365) % 365;
+  const hasSelection = (st.sDoy !== st.eDoy) && (winLen > 0);
 
+  const defsSvg = '<defs>' +
+    '<linearGradient id="fullGradSx" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#009bb0" stop-opacity="0.22"/>' +
+      '<stop offset="100%" stop-color="#009bb0" stop-opacity="0.03"/>' +
+    '</linearGradient>' +
+  '</defs>';
+
+  let baseCurveSvg = "";
   let hi = "";
-  if(winLen > 0){
+
+  if(!hasSelection){
+    // Fără perioadă selectată (click simplu pe grafic): umple tot anul cu gradient ca în Seasonax
+    const fullAreaSx = lineSx + " L" + ptsSx[ptsSx.length - 1][0].toFixed(1) + "," + (pad.t + ph) + " L" + ptsSx[0][0].toFixed(1) + "," + (pad.t + ph) + " Z";
+    baseCurveSvg = '<path d="' + fullAreaSx + '" fill="url(#fullGradSx)"/>' +
+      '<path d="' + lineSx + '" fill="none" stroke="#009bb0" stroke-width="1.8"/>';
+  } else {
+    baseCurveSvg = '<path d="' + lineSx + '" fill="none" stroke="#8ad2dc" stroke-width="1.5"/>';
     if(kEnd >= kStart){
-      // Perioada rămâne în interiorul axei curente
       hi = renderHighlightSegment(ptsSx, kStart, kEnd, xOf, pad, ph) +
         '<line x1="'+xOf(kStart)+'" y1="'+pad.t+'" x2="'+xOf(kStart)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>' +
         '<line x1="'+xOf(kEnd)+'" y1="'+pad.t+'" x2="'+xOf(kEnd)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>';
     } else {
-      // Perioada iese prin dreapta (ex. Dec) și continuă din stânga (ex. Jan - Feb)
       hi = renderHighlightSegment(ptsSx, kStart, 364, xOf, pad, ph) +
         renderHighlightSegment(ptsSx, 0, kEnd, xOf, pad, ph) +
         '<line x1="'+xOf(kStart)+'" y1="'+pad.t+'" x2="'+xOf(kStart)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>' +
@@ -81,8 +95,8 @@ function drawMain(sxArr, alArr, viewAnchor){
     ? '<path d="'+lineAl+'" fill="none" stroke="#4f46e5" stroke-width="1.4" stroke-opacity="0.82"/>'
     : '';
 
-  box.innerHTML='<svg id="mSvg" width="'+W+'" height="'+H+'">'+g+mTicks+
-    '<path d="'+lineSx+'" fill="none" stroke="#8ad2dc" stroke-width="1.5"/>'+
+  box.innerHTML='<svg id="mSvg" width="'+W+'" height="'+H+'">'+defsSvg+g+mTicks+
+    baseCurveSvg+
     alPathSvg+
     hi+'<line id="cL" x1="0" y1="'+pad.t+'" x2="0" y2="'+(pad.t+ph)+'" stroke="#64748b" stroke-dasharray="3,3" visibility="hidden"/></svg>';
   box.appendChild(tip);
@@ -96,6 +110,7 @@ function drawMain(sxArr, alArr, viewAnchor){
     st.anc=clickedDoy;
     st.sDoy=clickedDoy;
     st.eDoy=clickedDoy;
+    drawMain(sxArr, alArr, anchor);
   };
   svg.onmousemove=e=>{
     const r=svg.getBoundingClientRect(),mxP=e.clientX-r.left;
@@ -121,7 +136,16 @@ function drawMain(sxArr, alArr, viewAnchor){
   svg.onmouseleave=()=>{cL.setAttribute("visibility","hidden");tip.style.display="none"};
 }
 
-window.onmouseup=()=>{if(st.drag){st.drag=false;calc()}};
+window.onmouseup=()=>{
+  if(st.drag){
+    st.drag=false;
+    if(st.sDoy === st.eDoy){
+      st.sDoy = 0;
+      st.eDoy = 364;
+    }
+    calc();
+  }
+};
 
 function drawSub(trades){
   const cB=document.getElementById("cumC"),bB=document.getElementById("barC");
