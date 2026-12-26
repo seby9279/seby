@@ -34,7 +34,7 @@ function parseRawDbEntry(sym, entry){
       if(sep === -1) continue;
       const d = Number(tokens[j].slice(0, sep));
       const c = Number(tokens[j].slice(sep + 1));
-      if(c > 0 && !isNaN(d)) pts.push({ doy: d, c });
+      if(c > 0 && !isNaN(d)) pts.push({ doy: d, dt: doyToStr(d) + " " + yr, c });
     }
     if(pts.length) byYr[yr] = pts;
   }
@@ -42,6 +42,7 @@ function parseRawDbEntry(sym, entry){
   return {
     byYr,
     m: meta,
+    meta,
     mc: Number(entry.mc) || 0,
     exch: meta.exchange || "Global",
     ts: entry.ts || Date.now()
@@ -94,7 +95,7 @@ function populateGlobalSearchDatalist(){
   dl.dataset.ready = "1";
 }
 
-function resolveAndLoadSearch(rawInput){
+async function resolveAndLoadSearch(rawInput){
   const q = (rawInput || "").trim();
   if(!q) return;
   const up = q.toUpperCase();
@@ -108,7 +109,10 @@ function resolveAndLoadSearch(rawInput){
     const byName = allItems.find(x => x.n && x.n.toLowerCase().includes(q.toLowerCase()));
     if(byName) targetSym = byName.s;
   }
-  hydrateSymbolOnDemand(targetSym);
+  if(!hydrateSymbolOnDemand(targetSym) && typeof window.ensureIntlDbLoaded === "function"){
+    await window.ensureIntlDbLoaded();
+    hydrateSymbolOnDemand(targetSym);
+  }
   switchView("chart");
   loadLive(targetSym);
 }
@@ -407,7 +411,6 @@ function yieldFrame(){
 }
 
 async function runScreener(fetchMissing){
-  if(st.dbReady) await st.dbReady;
   if(!fetchMissing && st.scrScanning){
     st.scrStopFlag = true;
     st.scrScanning = false;
@@ -419,6 +422,11 @@ async function runScreener(fetchMissing){
   const yrsEl = document.getElementById("scrYears");
   const cycEl = document.getElementById("scrCycle");
   if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
+
+  const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
+  if((mkt === "ftse_all" || mkt === "ftse_intl" || mkt === "all") && typeof window.ensureIntlDbLoaded === "function"){
+    await window.ensureIntlDbLoaded();
+  }
 
   st.scrScanning = true;
   st.scrStopFlag = false;
@@ -437,14 +445,15 @@ async function runScreener(fetchMissing){
   const yrsCount = parseInt(yrsEl.value || "30", 10);
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
+  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
 
   const universe = getScreenerUniverse();
   const totalUniv = universe.length;
 
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
   if(progBar) progBar.style.display = "block";
-  if(progFill) progFill.style.width = "2%";
-  if(countLbl) countLbl.textContent = `⏳ Caut pattern-uri în ${totalUniv} companii...`;
+  if(progFill) progFill.style.width = "5%";
+  if(countLbl) countLbl.textContent = `⏳ Scanez ${totalUniv} companii...`;
   if(badge){
     badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
     badge.textContent = `⏳ Scanez piața (0 / ${totalUniv})...`;
@@ -452,7 +461,7 @@ async function runScreener(fetchMissing){
   await yieldFrame();
 
   st.scrResults = [];
-  const CHUNK_SIZE = 45;
+  const CHUNK_SIZE = 180;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
@@ -461,6 +470,12 @@ async function runScreener(fetchMissing){
     for(let i = start; i < end; i++){
       const it = universe[i];
       if(!it || !it.s) continue;
+
+      if(minMc > 10){
+        const mcVal = getSymbolMarketCap(it.s);
+        if(mcVal > 0 && mcVal < minMc) continue;
+      }
+
       hydrateSymbolOnDemand(it.s);
       if(hasAnyCache(it.s)){
         const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
@@ -470,8 +485,7 @@ async function runScreener(fetchMissing){
 
     const pctDone = Math.round((end / Math.max(1, totalUniv)) * 100);
     if(progFill) progFill.style.width = pctDone + "%";
-    if(countLbl) countLbl.textContent = `⏳ Caut pattern-uri: ${end} / ${totalUniv} companii scanate (${pctDone}%)...`;
-    if(badge) badge.textContent = `⏳ Scanez piața: ${end} / ${totalUniv} (${pctDone}%) • Găsite: ${st.scrResults.length}`;
+    if(countLbl) countLbl.textContent = `⏳ Scanez: ${end} / ${totalUniv} (${pctDone}%)...`;
     await yieldFrame();
   }
 
