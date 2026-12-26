@@ -3,6 +3,40 @@ const mNames=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov",
 const mFull=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const mDays=[31,28,31,30,31,30,31,31,30,31,30,31];
 
+const YAHOO_ALIAS_MAP = {
+  "EUR/USD": "EURUSD=X",
+  "GBP/USD": "GBPUSD=X",
+  "USD/JPY": "USDJPY=X",
+  "AUD/USD": "AUDUSD=X",
+  "USD/CHF": "USDCHF=X",
+  "USD/CAD": "USDCAD=X",
+  "NZD/USD": "NZDUSD=X",
+  "EUR/AUD": "EURAUD=X",
+  "GBP/JPY": "GBPJPY=X",
+  "EUR/GBP": "EURGBP=X",
+  "XAU/USD": "GC=F",
+  "XAG/USD": "SI=F",
+  "BTC/USD": "BTC-USD",
+  "ETH/USD": "ETH-USD",
+  "XRP/USD": "XRP-USD",
+  "BNB/USD": "BNB-USD",
+  "SOL/USD": "SOL-USD",
+  "DOGE/USD": "DOGE-USD",
+  "ADA/USD": "ADA-USD",
+  "TRX/USD": "TRX-USD",
+  "AVAX/USD": "AVAX-USD",
+  "LINK/USD": "LINK-USD"
+};
+
+function toYahooTicker(sym){
+  if(YAHOO_ALIAS_MAP[sym]) return YAHOO_ALIAS_MAP[sym];
+  if(sym.endsWith("/USD")) return sym.replace("/USD", "-USD");
+  if(sym.includes("/")) return sym.replace("/", "") + "=X";
+  const intlSuffixes = [".DE",".PA",".SW",".L",".AS",".MI",".MC",".ST",".CO",".OL",".HE",".BR",".VI",".LS",".IR",".WA",".PR",".BD",".AT",".TO",".AX",".HK",".T",".KS",".TW",".NS",".SA",".MX",".JK",".SI",".BK",".JO",".NYB"];
+  if(sym.includes(".") && !intlSuffixes.some(suf => sym.endsWith(suf))) return sym.replace(".", "-");
+  return sym;
+}
+
 function doyToStr(doy){
   let d=((doy%365)+365)%365,m=0;
   while(m<11&&d>=mDays[m]){d-=mDays[m];m++}
@@ -59,7 +93,7 @@ let st={
   byYear:{},availYrs:[],selectedYrs:new Set(),
   drStart:{y:2017,m:0,d:1},drEnd:{y:2026,m:11,d:24},
   rows:[],cache:{},scrResults:[],scrScanning:false,scrStopFlag:false,scrPage:1,
-  scrSortCol:"rOdds",scrSortAsc:false,
+  scrSortCol:"qHitRate",scrSortAsc:false,
   apiCallTimestamps:[],
   dbReady:null,
   viewStartDoy:null,
@@ -140,7 +174,6 @@ async function linkDiskDBFile(){
   }catch(e){}
 }
 
-// Pornire instantanee: nu mai parcurgem sincron zeci de MB la boot (hidratarea se face la cerere în <0.1ms)
 st.dbReady = Promise.resolve();
 
 (async ()=>{
@@ -216,10 +249,10 @@ function parseYahooJson(rawTxt){
     byYr[yr].push({doy, dt:label, c:rounded});
   }
   if(Object.keys(byYr).length < 2) return null;
-  return {byYr, meta:{exchange:"NYSE/NASDAQ", currency:"USD"}, ts:Date.now()};
+  return {byYr, meta:{exchange:"Global", currency:"USD"}, ts:Date.now()};
 }
 
-async function fetchWithTimeout(url, ms=5000){
+async function fetchWithTimeout(url, ms=5500){
   const ctrl = new AbortController();
   const id = setTimeout(()=>ctrl.abort(), ms);
   try{
@@ -234,7 +267,7 @@ async function fetchWithTimeout(url, ms=5000){
 }
 
 async function fetchFromFreeWeb(sym){
-  const ySym = sym === "XAU/USD" ? "GC=F" : (sym === "EUR/USD" ? "EURUSD=X" : (sym === "BTC/USD" ? "BTC-USD" : sym.replace(".","-")));
+  const ySym = toYahooTicker(sym);
   const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
   const p2 = Math.floor(Date.now() / 1000);
   const yahooUrl = "https://yahoo.com" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
@@ -244,8 +277,8 @@ async function fetchFromFreeWeb(sym){
 
   try{
     return await Promise.any([
-      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
+      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
+      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
     ]);
   }catch(e){
     return null;
@@ -265,7 +298,7 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
   const pack = await fetchFromFreeWeb(sym);
   if(!pack){
     if(hasAnyCache(sym)) return st.cache[sym];
-    throw new Error("Simbolul " + sym + " nu este în baza de date locală.");
+    throw new Error("Simbolul " + sym + " nu a putut fi încărcat.");
   }
 
   st.cache[sym] = pack;
@@ -292,7 +325,7 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
   try{
     const pack = await fetchSymbolSeries(sym);
     const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a, b) => a - b);
-    st.exch = (pack.meta.exchange || "NYSE/NASDAQ") + " • " + (pack.meta.currency || "USD");
+    st.exch = (pack.meta.exchange || "Global") + " • " + (pack.meta.currency || "USD");
     st.byYear = pack.byYr;
     st.availYrs = validYrs;
     st.activeYearsSpan = activeYrsCnt;
