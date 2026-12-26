@@ -314,10 +314,10 @@ document.getElementById("root").innerHTML = `
           </div>
           <div class="pat4y-tabs" id="pat4yYearTabs">
             <button class="p4y-tab act" data-yr="all" onclick="setPat4YYearTab('all')">Toți (4Y)</button>
+            <button class="p4y-tab" data-yr="2026" onclick="setPat4YYearTab(2026)">2026</button>
             <button class="p4y-tab" data-yr="2027" onclick="setPat4YYearTab(2027)">2027</button>
             <button class="p4y-tab" data-yr="2028" onclick="setPat4YYearTab(2028)">2028</button>
             <button class="p4y-tab" data-yr="2029" onclick="setPat4YYearTab(2029)">2029</button>
-            <button class="p4y-tab" data-yr="2030" onclick="setPat4YYearTab(2030)">2030</button>
           </div>
           <div class="pat4y-list" id="pat4yList"></div>
         </div>
