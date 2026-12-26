@@ -137,7 +137,6 @@ function extractSeasonaxWindow(yr, sDoy, eDoy){
     let eIdxNext = nextArr.findIndex(p => p.doy >= eDoy);
     if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
 
-    // Dacă 31 Dec pică în weekend și nu există tranzacții >= sDoy în yr, Seasonax intră în prima zi din ianuarie (yr + 1)
     if(sIdx === -1){
       if(sDoy < 350) return null;
       const sub = nextArr.slice(0, eIdxNext + 1);
@@ -444,7 +443,7 @@ function applyPat4YItem(idx){
   st.sDoy = item.sDoy;
   st.eDoy = item.eDoy;
   st.dir = item.dir;
-  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+  st.viewStartDoy = 0;
   st.selectedYrs = new Set(item.yrsUsed);
   st.activeChartCycle = ["elec", "post", "mid", "pre"][item.fYr % 4];
 
@@ -506,8 +505,12 @@ function calc(){
   if(!st.availYrs || !st.availYrs.length) return;
   const yrs = [...st.selectedYrs].sort((a, b) => a - b);
 
+  if(st._initJan1Sym !== st.sym){
+    st._initJan1Sym = st.sym;
+    st.viewStartDoy = 0;
+  }
   if(st.viewStartDoy === undefined || st.viewStartDoy === null){
-    st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+    st.viewStartDoy = 0;
   }
   const viewAnchor = st.viewStartDoy;
   const yrOffset = getEffectiveYrOffset();
