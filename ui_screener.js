@@ -53,11 +53,11 @@ document.getElementById("screenerView").innerHTML = `
       <div class="sf-grp">
         <label>Time period ⓘ</label>
         <select id="scrDays" onchange="runScreener(false)">
-          <option value="1-45" selected>1 - 45 days</option>
+          <option value="1-45">1 - 45 days</option>
           <option value="1-60">1 - 60 days</option>
           <option value="1-90">1 - 90 days</option>
           <option value="1-120">1 - 120 days</option>
-          <option value="15-30">15 - 30 days</option>
+          <option value="15-30" selected>15 - 30 days</option>
           <option value="30-60">30 - 60 days</option>
           <option value="45-90">45 - 90 days</option>
           <option value="60-120">60 - 120 days</option>
@@ -110,8 +110,8 @@ document.getElementById("screenerView").innerHTML = `
         <option value="5">&gt;= 5 B$</option>
         <option value="10">&gt;= 10 B$</option>
         <option value="25">&gt;= 25 B$</option>
-        <option value="50" selected>&gt;= 50 B$</option>
-        <option value="100">&gt;= 100 B$</option>
+        <option value="50">&gt;= 50 B$</option>
+        <option value="100" selected>&gt;= 100 B$</option>
         <option value="250">&gt;= 250 B$</option>
         <option value="500">&gt;= 500 B$</option>
       </select>
