@@ -219,7 +219,8 @@ function parseYahooJson(rawTxt){
     if(yr < 1970) continue;
     const doy = dateToDoy(yr,mo,dy), label = String(dy).padStart(2,"0")+" "+mNames[mo-1]+" "+yr;
     if(!byYr[yr]) byYr[yr] = [];
-    byYr[yr].push({doy, dt:label, c:Math.round(close*100)/100});
+    const rounded = close < 10 ? Math.round(close * 10000) / 10000 : Math.round(close * 100) / 100;
+    byYr[yr].push({doy, dt:label, c:rounded});
   }
   if(Object.keys(byYr).length < 2) return null;
   return {byYr, meta:{exchange:"NYSE/NASDAQ", currency:"USD"}, ts:Date.now()};
