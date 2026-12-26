@@ -132,7 +132,7 @@ function renderScreenerTable(){
       <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('volFactor')">[4Y] Vol. Factor${arrow('volFactor')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('months')">Months${arrow('months')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('cyCnt')">Cycles${arrow('cyCnt')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('targetPriceEur')">Target Price (€)${arrow('targetPriceEur')}</th>
+      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('targetPriceUsd')">Target Price ($ / €)${arrow('targetPriceUsd')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('annRet')">Annualized return${arrow('annRet')}</th>
       <th style="cursor:pointer" onclick="toggleScrSort('winPct')">Win %${arrow('winPct')}</th>
       <th>Wins</th>
@@ -147,13 +147,26 @@ function renderScreenerTable(){
   const tbody = document.getElementById("scrTBody");
   if(!tbody) return;
 
+  const usdToEur = (typeof getChartUsdToEurRate === "function")
+    ? getChartUsdToEurRate()
+    : ((typeof getUsdToEurRate === "function") ? getUsdToEurRate() : 0.92);
+  const fmtP = v => (typeof fmtPriceVal === "function") ? fmtPriceVal(v) : (Math.abs(v) < 10 ? v.toFixed(4) : v.toFixed(2));
+
   tbody.innerHTML = slice.map((r, idx) => {
     const cls = r.avgRet >= 0 ? "pos" : "neg";
     const aCls = r.annRet >= 0 ? "pos" : "neg";
     const qCls = (r.quantRet || 0) >= 0 ? "pos" : "neg";
     const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
     const tCls = avgTVal >= 0 ? "pos" : "neg";
-    const tpEurStr = (r.targetPriceEur && r.targetPriceEur > 0) ? (r.targetPriceEur.toFixed(2) + " €") : "—";
+
+    const tpUsd = (r.targetPriceUsd && r.targetPriceUsd > 0)
+      ? r.targetPriceUsd
+      : ((r.targetPriceEur && r.targetPriceEur > 0) ? (r.targetPriceEur / usdToEur) : 0);
+    const tpEur = (r.targetPriceEur && r.targetPriceEur > 0)
+      ? r.targetPriceEur
+      : (tpUsd * usdToEur);
+    const tpStr = tpUsd > 0 ? (fmtP(tpUsd) + " $ / " + fmtP(tpEur) + " €") : "—";
+
     const odds = Math.round(r.rOdds || 0);
     const oddsCol = odds >= 75 ? "#166534" : (odds >= 60 ? "#3730a3" : "#64748b");
     const oddsBg = odds >= 75 ? "#dcfce7" : (odds >= 60 ? "#eef2ff" : "#f1f5f9");
@@ -181,7 +194,7 @@ function renderScreenerTable(){
       <td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor || 1).toFixed(2)}x</td>
       <td style="font-weight:600;color:#0f172a">${monthsVal.toFixed(1)} mo</td>
       <td style="font-weight:600;color:#334155">${cyCnt} cyc</td>
-      <td class="td-al" style="color:#0f766e;font-weight:800"><b>${tpEurStr}</b></td>
+      <td class="td-al" style="color:#0f766e;font-weight:800"><b>${tpStr}</b></td>
       <td class="${aCls}">${fmtPct(r.annRet)}</td>
       <td><b>${r.winPct.toFixed(2)}%</b></td>
       <td>${r.wins} / ${r.cnt}</td>
@@ -194,15 +207,16 @@ function renderScreenerTable(){
 
 function exportScreenerCSV(){
   const rows = getFilteredScreenerRows();
-  let csv = "Rank,Symbol,Instrument,Market Cap (B USD),Average Return %,4Y Alpha Target %,Target Div %,4Y Hit %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Target Price EUR,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
+  let csv = "Rank,Symbol,Instrument,Market Cap (B USD),Average Return %,4Y Alpha Target %,Target Div %,4Y Hit %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Target Price USD,Target Price EUR,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
     rows.map((r,i)=>{
       const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
       const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
       const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
+      const tpUsd = (r.targetPriceUsd && r.targetPriceUsd > 0) ? r.targetPriceUsd.toFixed(2) : "";
       const tpEur = (r.targetPriceEur && r.targetPriceEur > 0) ? r.targetPriceEur.toFixed(2) : "";
       const mcVal = (r.marketCapB && r.marketCapB > 0) ? r.marketCapB.toFixed(2) : "";
       const divVal = Math.round(r.targetDivPct !== undefined ? r.targetDivPct : calcTargetDivergencePct(r));
-      return `${i+1},${r.sym},"${r.name}",${mcVal},${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${divVal},${Math.round(r.qHitRate||0)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${tpEur},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
+      return `${i+1},${r.sym},"${r.name}",${mcVal},${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${divVal},${Math.round(r.qHitRate||0)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${tpUsd},${tpEur},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
     }).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
