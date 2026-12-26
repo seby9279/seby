@@ -142,21 +142,41 @@ function setPresetYrs(n){
   syncCalDropdowns();renderCals();
 }
 function applyDR(){
-  st.selectedYrs=new Set(st.availYrs.filter(y=>y>=st.drStart.y&&y<=st.drEnd.y));
-  document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";
-  renderYearCheckboxes();closeDR();calc();
+  const rangeYrs = st.availYrs.filter(y => y >= st.drStart.y && y <= st.drEnd.y);
+  st.activeYearsSpan = rangeYrs.length;
+  const cyc = st.activeChartCycle || "all";
+  const finalYrs = (cyc === "all")
+    ? rangeYrs
+    : rangeYrs.filter(y => matchesElectionCycle(y, cyc));
+
+  st.selectedYrs = new Set(finalYrs);
+  document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
+  renderYearCheckboxes();
+  closeDR();
+  calc();
 }
 function renderYearCheckboxes(){
-  document.getElementById("yrCheckboxes").innerHTML=[...st.availYrs].reverse().map(y=>`<label class="yr-item"><input type="checkbox" ${st.selectedYrs.has(y)?"checked":""} onchange="toggleYr(${y},this.checked)"> ${y}</label>`).join("");
+  const box = document.getElementById("yrCheckboxes");
+  if(!box) return;
+  box.innerHTML = [...st.availYrs].reverse().map(y =>
+    `<label class="yr-item"><input type="checkbox" value="${y}" ${st.selectedYrs.has(y) ? "checked" : ""} onchange="toggleYr(${y},this.checked)"> ${y}</label>`
+  ).join("");
 }
-function toggleYr(y,chk){
-  if(chk)st.selectedYrs.add(y);else st.selectedYrs.delete(y);
-  document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";calc();
+function toggleYr(y, chk){
+  if(!(st.selectedYrs instanceof Set)) st.selectedYrs = new Set(st.selectedYrs || []);
+  if(chk) st.selectedYrs.add(y);
+  else st.selectedYrs.delete(y);
+  st.activeChartCycle = "custom";
+  document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
+  calc();
 }
 function setAllYrs(all){
-  st.selectedYrs=all?new Set(st.availYrs):new Set();
-  document.getElementById("bY").textContent=st.selectedYrs.size+" years ▾";
-  renderYearCheckboxes();calc();
+  st.selectedYrs = all ? new Set(st.availYrs) : new Set();
+  st.activeChartCycle = all ? "all" : "custom";
+  st.activeYearsSpan = st.availYrs.length;
+  document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
+  renderYearCheckboxes();
+  calc();
 }
 function filterCycle(type){
   st.selectedYrs=new Set(st.availYrs.filter(y=>{
@@ -166,6 +186,7 @@ function filterCycle(type){
     const arr=st.byYear[y];if(!arr||arr.length<2)return false;
     const up=arr[arr.length-1].c>=arr[0].c;return type==="bull"?up:!up;
   }));
+  st.activeChartCycle = (["elec","post","mid","pre"].includes(type)) ? type : "custom";
   document.getElementById("bY").textContent=st.selectedYrs.size+" years ("+type+") ▾";
   renderYearCheckboxes();calc();
 }
