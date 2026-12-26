@@ -5,7 +5,7 @@ document.getElementById("root").innerHTML = `
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:12px;user-select:none;-webkit-text-size-adjust:100%}
   .top{min-height:44px;background:var(--card);border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;padding:5px 16px;gap:10px;flex-wrap:wrap;position:relative;z-index:90}
   .top-l{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .logo{font-weight:800;font-size:17px;color:#0f172a;letter-spacing:-.5px;cursor:pointer}.logo span{color:var(--teal)}
+  .logo{font-weight:800;font-size:16px;color:#0f172a;letter-spacing:-.5px;cursor:pointer;white-space:nowrap}.logo span{color:var(--teal);font-weight:800}
   .nav-tab{background:none;border:none;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;padding:6px 4px;border-bottom:2px solid transparent}
   .nav-tab:hover{color:var(--teal)}.nav-tab.active{color:#0f172a;border-bottom-color:var(--teal)}
   .pop-wrap{position:relative;display:inline-block}
@@ -157,7 +157,7 @@ document.getElementById("root").innerHTML = `
 </style>
 <header class="top">
   <div class="top-l">
-    <div class="logo" onclick="switchView('screener')">season<span>ax</span></div>
+    <div class="logo" onclick="switchView('screener')">Sebastian's <span>Seasonality</span></div>
     <div class="pop-wrap" id="popInstWrap">
       <button class="nav-tab" onclick="togglePopularMenu(event)">Popular Instruments ▾</button>
       <div class="pop-menu" id="popInstMenu">
