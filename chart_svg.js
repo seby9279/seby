@@ -14,6 +14,17 @@ function show4YCurveEnabled(){
   return !!document.getElementById("chkShow4yCurve")?.checked;
 }
 
+function renderHighlightSegment(ptsSx, kA, kB, xOf, pad, ph){
+  if(kB <= kA) return "";
+  const sub = ptsSx.slice(kA, kB + 1);
+  if(sub.length < 2) return "";
+  const subLine = buildSmoothPath(sub);
+  const subArea = subLine + " L" + sub[sub.length - 1][0].toFixed(1) + "," + (pad.t + ph) + " L" + sub[0][0].toFixed(1) + "," + (pad.t + ph) + " Z";
+  return '<rect x="' + xOf(kA) + '" y="' + pad.t + '" width="' + (xOf(kB) - xOf(kA)) + '" height="' + ph + '" fill="rgba(0,155,176,.07)"/>' +
+    '<path d="' + subArea + '" fill="rgba(0,155,176,.16)"/>' +
+    '<path d="' + subLine + '" fill="none" stroke="#009bb0" stroke-width="2.2"/>';
+}
+
 function drawMain(sxArr, alArr, viewAnchor){
   const box=document.getElementById("mC"),tip=document.getElementById("tip");
   const W=box.clientWidth||950,H=330,pad={l:42,r:16,t:16,b:28},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
@@ -47,18 +58,23 @@ function drawMain(sxArr, alArr, viewAnchor){
   const lineAl=show4Y ? buildSmoothPath(ptsAl) : "";
 
   const kStart = (st.sDoy - anchor + 365) % 365;
+  const kEnd   = (st.eDoy - anchor + 365) % 365;
   const winLen = (st.eDoy - st.sDoy + 365) % 365;
-  const kEnd = Math.min(364, kStart + winLen);
 
-  let hi="";
-  if(kEnd > kStart && kStart < 364){
-    const subSx=ptsSx.slice(kStart, kEnd+1),subLineSx=buildSmoothPath(subSx);
-    const subAreaSx=subLineSx+" L"+subSx[subSx.length-1][0].toFixed(1)+","+(pad.t+ph)+" L"+subSx[0][0].toFixed(1)+","+(pad.t+ph)+" Z";
-    hi='<rect x="'+xOf(kStart)+'" y="'+pad.t+'" width="'+(xOf(kEnd)-xOf(kStart))+'" height="'+ph+'" fill="rgba(0,155,176,.07)"/>'+
-      '<path d="'+subAreaSx+'" fill="rgba(0,155,176,.16)"/>'+
-      '<path d="'+subLineSx+'" fill="none" stroke="#009bb0" stroke-width="2.2"/>'+
-      '<line x1="'+xOf(kStart)+'" y1="'+pad.t+'" x2="'+xOf(kStart)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>'+
-      '<line x1="'+xOf(kEnd)+'" y1="'+pad.t+'" x2="'+xOf(kEnd)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>';
+  let hi = "";
+  if(winLen > 0){
+    if(kEnd >= kStart){
+      // Perioada rămâne în interiorul axei curente
+      hi = renderHighlightSegment(ptsSx, kStart, kEnd, xOf, pad, ph) +
+        '<line x1="'+xOf(kStart)+'" y1="'+pad.t+'" x2="'+xOf(kStart)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>' +
+        '<line x1="'+xOf(kEnd)+'" y1="'+pad.t+'" x2="'+xOf(kEnd)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>';
+    } else {
+      // Perioada iese prin dreapta (ex. Dec) și continuă din stânga (ex. Jan - Feb)
+      hi = renderHighlightSegment(ptsSx, kStart, 364, xOf, pad, ph) +
+        renderHighlightSegment(ptsSx, 0, kEnd, xOf, pad, ph) +
+        '<line x1="'+xOf(kStart)+'" y1="'+pad.t+'" x2="'+xOf(kStart)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>' +
+        '<line x1="'+xOf(kEnd)+'" y1="'+pad.t+'" x2="'+xOf(kEnd)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>';
+    }
   }
 
   const alPathSvg = show4Y
