@@ -186,11 +186,11 @@ function getScreenerUniverse(){
   } else {
     let list = [...allSp];
     if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s));
-    else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology");
-    else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials");
-    else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care");
-    else if(mkt === "cons") list = list.filter(x => x.sec && x.sec.includes("Consumer"));
-    else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy");
+    else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology" || x.sec === "tech");
+    else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials" || x.sec === "fin");
+    else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care" || x.sec === "hc");
+    else if(mkt === "cons") list = list.filter(x => (x.sec && x.sec.includes("Consumer")) || x.sec === "cons");
+    else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy" || x.sec === "ind");
 
     resultList = [...list];
     if(mkt === "all"){
@@ -234,18 +234,23 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   yrsList.forEach(baseYr => {
     const yr = baseYr + off;
     const arr = pack.byYr[yr];
-    if(!arr) return;
-    const sPt = arr.find(p => p.doy >= sDoy);
-    if(!sPt) return;
+    if(!arr || !arr.length) return;
+    const sIdx = arr.findIndex(p => p.doy >= sDoy);
+    if(sIdx === -1) return;
+    const sPt = arr[sIdx];
 
     let ePt = null, sub = [];
     if(eDoy >= sDoy){
-      sub = arr.filter(p => p.doy >= sDoy && p.doy <= eDoy);
+      let eIdx = arr.findIndex((p, idx) => idx >= sIdx && p.doy >= eDoy);
+      if(eIdx === -1) eIdx = arr.length - 1;
+      sub = arr.slice(sIdx, eIdx + 1);
       ePt = sub[sub.length - 1];
     } else {
       const nextArr = pack.byYr[yr + 1];
-      if(!nextArr) return;
-      sub = [...arr.filter(p => p.doy >= sDoy), ...nextArr.filter(p => p.doy <= eDoy)];
+      if(!nextArr || !nextArr.length) return;
+      let eIdxNext = nextArr.findIndex(p => p.doy >= eDoy);
+      if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
+      sub = [...arr.slice(sIdx), ...nextArr.slice(0, eIdxNext + 1)];
       ePt = sub[sub.length - 1];
     }
     if(!ePt || sub.length < 2) return;
@@ -425,9 +430,9 @@ async function runScreener(fetchMissing){
   const badge = document.getElementById("statusBadge");
   const countLbl = document.getElementById("scrCountLbl");
 
-  const sdVal = sdEl.value || "2026-12-24";
+  const sdVal = sdEl.value || "2026-12-26";
   const parts = sdVal.split("-").map(Number);
-  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||24);
+  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||26);
   const [minD, maxD] = (daysEl.value || "1-45").split("-").map(Number);
   const yrsCount = parseInt(yrsEl.value || "30", 10);
   const cycle = cycEl.value || "mid";
