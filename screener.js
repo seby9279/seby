@@ -144,6 +144,7 @@ function getSymbolMarketCap(sym){
 
 function getLatestCloseFromPack(pack){
   if(!pack || !pack.byYr) return 0;
+  if(typeof getLatestPriceForByYr === "function") return getLatestPriceForByYr(pack.byYr);
   const yrs = Object.keys(pack.byYr).map(Number).sort((a, b) => b - a);
   for(let i = 0; i < yrs.length; i++){
     const arr = pack.byYr[yrs[i]];
@@ -154,6 +155,7 @@ function getLatestCloseFromPack(pack){
 
 function getUsdToEurRate(){
   hydrateSymbolOnDemand("EUR/USD");
+  if(typeof getChartUsdToEurRate === "function") return getChartUsdToEurRate();
   const eurPack = st.cache && st.cache["EUR/USD"];
   const eurUsd = getLatestCloseFromPack(eurPack);
   if(eurUsd > 0.5 && eurUsd < 2.5) return 1 / eurUsd;
@@ -255,7 +257,6 @@ function getFastDayTables(pack){
     const yr = Number(yrs[k]);
     const arr = pack.byYr[yr];
     if(!arr || !arr.length) continue;
-    // nextClose[d] = primul close la doy >= d; lastClose = ultimul close din an
     const nextC = new Float64Array(365);
     const nextIdx = new Int16Array(365);
     let ptr = 0;
@@ -448,7 +449,6 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   }
   if(!best) return null;
 
-  // Extragem trade-urile detaliate (cu Max Rise) DOAR pentru fereastra câștigătoare
   const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
@@ -459,9 +459,16 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   const avgTarget = (best.avgRet + alpha.quantRet) / 2;
 
   const lastPriceUsd = getLatestCloseFromPack(pack);
-  const usdToEur = getUsdToEurRate();
-  const mult = dir === "long" ? (1 + avgTarget / 100) : (1 - avgTarget / 100);
-  const targetPriceEur = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * mult * usdToEur) : 0;
+  hydrateSymbolOnDemand("EUR/USD");
+  const tp = (typeof computeUnifiedTargetPrices === "function")
+    ? computeUnifiedTargetPrices(lastPriceUsd, avgTarget, dir)
+    : (() => {
+        const rate = getUsdToEurRate();
+        const mult = dir === "long" ? (1 + avgTarget / 100) : (1 - avgTarget / 100);
+        const targetUsd = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * mult) : 0;
+        return { curUsd: lastPriceUsd, curEur: lastPriceUsd * rate, targetUsd, targetEur: targetUsd * rate };
+      })();
+
   const marketCapB = getSymbolMarketCap(item.s);
 
   return {
@@ -472,7 +479,11 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     avgRet: best.avgRet, annRet,
     winPct: best.winPct, wins: best.wins, cnt: best.cnt,
     dir, yrsCount, cycle, yrOffset: best.yrOffset || 0, refDate: refDateStr || "",
-    quantRet: alpha.quantRet, avgTarget, targetPriceEur, lastPriceUsd,
+    quantRet: alpha.quantRet, avgTarget,
+    targetPriceUsd: tp.targetUsd,
+    targetPriceEur: tp.targetEur,
+    lastPriceUsd: tp.curUsd,
+    lastPriceEur: tp.curEur,
     volFactor: alpha.volFactor, rOdds: alpha.rOdds,
     sxHitRate: alpha.sxHitRate, qHitRate: alpha.qHitRate,
     cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
@@ -500,6 +511,8 @@ async function runScreener(fetchMissing){
   if((mkt === "sp_eu" || mkt === "sp500" || mkt === "ftse_all" || mkt === "ftse_intl" || mkt === "all") && typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
   }
+
+  hydrateSymbolOnDemand("EUR/USD");
 
   st.scrScanning = true;
   st.scrStopFlag = false;
