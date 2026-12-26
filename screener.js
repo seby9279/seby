@@ -285,11 +285,12 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   for(let k = 0; k < yrsList.length; k++){
     const yr = yrsList[k] + off;
     const tCur = fast[yr];
-    if(!tCur || sDoy > tCur.lastDoy) continue;
-    const sIdx = tCur.nextIdx[sDoy];
-    const sP = tCur.arr[sIdx].c;
+    if(!tCur) continue;
 
     if(eDoy >= sDoy){
+      if(sDoy > tCur.lastDoy) continue;
+      const sIdx = tCur.nextIdx[sDoy];
+      const sP = tCur.arr[sIdx].c;
       const eIdx = tCur.nextIdx[eDoy];
       if(eIdx <= sIdx) continue;
       const eP = tCur.arr[eIdx].c;
@@ -306,19 +307,35 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       if(!tNext) continue;
       const eIdxNext = tNext.nextIdx[eDoy];
       const eP = tNext.arr[eIdxNext].c;
-      const rawPct = ((eP - sP) / sP) * 100 * sign;
-      let mxR = 0;
-      const arr1 = tCur.arr;
-      for(let j = sIdx; j < arr1.length; j++){
-        const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
-        if(mv > mxR) mxR = mv;
+
+      if(sDoy > tCur.lastDoy){
+        if(sDoy < 350) continue;
+        const sP = tNext.arr[0].c;
+        const rawPct = ((eP - sP) / sP) * 100 * sign;
+        let mxR = 0;
+        const arr2 = tNext.arr;
+        for(let j = 0; j <= eIdxNext; j++){
+          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          if(mv > mxR) mxR = mv;
+        }
+        trades.push({ yr, pct: rawPct, rise: mxR });
+      } else {
+        const sIdx = tCur.nextIdx[sDoy];
+        const sP = tCur.arr[sIdx].c;
+        const rawPct = ((eP - sP) / sP) * 100 * sign;
+        let mxR = 0;
+        const arr1 = tCur.arr;
+        for(let j = sIdx; j < arr1.length; j++){
+          const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
+          if(mv > mxR) mxR = mv;
+        }
+        const arr2 = tNext.arr;
+        for(let j = 0; j <= eIdxNext; j++){
+          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          if(mv > mxR) mxR = mv;
+        }
+        trades.push({ yr, pct: rawPct, rise: mxR });
       }
-      const arr2 = tNext.arr;
-      for(let j = 0; j <= eIdxNext; j++){
-        const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
-        if(mv > mxR) mxR = mv;
-      }
-      trades.push({ yr, pct: rawPct, rise: mxR });
     }
   }
 
@@ -421,17 +438,26 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
       for(let k = 0; k < sliceYrs.length; k++){
         const yr = sliceYrs[k] + yrOffset;
         const tCur = fast[yr];
-        if(!tCur || sDoy > tCur.lastDoy) continue;
-        const sP = tCur.nextC[sDoy];
-        let eP = 0;
+        if(!tCur) continue;
+        let sP = 0, eP = 0;
+
         if(eDoy >= sDoy){
+          if(sDoy > tCur.lastDoy) continue;
           if(tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
+          sP = tCur.nextC[sDoy];
           eP = tCur.nextC[eDoy];
         } else {
           const tNext = fast[yr + 1];
           if(!tNext) continue;
           eP = tNext.nextC[eDoy];
+          if(sDoy > tCur.lastDoy){
+            if(sDoy < 350) continue;
+            sP = tNext.arr[0].c;
+          } else {
+            sP = tCur.nextC[sDoy];
+          }
         }
+
         const pct = ((eP - sP) / sP) * 100 * sign;
         sum += pct;
         if(pct > 0) wins++;
