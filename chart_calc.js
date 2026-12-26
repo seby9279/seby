@@ -249,7 +249,11 @@ function computeNext4YPatterns(){
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  const futureYears = [2026, 2027, 2028, 2029];
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const todayDoy = dateToDoy(curYear, now.getMonth() + 1, now.getDate());
+
+  const futureYears = [curYear, curYear + 1, curYear + 2, curYear + 3];
   const cycNames = { 0: "Election", 1: "Post-Elec", 2: "Midterm", 3: "Pre-Elec" };
   const results = [];
 
@@ -258,11 +262,13 @@ function computeNext4YPatterns(){
     const baseYrs = st.availYrs.slice(-36).filter(y => (y % 4) === mod);
     if(baseYrs.length < 2) return;
 
+    const minStartDoy = (fYr === curYear) ? todayDoy : 0;
+
     ["long", "short"].forEach(dir => {
       const sign = dir === "long" ? 1 : -1;
       const candidates = [];
 
-      for(let sDoy = 0; sDoy < 365; sDoy += 5){
+      for(let sDoy = minStartDoy; sDoy < 365; sDoy += 3){
         for(let dur = 14; dur <= 90; dur += 7){
           const eDoy = (sDoy + dur) % 365;
           const trades = [];
@@ -334,11 +340,11 @@ function computeNext4YPatterns(){
         const overlaps = picked.some(p => {
           const d1 = Math.abs(p.sDoy - c.sDoy);
           const wrapDist = Math.min(d1, 365 - d1);
-          return wrapDist < 20;
+          return wrapDist < 18;
         });
         if(!overlaps){
           picked.push(c);
-          if(picked.length >= 6) break;
+          if(picked.length >= 8) break;
         }
       }
       results.push(...picked);
@@ -377,7 +383,7 @@ function renderNext4YPatterns(){
     pat4YCachedList = computeNext4YPatterns();
   }
 
-  const dirFilter = document.getElementById("pat4yDirFilter")?.value || "both";
+  const dirFilter = document.getElementById("pat4yDirFilter")?.value || "long";
   const filtered = pat4YCachedList
     .map((item, origIdx) => ({ ...item, origIdx }))
     .filter(item => {
@@ -387,15 +393,15 @@ function renderNext4YPatterns(){
     });
 
   if(!filtered.length){
-    box.innerHTML = `<div style="padding:14px;text-align:center;color:#64748b;font-size:11px">Nu s-au găsit pattern-uri ≤ 3 luni cu Win ≥ 55% pentru filtrul selectat.</div>`;
+    box.innerHTML = `<div style="padding:14px;text-align:center;color:#64748b;font-size:11px">Nu s-au găsit pattern-uri viitoare (≤ 3 luni) cu Win ≥ 55% pentru acest an.</div>`;
     return;
   }
 
   box.innerHTML = filtered.map(item => {
     const isAct = (st.sDoy === item.sDoy && st.eDoy === item.eDoy && st.dir === item.dir);
     const dirTag = item.dir === "long"
-      ? `<span style="color:#009bb0;font-weight:800">▲ LONG</span>`
-      : `<span style="color:#e0483e;font-weight:800">▼ SHORT</span>`;
+      ? `<span style="color:#009bb0;font-weight:800">▲ BUY</span>`
+      : `<span style="color:#e0483e;font-weight:800">▼ SELL</span>`;
     const retCol = item.avgTarget >= 0 ? "#009bb0" : "#e0483e";
 
     return `
@@ -621,19 +627,7 @@ function calc(){
         : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (${tgtTxt})</span>`;
     }
 
-    return `<tr>
-      <td>${t.sDt}</td>
-      <td>${t.sP.toFixed(2)}</td>
-      <td>${t.eDt}</td>
-      <td>${t.eP.toFixed(2)}</td>
-      <td class="pos">${fmtPct(t.rise)}</td>
-      <td class="neg">${fmtPct(t.drop)}</td>
-      <td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td>
-      <td class="${cls}">${fmtPct(t.pct)}</td>
-      <td class="td-sx">${sxHitBadge}</td>
-      <td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td>
-      <td class="td-al">${hitBadge}</td>
-    </tr>`;
+    return `<tr><td>${t.sDt}</td><td>${t.sP.toFixed(2)}</td><td>${t.eDt}</td><td>${t.eP.toFixed(2)}</td><td class="pos">${fmtPct(t.rise)}</td><td class="neg">${fmtPct(t.drop)}</td><td class="${cls}">${(t.prof >= 0 ? "+" : "") + t.prof.toFixed(2)}</td><td class="${cls}">${fmtPct(t.pct)}</td><td class="td-sx">${sxHitBadge}</td><td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td><td class="td-al">${hitBadge}</td></tr>`;
   }).join("");
 
   renderNext4YPatterns();
