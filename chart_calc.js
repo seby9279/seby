@@ -72,7 +72,7 @@ function renderCompanyHeader(sym){
 }
 
 function getEffectiveYrOffset(){
-  return 0;
+  return st.scrYrOffset || 0;
 }
 
 function fmtPriceVal(v){
@@ -375,6 +375,7 @@ function computeNext4YPatterns(){
 function applyPat4YItem(idx){
   const item = pat4YCachedList[idx];
   if(!item) return;
+  st.scrYrOffset = 0;
   st.sDoy = item.sDoy;
   st.eDoy = item.eDoy;
   st.dir = item.dir;
@@ -454,14 +455,14 @@ function calc(){
   document.getElementById("wLbl").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy);
   document.getElementById("sW").textContent = doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " ▾";
 
-  const dispFirstYr = (yrs[0] || 0);
-  const dispLastYr = (yrs[yrs.length - 1] || 0);
+  const dispFirstYr = (yrs[0] || 0) + yrOffset;
+  const dispLastYr = (yrs[yrs.length - 1] || 0) + yrOffset;
   document.getElementById("cSub").textContent = "Seasonal trend of " + st.sym + " over " + yrs.length + " years (" + dispFirstYr + " – " + dispLastYr + ")";
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
-  const { sxArr, alArr } = buildContinuous365Series(yrs, viewAnchor, recMode, volMode);
+  const { sxArr, alArr } = buildContinuous365Series(yrs.map(y => y + yrOffset), viewAnchor, recMode, volMode);
 
   const trades = [];
   const totalYrs = yrs.length;
