@@ -4,13 +4,14 @@ document.getElementById("root").innerHTML = `
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{max-width:100%;overflow-x:hidden}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:12px;user-select:none;-webkit-text-size-adjust:100%}
-  .top{min-height:44px;background:var(--card);border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;padding:5px 16px;gap:10px;flex-wrap:wrap;position:relative;z-index:90}
+  .top{min-height:44px;background:var(--card);border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;padding:5px 16px;gap:10px;flex-wrap:wrap;position:sticky;top:0;z-index:90}
   .top-l{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:1;min-width:0}
   .top-brand-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .mob-burger{display:none;background:#fff;border:1px solid #d5dce6;border-radius:6px;padding:6px 10px;font-size:16px;font-weight:700;color:#334155;cursor:pointer;line-height:1}
   .top-nav-links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .main-tabs-strip{display:flex!important;align-items:center;gap:8px;flex-wrap:nowrap}
   .logo{font-weight:800;font-size:17px;color:#0f172a;letter-spacing:-.5px;cursor:pointer;white-space:nowrap}.logo span{color:var(--teal);font-weight:800}
-  .nav-tab{background:none;border:none;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;padding:6px 4px;border-bottom:2px solid transparent}
+  .nav-tab{background:none;border:none;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;padding:6px 6px;border-bottom:2px solid transparent;white-space:nowrap}
   .nav-tab:hover{color:var(--teal)}.nav-tab.active{color:#0f172a;border-bottom-color:var(--teal)}
   .pop-wrap{position:relative;display:inline-block}
   .pop-menu{display:none;position:absolute;left:0;top:34px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 16px 38px rgba(15,23,42,.22);z-index:120;padding:16px 20px;width:680px;max-width:95vw}
@@ -135,22 +136,24 @@ document.getElementById("root").innerHTML = `
   .pg-btns{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 
   @media(max-width:768px){
-    .top{padding:8px 10px;gap:8px;flex-direction:column;align-items:stretch}
-    .top-l{flex-direction:column;align-items:stretch;gap:8px;width:100%}
+    .top{padding:6px 8px;gap:6px;flex-direction:column;align-items:stretch}
+    .top-l{flex-direction:column;align-items:stretch;gap:6px;width:100%}
     .top-brand-row{width:100%;display:flex;align-items:center;justify-content:space-between}
-    .logo{font-size:21px;letter-spacing:-.6px}
-    .mob-burger{display:inline-flex;align-items:center;justify-content:center}
-    .srch{width:100%;padding:7px 12px;border-radius:6px;background:#f1f5f9;border:1px solid #e2e8f0;order:2}
-    .srch input{width:100%;font-size:14px}
+    .logo{font-size:19px;letter-spacing:-.5px}
+    .mob-burger{display:inline-flex;align-items:center;justify-content:center;padding:4px 9px;font-size:15px}
+    .srch{width:100%;padding:5px 10px;border-radius:6px;background:#f1f5f9;border:1px solid #e2e8f0;order:2}
+    .srch input{width:100%;font-size:13.5px}
     .srch .btn{display:none}
-    .top-nav-links{display:none;flex-direction:column;align-items:stretch;gap:4px;padding-top:6px;border-top:1px solid #e2e8f0;order:3}
+    .main-tabs-strip{display:grid!important;grid-template-columns:repeat(3,1fr);gap:4px;width:100%;order:3;background:#f1f5f9;padding:3px;border-radius:7px;border:1px solid #e2e8f0}
+    .main-tabs-strip .nav-tab{text-align:center;padding:7px 4px;font-size:12px;font-weight:700;border-bottom:none;border-radius:5px;color:#475569;overflow:hidden;text-overflow:ellipsis}
+    .main-tabs-strip .nav-tab.active{background:#009bb0;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+    .top-nav-links{display:none;flex-direction:column;align-items:stretch;gap:4px;padding-top:6px;border-top:1px solid #e2e8f0;order:4}
     .top.mob-open .top-nav-links{display:flex}
-    .top-nav-links .nav-tab{text-align:left;padding:9px 8px;font-size:14px;border-bottom:none;border-radius:5px}
-    .top-nav-links .nav-tab.active{background:#e6f7f9;color:#009bb0}
+    .top-nav-links .nav-tab{text-align:left;padding:8px;font-size:13.5px;border-bottom:none;border-radius:5px}
     .pop-wrap{width:100%}
     .pop-wrap > .nav-tab{width:100%;text-align:left}
     .pop-menu{position:static;width:100%;box-shadow:none;border:1px solid #e2e8f0;margin-top:4px;padding:10px}
-    #statusBadge{display:none;width:100%;text-align:center;font-size:11px;padding:5px;order:4}
+    #statusBadge{display:none;width:100%;text-align:center;font-size:11px;padding:5px;order:5}
     .top.mob-open #statusBadge{display:block}
 
     .sub{padding:8px 10px;gap:6px}
@@ -199,7 +202,6 @@ document.getElementById("root").innerHTML = `
     #screenerView thead th:nth-child(2){background:#f8fafc;z-index:3}
   }
 </style>
-// === END PART 1 ===
 <header class="top" id="topHeader">
   <div class="top-l">
     <div class="top-brand-row">
@@ -211,10 +213,12 @@ document.getElementById("root").innerHTML = `
       <datalist id="globalSymList"></datalist>
       <button class="btn" style="padding:2px 7px" onclick="resolveAndLoadSearch(document.getElementById('customSym').value);closeMobileMenu()">Go</button>
     </div>
-    <div class="top-nav-links" id="topNavLinks">
+    <div class="main-tabs-strip" id="mainTabsStrip">
       <button class="nav-tab active" id="tabScreener" onclick="switchView('screener');closeMobileMenu()">Screener</button>
       <button class="nav-tab" id="tabChart" onclick="switchView('chart');closeMobileMenu()">Seasonal Chart</button>
       <button class="nav-tab" id="tabPortfolio" onclick="switchView('portfolio');closeMobileMenu()">💼 Portfolio (0/20)</button>
+    </div>
+    <div class="top-nav-links" id="topNavLinks">
       <div class="pop-wrap" id="popInstWrap">
         <button class="nav-tab" onclick="togglePopularMenu(event)">Popular Instruments ▾</button>
         <div class="pop-menu" id="popInstMenu">
@@ -486,14 +490,21 @@ function handleSearchDatalistPick(val){
   }
 }
 
+function getScreenerSyncParams(){
+  let saved = {};
+  try{ saved = JSON.parse(localStorage.getItem("seasonax_scr_sticky_filters_v1") || "{}") || {}; }catch(e){}
+  const yrs = parseInt(document.getElementById("scrYears")?.value || saved.years || st.chartExamYears || "40", 10);
+  const cyc = document.getElementById("scrCycle")?.value || saved.cycle || st.activeChartCycle || "all";
+  return { yrs, cyc };
+}
+
 function pickPopularSym(sym){
   const menu = document.getElementById("popInstMenu");
   if(menu) menu.classList.remove("open");
   closeMobileMenu();
   switchView("chart");
-  const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
-  const chartCyc = st.activeChartCycle || "all";
-  loadLive(sym, undefined, undefined, "long", chartYrs, chartCyc);
+  const { yrs, cyc } = getScreenerSyncParams();
+  loadLive(sym, undefined, undefined, "long", yrs, cyc);
 }
 
 function applyChartSelectionFromControls(){
