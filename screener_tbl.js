@@ -1,5 +1,11 @@
 const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
 
+function getHitCountsForRow(r){
+  const tot = r.qHitTotal > 0 ? r.qHitTotal : Math.max(1, (r.cnt || 1) - 1);
+  const hits = r.qHitTotal > 0 ? (r.qHitHits || 0) : Math.round(((r.qHitRate || 0) / 100) * tot);
+  return { hits, tot, misses: Math.max(0, tot - hits) };
+}
+
 const SCR_COL_DEFS = [
   {
     id: "rank", label: "Rank / Buy", sortKey: null, align: "center", thCls: "",
@@ -53,14 +59,17 @@ const SCR_COL_DEFS = [
     csvVal: (r) => Math.abs(r.quantRet - r.avgRet).toFixed(1)
   },
   {
-    id: "qHitRate", label: "[4Y] Hit %", sortKey: "qHitRate", align: "right", thCls: "th-al",
+    id: "qHitRate", label: "[4Y] Hit", sortKey: "qHitRate", align: "right", thCls: "th-al",
     renderCell: (r) => {
-      const qHit = Math.round(r.qHitRate || 0);
-      const hitBg = qHit >= 75 ? "#dcfce7" : (qHit >= 60 ? "#eef2ff" : "#fee2e2");
-      const hitCol = qHit >= 75 ? "#166534" : (qHit >= 60 ? "#3730a3" : "#991b1b");
-      return `<td class="td-al"><span style="background:${hitBg};color:${hitCol};padding:1px 6px;border-radius:3px;font-weight:800">${qHit}%</span></td>`;
+      const { hits, tot, misses } = getHitCountsForRow(r);
+      const hitBg = misses === 0 ? "#dcfce7" : (misses === 1 ? "#eef2ff" : (misses === 2 ? "#fef3c7" : "#fee2e2"));
+      const hitCol = misses === 0 ? "#166534" : (misses === 1 ? "#3730a3" : (misses === 2 ? "#92400e" : "#991b1b"));
+      return `<td class="td-al"><span style="background:${hitBg};color:${hitCol};padding:1px 6px;border-radius:3px;font-weight:800">${hits}/${tot}</span></td>`;
     },
-    csvVal: (r) => Math.round(r.qHitRate || 0)
+    csvVal: (r) => {
+      const { hits, tot } = getHitCountsForRow(r);
+      return `${hits}/${tot}`;
+    }
   },
   {
     id: "avgTarget", label: "Target Avg", sortKey: "avgTarget", align: "right", thCls: "th-al",
@@ -267,7 +276,7 @@ function getFilteredScreenerRows(){
   const oddsF = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
   const minTgt = parseFloat(document.getElementById("scrMinTargetAvg")?.value ?? "-999");
   const maxDiv = parseFloat(document.getElementById("scrMaxDivPct")?.value || "999");
-  const min4yHit = parseFloat(document.getElementById("scrMin4yHit")?.value || "0");
+  const maxMisses = parseInt(document.getElementById("scrMax4yMisses")?.value ?? "999", 10);
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "1", 10);
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
 
@@ -275,7 +284,10 @@ function getFilteredScreenerRows(){
     if(r.winPct < winF) return false;
     if(r.rOdds < oddsF) return false;
     if(!isNaN(minTgt) && r.avgTarget < minTgt) return false;
-    if((r.qHitRate || 0) < min4yHit) return false;
+    if(!isNaN(maxMisses) && maxMisses < 999){
+      const { misses } = getHitCountsForRow(r);
+      if(misses > maxMisses) return false;
+    }
     if((r.cyCnt || 0) < minCyc) return false;
     if(minMc > 0 && (r.marketCapB || 0) > 0 && r.marketCapB < minMc) return false;
     const divPct = Math.abs(r.quantRet - r.avgRet);
@@ -287,6 +299,14 @@ function getFilteredScreenerRows(){
   rows.sort((a,b)=>{
     if(col === "targetDivPct"){
       return (Math.abs(a.quantRet - a.avgRet) - Math.abs(b.quantRet - b.avgRet)) * asc;
+    }
+    if(col === "qHitRate"){
+      const ha = getHitCountsForRow(a);
+      const hb = getHitCountsForRow(b);
+      const ra = ha.hits / Math.max(1, ha.tot);
+      const rb = hb.hits / Math.max(1, hb.tot);
+      if(Math.abs(ra - rb) > 0.0001) return (ra - rb) * asc;
+      return (ha.tot - hb.tot) * asc;
     }
     if(typeof a[col]==="string") return a[col].localeCompare(b[col])*asc;
     return ((a[col] || 0) - (b[col] || 0))*asc;
