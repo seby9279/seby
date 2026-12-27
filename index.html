@@ -73,7 +73,7 @@ window.ensureIntlDbLoaded = function(){
   window._intlDbPromise = new Promise(resolve => {
     let left = 2;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=76", "intl_db.js?v=76"].forEach(src => {
+    ["sp500_db.js?v=78", "intl_db.js?v=78"].forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -85,27 +85,49 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=76"></script>
-<script src="sp500_b.js?v=76"></script>
-<script src="eu600.js?v=76"></script>
-<script src="ftse_intl.js?v=76"></script>
-<script src="eu600_db.js?v=76"></script>
-<script src="profiles.js?v=76"></script>
-<script src="portfolio_data.js?v=76"></script>
+<script src="sp500_a.js?v=78"></script>
+<script src="sp500_b.js?v=78"></script>
+<script src="eu600.js?v=78"></script>
+<script src="ftse_intl.js?v=78"></script>
+<script src="eu600_db.js?v=78"></script>
+<script src="profiles.js?v=78"></script>
+<script src="portfolio_data.js?v=78"></script>
 
-<script src="ui_chart.js?v=76"></script>
-<script src="ui_screener.js?v=76"></script>
-<script src="core.js?v=76"></script>
-<script src="chart_calc.js?v=76"></script>
-<script src="chart_svg.js?v=76"></script>
-<script src="chart_ui.js?v=76"></script>
-<script src="screener.js?v=76"></script>
-<script src="screener_tbl.js?v=76"></script>
-<script src="screener_io.js?v=76"></script>
-<script src="portfolio.js?v=76"></script>
-<script src="app.js?v=76"></script>
+<script src="ui_chart.js?v=78"></script>
+<script src="ui_screener.js?v=78"></script>
+<script src="core.js?v=78"></script>
+<script src="chart_calc.js?v=78"></script>
+<script src="chart_svg.js?v=78"></script>
+<script src="chart_ui.js?v=78"></script>
+<script src="screener.js?v=78"></script>
+<script src="screener_tbl.js?v=78"></script>
+<script src="screener_io.js?v=78"></script>
+<script src="portfolio.js?v=78"></script>
+<script src="app.js?v=78"></script>
 
 <script>
+function setChartExaminationPeriodSelect(yrsVal){
+  const targetStr = String(yrsVal);
+  const allSelects = document.querySelectorAll("#chartView select, .chart-top select, select");
+  allSelects.forEach(sel => {
+    if(sel.id && sel.id.startsWith("scr")) return;
+    const opts = Array.from(sel.options || []);
+    const hasMaxOpt = opts.some(o => o.value === "99" || (o.textContent || "").includes("Max available"));
+    if(hasMaxOpt){
+      const match = opts.find(o => o.value === targetStr);
+      if(match){
+        sel.value = targetStr;
+      } else if(yrsVal < 90){
+        const opt = document.createElement("option");
+        opt.value = targetStr;
+        opt.textContent = yrsVal + " years";
+        sel.insertBefore(opt, sel.firstChild);
+        sel.value = targetStr;
+      }
+    }
+  });
+}
+
 function enforceScreenerUrlState(){
   const p = window._scrUrlLock;
   if(!p) return;
@@ -132,10 +154,7 @@ function enforceScreenerUrlState(){
   if(p.yrs !== undefined && !isNaN(p.yrs)){
     st.yrs = p.yrs;
     st.yrCount = p.yrs;
-    const yrEl = document.getElementById("yrSel") || document.getElementById("yrsSel") || document.querySelector("#chartView select");
-    if(yrEl && Array.from(yrEl.options).some(o => o.value === String(p.yrs))){
-      yrEl.value = String(p.yrs);
-    }
+    setChartExaminationPeriodSelect(p.yrs);
   }
   if(p.cyc){
     st.cycle = p.cyc;
@@ -143,12 +162,19 @@ function enforceScreenerUrlState(){
     if(cycEl) cycEl.value = p.cyc;
   }
 
+  // Exact aceeasi fereastra de ani ca in getSelectedYearsWindow() din screener.js
   if(Array.isArray(st.availYrs) && st.availYrs.length && p.yrs !== undefined && !isNaN(p.yrs)){
     const pack = st.cache && st.cache[st.sym];
-    const valid = (pack && pack.byYr)
-      ? st.availYrs.filter(y => pack.byYr[y] && pack.byYr[y].length >= 140).sort((a, b) => a - b)
+    const sorted = (pack && pack.byYr)
+      ? st.availYrs.filter(y => pack.byYr[y] && pack.byYr[y].length >= 100).sort((a, b) => a - b)
       : [...st.availYrs].sort((a, b) => a - b);
-    let sliced = valid.slice(-p.yrs);
+
+    let sliced = sorted;
+    if(p.yrs < 90 && sorted.length > 0){
+      const maxYr = sorted[sorted.length - 1];
+      const minYr = maxYr - p.yrs + 1;
+      sliced = sorted.filter(y => y >= minYr);
+    }
     if(p.cyc && p.cyc !== "all" && typeof matchesElectionCycle === "function"){
       sliced = sliced.filter(y => matchesElectionCycle(y, p.cyc));
     }
@@ -162,6 +188,21 @@ function enforceScreenerUrlState(){
     window.calc = function(){
       if(window._scrUrlLock) enforceScreenerUrlState();
       return origCalc.apply(this, arguments);
+    };
+  }
+  if(typeof window.renderYearCheckboxes === "function"){
+    const origRenderYrs = window.renderYearCheckboxes;
+    window.renderYearCheckboxes = function(){
+      if(window._scrUrlLock) enforceScreenerUrlState();
+      const res = origRenderYrs.apply(this, arguments);
+      if(window._scrUrlLock){
+        enforceScreenerUrlState();
+        document.querySelectorAll("#yrBoxes input[type='checkbox'], .yr-grid input[type='checkbox']").forEach(cb => {
+          const y = parseInt(cb.value, 10);
+          if(!isNaN(y)) cb.checked = st.selYrs.has(y);
+        });
+      }
+      return res;
     };
   }
 })();
@@ -211,17 +252,15 @@ function bootSeasonaxApp(){
     window._scrUrlLock = { s, e, dir, yrs, cyc };
     switchView("chart");
 
-    // 1. Daca simbolul e in EU600 (deja incarcat), desenam graficul INSTANTANEU (0 ms)
     const renderedFast = renderCachedSymbolInstant(qSym, s, e, dir, yrs, cyc);
 
-    // 2. Daca e simbol US (sp500_db / intl_db), incarcam DB-ul si randam imediat fara intarzieri artificiale
     if(!renderedFast && typeof window.ensureIntlDbLoaded === "function"){
       window.ensureIntlDbLoaded().then(() => {
         renderCachedSymbolInstant(qSym, s, e, dir, yrs, cyc);
-        window._scrUrlLock = null;
+        setTimeout(() => { window._scrUrlLock = null; }, 100);
       });
     } else {
-      setTimeout(() => { window._scrUrlLock = null; }, 50);
+      setTimeout(() => { window._scrUrlLock = null; }, 100);
     }
   } else if(qView === "portfolio"){
     switchView("portfolio");
@@ -245,7 +284,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=76").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=78").catch(() => {});
   });
 }
 </script>
