@@ -285,13 +285,11 @@ function sendPhoneAlarmNotification(title, body, uniqueKey){
       .trim() || "Seasonax Alert";
 
     const url = NTFY_BASE + encodeURIComponent(topic) +
-      "?title=" + encodeURIComponent(safeTitle) +
+      "/publish?message=" + encodeURIComponent(body) +
+      "&title=" + encodeURIComponent(safeTitle) +
       "&priority=high&tags=chart_with_upwards_trend,bell";
 
-    fetch(url, {
-      method: "POST",
-      body: body
-    }).catch(err => console.warn("ntfy error:", err));
+    fetch(url, { mode: "no-cors" }).catch(() => {});
   }
 }
 
