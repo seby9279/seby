@@ -1,5 +1,6 @@
 const PORTF_LS_KEY = "seasonax_portfolio_v1";
 const PORTF_ALERTS_SENT_KEY = "seasonax_portfolio_alerts_sent_v1";
+const PORTF_GH_CFG_KEY = "seasonax_4y_gh_cfg_v1";
 
 function getPortfolioState(){
   const def = {
@@ -8,40 +9,177 @@ function getPortfolioState(){
     taxFreeEur: 2000,
     autoClose: true,
     ntfyTopic: "",
+    updatedAt: 0,
     open: [],
     closed: []
   };
+  let local = null;
   try{
-    const saved = JSON.parse(localStorage.getItem(PORTF_LS_KEY) || "null");
-    if(saved && typeof saved === "object"){
-      return Object.assign(def, saved, {
-        autoClose: saved.autoClose !== undefined ? !!saved.autoClose : true,
-        ntfyTopic: saved.ntfyTopic || "",
-        open: Array.isArray(saved.open) ? saved.open : [],
-        closed: Array.isArray(saved.closed) ? saved.closed : []
-      });
-    }
+    local = JSON.parse(localStorage.getItem(PORTF_LS_KEY) || "null");
   }catch(e){}
+
+  const remote = (typeof SAVED_PORTFOLIO_DATA !== "undefined" && SAVED_PORTFOLIO_DATA && typeof SAVED_PORTFOLIO_DATA === "object")
+    ? SAVED_PORTFOLIO_DATA
+    : null;
+
+  let chosen = local;
+  if(remote && (!local || (Number(remote.updatedAt) || 0) > (Number(local.updatedAt) || 0))){
+    chosen = remote;
+    try{ localStorage.setItem(PORTF_LS_KEY, JSON.stringify(remote)); }catch(e){}
+  }
+
+  if(chosen && typeof chosen === "object"){
+    return Object.assign(def, chosen, {
+      autoClose: chosen.autoClose !== undefined ? !!chosen.autoClose : true,
+      ntfyTopic: chosen.ntfyTopic || "",
+      updatedAt: Number(chosen.updatedAt) || 0,
+      open: Array.isArray(chosen.open) ? chosen.open : [],
+      closed: Array.isArray(chosen.closed) ? chosen.closed : []
+    });
+  }
   return def;
 }
 
+function getGithubSyncConfig(){
+  try{
+    return JSON.parse(localStorage.getItem(PORTF_GH_CFG_KEY) || "null");
+  }catch(e){
+    return null;
+  }
+}
+
+async function pushPortfolioToGithub(ps){
+  const cfg = getGithubSyncConfig();
+  if(!cfg || !cfg.repo || !cfg.token) return false;
+  const badge = document.getElementById("statusBadge");
+  try{
+    const apiUrl = "https://github.com" + cfg.repo + "/contents/portfolio_data.js";
+    const headers = {
+      "Authorization": "token " + cfg.token,
+      "Accept": "application/vnd.github.v3+json"
+    };
+    let sha = null;
+    const getRes = await fetch(apiUrl, { headers, cache: "no-store" });
+    if(getRes.ok){
+      const j = await getRes.json();
+      sha = j.sha;
+    }
+    const fileTxt = "var SAVED_PORTFOLIO_DATA = " + JSON.stringify(ps, null, 2) + ";\n";
+    const b64 = btoa(unescape(encodeURIComponent(fileTxt)));
+    const putRes = await fetch(apiUrl, {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Sync portfolio positions",
+        content: b64,
+        ...(sha ? { sha } : {})
+      })
+    });
+    if(putRes.ok){
+      window.SAVED_PORTFOLIO_DATA = ps;
+      if(badge){
+        badge.style.background = "#dcfce7";
+        badge.style.color = "#166534";
+        badge.textContent = "☁️ Portfolio sincronizat PC ↔ Telefon!";
+      }
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+
+async function pullPortfolioFromGithub(forceReloadUI){
+  const cfg = getGithubSyncConfig();
+  if(!cfg || !cfg.repo || !cfg.token) return false;
+  try{
+    const apiUrl = "https://github.com" + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now();
+    const res = await fetch(apiUrl, {
+      headers: {
+        "Authorization": "token " + cfg.token,
+        "Accept": "application/vnd.github.v3+json"
+      },
+      cache: "no-store"
+    });
+    if(!res.ok) return false;
+    const j = await res.json();
+    if(!j || !j.content) return false;
+    const decoded = decodeURIComponent(escape(atob(j.content.replace(/\s+/g, ""))));
+    const eqIdx = decoded.indexOf("=");
+    if(eqIdx === -1) return false;
+    let jsonStr = decoded.slice(eqIdx + 1).trim();
+    if(jsonStr.endsWith(";")) jsonStr = jsonStr.slice(0, -1).trim();
+    const remote = JSON.parse(jsonStr);
+    if(!remote || typeof remote !== "object") return false;
+
+    const local = getPortfolioState();
+    const remoteTs = Number(remote.updatedAt) || 0;
+    const localTs = Number(local.updatedAt) || 0;
+
+    if(remoteTs > localTs){
+      window.SAVED_PORTFOLIO_DATA = remote;
+      localStorage.setItem(PORTF_LS_KEY, JSON.stringify(remote));
+      updatePortfolioTabBadge();
+      if(forceReloadUI || document.getElementById("portfolioView")?.style.display !== "none"){
+        renderPortfolioView();
+      }
+      return true;
+    } else if(localTs > remoteTs){
+      await pushPortfolioToGithub(local);
+    }
+  }catch(e){}
+  return false;
+}
+
+function setupPortfolioCloudSync(){
+  if(typeof setupGithubToken === "function"){
+    setupGithubToken();
+    setTimeout(() => {
+      const ps = getPortfolioState();
+      if(!ps.updatedAt) ps.updatedAt = Date.now();
+      savePortfolioState(ps);
+      renderPortfolioView();
+    }, 400);
+  }
+}
+
+async function manualSyncPortfolioNow(){
+  const cfg = getGithubSyncConfig();
+  if(!cfg || !cfg.repo || !cfg.token){
+    setupPortfolioCloudSync();
+    return;
+  }
+  const badge = document.getElementById("statusBadge");
+  if(badge){
+    badge.style.background = "#e0f2fe";
+    badge.style.color = "#0369a1";
+    badge.textContent = "⏳ Sincronizez portofoliul cu GitHub...";
+  }
+  const pulled = await pullPortfolioFromGithub(true);
+  if(!pulled){
+    await pushPortfolioToGithub(getPortfolioState());
+  }
+  renderPortfolioView();
+}
+
 function savePortfolioState(ps){
+  ps.updatedAt = Date.now();
   try{
     localStorage.setItem(PORTF_LS_KEY, JSON.stringify(ps));
   }catch(e){}
   updatePortfolioTabBadge();
+  pushPortfolioToGithub(ps);
 }
 
 async function requestPhoneAlarmsPermission(){
   if(!("Notification" in window)){
-    alert("Browserul acestui telefon nu suportă notificări web directe. Folosește câmpul 'Push Telefon (ntfy.sh)' de mai jos pentru alarme garantate pe telefon!");
+    alert("Browserul acestui telefon nu suportă notificări web directe. Folosește câmpul 'Push Telefon (ntfy.sh)' pentru alarme garantate pe telefon!");
     return;
   }
   const perm = await Notification.requestPermission();
   if(perm === "granted"){
     sendPhoneAlarmNotification("🔔 Alarme Activate!", "Vei primi notificări pe telefon când o poziție atinge Target TP sau ajunge la End Date.", "test_ok");
   } else {
-    alert("Permisiunea pentru notificări a fost blocată. Activeaz-o din setările browserului sau folosește 'Canal Push (ntfy.sh)'.");
+    alert("Permisiunea pentru notificări a fost blocată. Activeaz-o din setările browserului sau folosește 'Push Telefon (ntfy.sh)'.");
   }
   renderPortfolioView();
 }
@@ -464,6 +602,8 @@ function renderPortfolioView(){
   const closedWinRate = ps.closed.length ? Math.round((winTrades / ps.closed.length) * 100) : 0;
 
   const notifGranted = ("Notification" in window) && Notification.permission === "granted";
+  const ghCfg = getGithubSyncConfig();
+  const hasGh = !!(ghCfg && ghCfg.repo && ghCfg.token);
 
   el.innerHTML = `
   <style>
@@ -497,25 +637,25 @@ function renderPortfolioView(){
 
   <div class="scr-banner" style="background:linear-gradient(90deg,#0f766e,#009bb0);padding:14px 16px">
     <h2 style="font-size:17px">💼 Portfolio &amp; Alarme (${ps.maxSlots} Slots × ${(100/Math.max(1,ps.maxSlots)).toFixed(1)}%)</h2>
-    <p style="font-size:11.5px">finanzen.net zero • Auto-Close la TP / End Date • Scutire taxe DE: ${ps.taxFreeEur.toFixed(0)} €/an</p>
+    <p style="font-size:11.5px">Sincronizat automat PC ↔ Telefon • Auto-Close la TP / End Date • Scutire DE: ${ps.taxFreeEur.toFixed(0)} €/an</p>
   </div>
 
   <div class="pf-cfg-bar">
     <div class="pf-cfg-row">
       <div class="pf-cfg-inputs">
-        <div class="sf-grp" style="width:110px">
+        <div class="sf-grp" style="width:105px">
           <label>Buget (€)</label>
           <input type="number" id="pfBudgetInp" value="${ps.budgetEur}" step="500" onchange="updatePortfolioSettings()">
         </div>
-        <div class="sf-grp" style="width:85px">
+        <div class="sf-grp" style="width:80px">
           <label>Slots</label>
           <input type="number" id="pfSlotsInp" value="${ps.maxSlots}" min="1" max="100" onchange="updatePortfolioSettings()">
         </div>
-        <div class="sf-grp" style="width:110px">
+        <div class="sf-grp" style="width:105px">
           <label>Scutire DE (€)</label>
           <input type="number" id="pfTaxFreeInp" value="${ps.taxFreeEur}" step="500" onchange="updatePortfolioSettings()">
         </div>
-        <div class="sf-grp" style="width:155px">
+        <div class="sf-grp" style="width:145px">
           <label>Push Telefon (ntfy.sh)</label>
           <input type="text" id="pfNtfyInp" value="${(ps.ntfyTopic||"").replace(/"/g,"&quot;")}" placeholder="ex: seby-alerts-92" onchange="updatePortfolioSettings()">
         </div>
@@ -525,6 +665,9 @@ function renderPortfolioView(){
         </label>
         <button class="btn ${notifGranted ? "act" : "teal-solid"}" style="padding:6px 10px;font-size:11.5px" onclick="${notifGranted ? "testPhoneAlarm()" : "requestPhoneAlarmsPermission()"}">
           ${notifGranted ? "🔔 Test Alarmă" : "🔔 Activează Alarme"}
+        </button>
+        <button class="btn ${hasGh ? "act" : ""}" style="padding:6px 10px;font-size:11.5px" onclick="${hasGh ? "manualSyncPortfolioNow()" : "setupPortfolioCloudSync()"}" title="Sincronizează pozițiile între PC și Telefon">
+          ${hasGh ? "🔄 Sync PC↔Telefon" : "☁️ Conectează Cloud"}
         </button>
       </div>
 
@@ -565,7 +708,7 @@ function renderPortfolioView(){
     </div>
 
     <div class="card" style="margin-bottom:12px">
-      <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Auto-Close: ${ps.autoClose ? "ON" : "OFF"}</span></div>
+      <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Cloud: ${hasGh ? "✅ Conectat" : "⚠️ Doar local (apasă Conectează Cloud)"}</span></div>
 
       <div class="pf-mob-cards">
         ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:16px;color:#64748b">Nu ai poziții active. Apasă <b>+ Buy</b> din Screener sau Chart!</div>` :
@@ -723,7 +866,8 @@ function renderPortfolioView(){
   `;
 }
 
-setTimeout(() => {
+setTimeout(async () => {
+  await pullPortfolioFromGithub(false);
   runAutoCloseCheck();
   updatePortfolioTabBadge();
-}, 1200);
+}, 1000);
