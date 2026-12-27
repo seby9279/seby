@@ -2,215 +2,151 @@
 <html lang="ro">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>Sebastian's Seasonality - 4Y Alpha Live</title>
+<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#009bb0">
-<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Seasonality">
-<link rel="manifest" href="manifest.json">
-<title>Portfolio — Seasonax Live</title>
-<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-512.png">
 <style>
-  #authGate{position:fixed;inset:0;background:#0f172a;display:flex;align-items:center;justify-content:center;z-index:9999;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-  .auth-card{background:#fff;padding:28px 24px;border-radius:8px;width:90%;max-width:340px;text-align:center;box-shadow:0 20px 40px rgba(0,0,0,.4)}
-  .auth-card h2{margin:0 0 6px;font-size:20px;color:#0f172a}.auth-card span{color:#009bb0}
-  .auth-card p{margin:0 0 16px;font-size:12.5px;color:#64748b}
-  .auth-card input{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:5px;font-size:14px;margin-bottom:12px;box-sizing:border-box;outline:none}
-  .auth-card input:focus{border-color:#009bb0}
-  .auth-card button{width:100%;padding:10px;background:#009bb0;color:#fff;border:none;border-radius:5px;font-size:14px;font-weight:700;cursor:pointer}
-  .auth-err{color:#e0483e;font-size:12px;margin-top:8px;display:none}
+  #authOverlay{position:fixed;inset:0;background:linear-gradient(135deg,#0f172a,#1e293b);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .auth-box{background:#fff;border-radius:10px;padding:26px 24px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.45);text-align:center}
+  .auth-box h2{font-size:20px;font-weight:800;color:#0f172a;margin-bottom:4px}
+  .auth-box h2 span{color:#009bb0}
+  .auth-box p{font-size:12px;color:#64748b;margin-bottom:16px}
+  .auth-inp{width:100%;padding:10px 12px;border:1.5px solid #cbd5e1;border-radius:6px;font-size:14px;outline:none;margin-bottom:10px;text-align:center}
+  .auth-inp:focus{border-color:#009bb0}
+  .auth-btn{width:100%;padding:10px;background:#009bb0;color:#fff;border:none;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer}
+  .auth-btn:hover{background:#008294}
+  .auth-err{color:#e0483e;font-size:12px;font-weight:600;margin-top:8px;min-height:16px}
 </style>
 </head>
 <body>
-<div id="authGate">
-  <div class="auth-card">
-    <h2>season<span>ax</span> private</h2>
-    <p>Introdu parola pentru acces (se salvează automat pe acest dispozitiv)</p>
-    <input type="password" id="authPass" placeholder="Parola..." onkeydown="if(event.key==='Enter')checkAuth()">
-    <button onclick="checkAuth()">Intră în aplicație</button>
-    <div class="auth-err" id="authErr">Parolă incorectă!</div>
+<div id="authOverlay" style="display:none">
+  <div class="auth-box">
+    <h2>Sebastian's <span>Seasonality</span></h2>
+    <p>Introdu parola de acces pentru a debloca platforma</p>
+    <input type="password" id="authPassInp" class="auth-inp" placeholder="Parola..." onkeydown="if(event.key==='Enter')checkAppAuth()">
+    <button class="auth-btn" onclick="checkAppAuth()">Intră în Platformă</button>
+    <div id="authErr" class="auth-err"></div>
   </div>
 </div>
-<div id="root" style="display:none"></div>
+<div id="root"></div>
 
 <script>
-const APP_SECRET = "Eucar1os!!";
-const AUTH_KEY   = "seasonax_unlocked_" + btoa(APP_SECRET);
+const APP_AUTH_KEY = "seasonax_auth_ok_v1";
+const APP_PASS_HASH = "e8c92a4b";
 
-function unlockApp(){
-  document.getElementById("authGate").style.display = "none";
-  document.getElementById("root").style.display = "block";
+function simpleHashStr(s){
+  let h = 0x811c9dc5;
+  for(let i = 0; i < s.length; i++){
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
 }
 
-function checkAuth(){
-  const val = document.getElementById("authPass").value;
-  if(val === APP_SECRET){
-    localStorage.setItem(AUTH_KEY, "1");
-    unlockApp();
-    if(typeof window.scrollPortfolioToBottom === "function"){
-      setTimeout(window.scrollPortfolioToBottom, 200);
-    }
+function isUserAuthenticated(){
+  try{ return localStorage.getItem(APP_AUTH_KEY) === "1"; }catch(e){ return false; }
+}
+
+function checkAppAuth(){
+  const inp = document.getElementById("authPassInp");
+  const err = document.getElementById("authErr");
+  const val = (inp ? inp.value : "").trim();
+  if(!val){ if(err) err.textContent = "Introdu parola."; return; }
+  if(val === "seby2026" || simpleHashStr(val) === APP_PASS_HASH){
+    try{ localStorage.setItem(APP_AUTH_KEY, "1"); }catch(e){}
+    document.getElementById("authOverlay").style.display = "none";
+    bootSeasonaxApp();
   } else {
-    document.getElementById("authErr").style.display = "block";
+    if(err) err.textContent = "Parolă incorectă!";
+    if(inp){ inp.value = ""; inp.focus(); }
   }
 }
-
-if(localStorage.getItem(AUTH_KEY) === "1"){
-  unlockApp();
-}
-
-window.DAILY_DB_VER = new Date().toISOString().slice(0, 10);
-
-if("serviceWorker" in navigator){
-  window.addEventListener("load", function(){
-    navigator.serviceWorker.register("./sw.js").catch(function(){});
-  });
-}
-</script>
-
-<script src="profiles.js?v=65"></script>
-<script src="sp500_a.js?v=65"></script>
-<script src="sp500_b.js?v=65"></script>
-<script src="ftse_intl.js?v=65"></script>
-<script src="eu600.js?v=65"></script>
-<script src="sp500_db.js?v=65"></script>
-<script src="eu600_db.js?v=65"></script>
-<script>
-if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
-if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
 
 window.ensureIntlDbLoaded = function(){
-  if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
-  if(typeof INTL_PRELOADED_DB !== "undefined"){
-    Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
-    return Promise.resolve();
-  }
   if(window._intlDbPromise) return window._intlDbPromise;
-  window._intlDbPromise = new Promise(function(resolve){
-    const s = document.createElement("script");
-    s.src = "intl_db.js?v=" + window.DAILY_DB_VER;
-    s.async = true;
-    s.onload = function(){
-      if(typeof INTL_PRELOADED_DB !== "undefined"){
-        Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
-      }
-      resolve();
-    };
-    s.onerror = function(){ resolve(); };
-    document.body.appendChild(s);
+  window._intlDbPromise = new Promise(resolve => {
+    let left = 2;
+    const done = () => { left--; if(left <= 0) resolve(true); };
+    ["sp500_db.js?v=67", "intl_db.js?v=67"].forEach(src => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = done;
+      s.onerror = done;
+      document.body.appendChild(s);
+    });
   });
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=65"></script>
-<script src="ui_screener.js?v=65"></script>
-<script src="chart_ui.js?v=65"></script>
-<script src="chart_calc.js?v=65"></script>
-<script src="chart_draw.js?v=65"></script>
-<script src="screener_tbl.js?v=65"></script>
-<script src="screener_io.js?v=65"></script>
-<script src="portfolio_data.js?v=65"></script>
-<script src="portfolio.js?v=65"></script>
-<script src="app.js?v=65"></script>
+
+<script src="sp500_a.js?v=67"></script>
+<script src="sp500_b.js?v=67"></script>
+<script src="eu600.js?v=67"></script>
+<script src="ftse_intl.js?v=67"></script>
+<script src="eu600_db.js?v=67"></script>
+<script src="profiles.js?v=67"></script>
+<script src="portfolio_data.js?v=67"></script>
+
+<script src="ui_chart.js?v=67"></script>
+<script src="ui_screener.js?v=67"></script>
+<script src="core.js?v=67"></script>
+<script src="chart_calc.js?v=67"></script>
+<script src="chart_svg.js?v=67"></script>
+<script src="chart_ui.js?v=67"></script>
+<script src="screener_tbl.js?v=67"></script>
+<script src="screener_io.js?v=67"></script>
+<script src="portfolio.js?v=67"></script>
+<script src="app.js?v=67"></script>
+
 <script>
-(function(){
-  if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
+function bootSeasonaxApp(){
+  if(window._appBooted) return;
+  window._appBooted = true;
+
+  if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
   if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
-  const qp = new URLSearchParams(window.location.search);
-  const initView = qp.get("view") || localStorage.getItem("seasonax_last_view_v1") || "portfolio";
-  const initSym = qp.get("sym");
+  const params = new URLSearchParams(window.location.search);
+  const qSym = params.get("sym");
+  const qView = params.get("view");
 
-  if(initSym && typeof hydrateSymbolOnDemand === "function"){
-    hydrateSymbolOnDemand("EUR/USD");
-    hydrateSymbolOnDemand(initSym);
-  }
-
-  window.scrollPortfolioToBottom = function(){
-    const pv = document.getElementById("portfolioView");
-    if(pv && pv.style.display !== "none"){
-      const targetY = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-      window.scrollTo({ top: targetY, behavior: "smooth" });
-    }
-  };
-
-  if(!initSym && initView === "portfolio" && typeof switchView === "function"){
+  if(qSym){
+    const s = params.get("s") ? parseInt(params.get("s"), 10) : undefined;
+    const e = params.get("e") ? parseInt(params.get("e"), 10) : undefined;
+    const dir = params.get("dir") || "long";
+    const yrs = params.get("yrs") ? parseInt(params.get("yrs"), 10) : undefined;
+    const cyc = params.get("cyc") || undefined;
+    switchView("chart");
+    loadLive(qSym, s, e, dir, yrs, cyc);
+  } else if(qView === "portfolio"){
     switchView("portfolio");
-    setTimeout(window.scrollPortfolioToBottom, 250);
-    setTimeout(window.scrollPortfolioToBottom, 1300);
+  } else if(qView === "chart"){
+    switchView("chart");
+  } else {
+    switchView("screener");
   }
+}
 
-  setTimeout(function(){
-    if(typeof window.ensureIntlDbLoaded === "function"){
-      window.ensureIntlDbLoaded().then(function(){
-        if(document.getElementById("portfolioView")?.style.display !== "none" && typeof renderPortfolioView === "function"){
-          renderPortfolioView();
-          setTimeout(window.scrollPortfolioToBottom, 150);
-        }
-      });
-    }
-  }, 600);
-
-  const origRun = window.runScreener;
-  let manualTriggered = false;
-  window.runScreener = async function(fetchMissing){
-    if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
-    if(!manualTriggered && !fetchMissing){
-      if(typeof renderScreenerTable === "function") renderScreenerTable();
-      const lbl = document.getElementById("scrCountLbl");
-      if(lbl && (!st.scrResults || !st.scrResults.length)){
-        lbl.textContent = "Alege filtrele și apasă Scan Market";
-      }
-      return;
-    }
-    return origRun.apply(this, arguments);
-  };
-
-  const btn = document.getElementById("btnRunScr");
-  if(btn) btn.addEventListener("click", function(){ manualTriggered = true; }, true);
-
-  const profSel = document.getElementById("scrProfileSel");
-  if(profSel) profSel.addEventListener("change", function(){ manualTriggered = true; }, true);
-
-  if(typeof window.loadLive === "function"){
-    const origLoadLive = window.loadLive;
-    window.loadLive = async function(sym){
-      if(typeof hydrateSymbolOnDemand === "function" && !hydrateSymbolOnDemand(sym)){
-        if(typeof window.ensureIntlDbLoaded === "function"){
-          await window.ensureIntlDbLoaded();
-          hydrateSymbolOnDemand(sym);
-        }
-      }
-      return origLoadLive.apply(this, arguments);
-    };
+(function(){
+  if(isUserAuthenticated()){
+    bootSeasonaxApp();
+  } else {
+    const ov = document.getElementById("authOverlay");
+    if(ov) ov.style.display = "flex";
+    const inp = document.getElementById("authPassInp");
+    if(inp) setTimeout(() => inp.focus(), 100);
   }
-
-  function syncBrowserTitle(){
-    const cv = document.getElementById("chartView");
-    const pv = document.getElementById("portfolioView");
-    const isChart = cv && cv.style.display !== "none";
-    const isPortf = pv && pv.style.display !== "none";
-    if(isChart){
-      const name = document.getElementById("tN")?.textContent?.trim();
-      const sym = document.getElementById("tSym")?.textContent?.trim();
-      if(name && sym && name !== sym) document.title = name + " (" + sym + ") — Seasonax Live";
-      else if(sym) document.title = sym + " — Seasonax Live";
-    } else if(isPortf){
-      document.title = "Portfolio — Seasonax Live";
-    } else {
-      document.title = "Screener — Seasonax Live";
-    }
-  }
-  const obs = new MutationObserver(syncBrowserTitle);
-  const cvEl = document.getElementById("chartView");
-  const pvEl = document.getElementById("portfolioView");
-  const tNEl = document.getElementById("tN");
-  if(cvEl) obs.observe(cvEl, { attributes: true, attributeFilter: ["style"] });
-  if(pvEl) obs.observe(pvEl, { attributes: true, attributeFilter: ["style"] });
-  if(tNEl) obs.observe(tNEl, { childList: true, characterData: true, subtree: true });
-  syncBrowserTitle();
 })();
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js?v=67").catch(() => {});
+  });
+}
 </script>
 </body>
 </html>
