@@ -117,6 +117,8 @@ document.getElementById("root").innerHTML = `
   td.td-sx{background:#f4fbfc}
   th.th-al{background:#eef2ff;color:#3730a3;border-bottom:1px solid #c7d2fe}
   td.td-al{background:#fafaff}
+  th.th-cb{background:#f0fdfa;color:#0f766e;border-bottom:1px solid #99f6e4}
+  td.td-cb{background:#f7fefc}
   @media(max-width:1150px){.scr-filters{grid-template-columns:repeat(2,1fr)}}
   .sf-grp label{display:block;font-size:11px;font-weight:700;color:#475569;margin-bottom:4px}
   .sf-grp select,.sf-grp input{width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;color:#1e293b;background:#fff}
@@ -127,7 +129,6 @@ document.getElementById("root").innerHTML = `
   .prog-bar{height:5px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin-bottom:8px;display:none}.prog-fill{height:100%;background:var(--teal);width:0%;transition:width .25s}
   .pg-btns{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 
-  /* ===== MOBILE SEASONAX STYLE (<= 768px) ===== */
   @media(max-width:768px){
     .top{padding:8px 12px;gap:8px;flex-direction:column;align-items:stretch}
     .top-l{flex-direction:column;align-items:stretch;gap:8px;width:100%}
@@ -352,16 +353,13 @@ document.getElementById("root").innerHTML = `
         <div class="card"><div class="ch" style="justify-content:center;font-weight:600;color:#475569">Individual returns</div><div class="schart" id="barC"></div></div>
       </div>
       <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span style="font-size:11px;color:#64748b">Trage cu mouse-ul de capetele de coloană pentru a le reordona</span>
+          <button class="btn" style="padding:2px 7px;font-size:10.5px" onclick="resetChartColumns()" title="Resetează ordinea coloanelor din acest tabel">↺ Reset Cols</button>
+        </div>
         <div class="twrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Start date</th><th>Start price</th><th>End date</th><th>End price</th>
-                <th>Max rise</th><th>Max drop</th><th>Profit</th><th>Profit %</th>
-                <th class="th-sx" title="Point-in-Time: evaluat strict față de targetul Seasonax calculat din anii anteriori">SX Hit Target (PiT)</th>
-                <th class="th-al">4Y Vol. Factor</th><th class="th-al" title="Point-in-Time: evaluat strict față de targetul 4Y Alpha calculat din anii anteriori">4Y Hit Target (PiT)</th>
-              </tr>
-            </thead>
+          <table id="chartTable">
+            <thead id="chartTHead"></thead>
             <tbody id="tB"></tbody>
           </table>
         </div>
