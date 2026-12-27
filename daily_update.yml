@@ -20,15 +20,17 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install yfinance
-        run: pip install --upgrade yfinance pandas
+      - name: Install dependencies
+        run: pip install --upgrade yfinance pandas requests
 
       - name: Fetch Yahoo Finance 50Y daily data & rebuild databases
         run: |
           python - << 'EOF'
           import re, json, time, os
+          from datetime import datetime, timezone
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+          import requests
           import yfinance as yf
-          import pandas as pd
 
           m_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
           def date_to_doy(mo, dy):
@@ -100,6 +102,50 @@ jobs:
               except Exception:
                   return {}
 
+          SESSION = requests.Session()
+          SESSION.headers.update({
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+          })
+
+          def fetch_full_yahoo_v8(y_sym):
+              p2 = int(time.time())
+              url = f"https://yahoo.com{requests.utils.quote(y_sym)}?period1=0&period2={p2}&interval=1d"
+              try:
+                  r = SESSION.get(url, timeout=12)
+                  if r.status_code != 200:
+                      return None
+                  data = r.json()
+                  res = (data.get("chart") or {}).get("result")
+                  if not res:
+                      return None
+                  item = res[0]
+                  ts_arr = item.get("timestamp") or []
+                  ind = item.get("indicators") or {}
+                  adj = (ind.get("adjclose") or [{}])[0].get("adjclose")
+                  quo = (ind.get("quote") or [{}])[0].get("close")
+                  closes = adj if adj else quo
+                  if not ts_arr or not closes:
+                      return None
+
+                  by_yr = {}
+                  for ts, val in zip(ts_arr, closes):
+                      if val is None:
+                          continue
+                      v = float(val)
+                      if v <= 0:
+                          continue
+                      dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+                      if dt.year < 1970:
+                          continue
+                      doy = date_to_doy(dt.month, dt.day)
+                      c_str = f"{v:.4f}" if v < 10 else f"{v:.2f}"
+                      by_yr.setdefault(str(dt.year), []).append(f"{doy}:{c_str}")
+                  if len(by_yr) < 2:
+                      return None
+                  return {yr: "|".join(pts) for yr, pts in by_yr.items()}
+              except Exception:
+                  return None
+
           def series_to_slim_y(closes):
               by_yr = {}
               for dt, val in closes.items():
@@ -120,7 +166,7 @@ jobs:
               db = load_existing_db(db_file, var_name)
               now_ms = int(time.time() * 1000)
 
-              batch_size = 40
+              batch_size = 50
               for i in range(0, len(syms), batch_size):
                   batch = syms[i:i+batch_size]
                   y_map = {to_yahoo(s): s for s in batch}
@@ -139,6 +185,7 @@ jobs:
                   except Exception as e:
                       print("Batch error:", e)
 
+                  need_v8 = []
                   for y_s, orig_s in y_map.items():
                       slim_y = None
                       try:
@@ -151,39 +198,49 @@ jobs:
                       except Exception:
                           pass
 
-                      # Fallback individual daca lotul a esuat sau a returnat mai putini ani decat istoricul real
                       old_entry = db.get(orig_s, {})
                       old_yrs_cnt = len(old_entry.get("y", {})) if isinstance(old_entry, dict) else 0
-                      if slim_y is None or len(slim_y) < old_yrs_cnt:
-                          try:
-                              hist = yf.Ticker(y_s).history(start="1970-01-01", interval="1d", auto_adjust=True)
-                              if hist is not None and not hist.empty and "Close" in hist:
-                                  closes2 = hist["Close"].dropna()
-                                  if len(closes2) >= 50:
-                                      slim_y2 = series_to_slim_y(closes2)
-                                      if slim_y2 and (slim_y is None or len(slim_y2) >= len(slim_y)):
-                                          slim_y = slim_y2
-                          except Exception:
-                              pass
 
-                      if slim_y and len(slim_y) >= 2:
+                      # Orice simbol cu mai putin de 35 de ani (ex: EU600 trunchiat la anul 2000) il verificam prin v8/finance/chart (period1=0)
+                      if slim_y is None or len(slim_y) < 35 or len(slim_y) < old_yrs_cnt:
+                          need_v8.append((y_s, orig_s, slim_y))
+                      else:
                           mc_val = old_entry.get("mc", 0) if isinstance(old_entry, dict) else 0
-                          if not mc_val or mc_val <= 0:
-                              try:
-                                  fi = yf.Ticker(y_s).fast_info
-                                  raw_mc = getattr(fi, "market_cap", None) or (fi.get("marketCap") if isinstance(fi, dict) else 0)
-                                  if raw_mc and raw_mc > 0:
-                                      mc_val = round(float(raw_mc) / 1e9, 1)
-                              except Exception:
-                                  mc_val = 0
-
                           db[orig_s] = {
                               "y": slim_y,
                               "m": {"exchange": "NYSE/NASDAQ" if is_sp500 else "Global", "currency": "USD"},
                               "mc": mc_val,
                               "ts": now_ms
                           }
-                  time.sleep(1)
+
+                  if need_v8:
+                      with ThreadPoolExecutor(max_workers=8) as ex:
+                          fut_map = {ex.submit(fetch_full_yahoo_v8, y_s): (y_s, orig_s, base_slim) for y_s, orig_s, base_slim in need_v8}
+                          for fut in as_completed(fut_map):
+                              y_s, orig_s, base_slim = fut_map[fut]
+                              v8_slim = fut.result()
+                              chosen = base_slim
+                              if v8_slim and (chosen is None or len(v8_slim) >= len(chosen)):
+                                  chosen = v8_slim
+                              if chosen and len(chosen) >= 2:
+                                  old_entry = db.get(orig_s, {})
+                                  mc_val = old_entry.get("mc", 0) if isinstance(old_entry, dict) else 0
+                                  if not mc_val or mc_val <= 0:
+                                      try:
+                                          fi = yf.Ticker(y_s).fast_info
+                                          raw_mc = getattr(fi, "market_cap", None) or (fi.get("marketCap") if isinstance(fi, dict) else 0)
+                                          if raw_mc and raw_mc > 0:
+                                              mc_val = round(float(raw_mc) / 1e9, 1)
+                                      except Exception:
+                                          mc_val = 0
+                                  db[orig_s] = {
+                                      "y": chosen,
+                                      "m": {"exchange": "NYSE/NASDAQ" if is_sp500 else "Global", "currency": "USD"},
+                                      "mc": mc_val,
+                                      "ts": now_ms
+                                  }
+
+                  time.sleep(0.5)
 
               payload = json.dumps(db, separators=(",", ":"), ensure_ascii=True)
               with open(db_file, "w", encoding="utf-8") as f:
