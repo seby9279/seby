@@ -515,14 +515,20 @@ function addManualPortfolioPos(){
 }
 
 function recalcTargetFromEntry(pos, newEntryEur){
-  let pct = Number(pos.targetPct) || 0;
-  if(pct === 0 && pos.entryPriceEur > 0 && pos.targetPriceEur > 0){
-    const sign = pos.dir === "short" ? -1 : 1;
-    pct = ((pos.targetPriceEur - pos.entryPriceEur) / pos.entryPriceEur) * 100 * sign;
-    pos.targetPct = Number(pct.toFixed(4));
+  const oldEntry = Number(pos.entryPriceEur) || 0;
+  const oldTp = Number(pos.targetPriceEur) || 0;
+  const sign = pos.dir === "short" ? -1 : 1;
+
+  let pct = 0;
+  if(oldEntry > 0 && oldTp > 0){
+    pct = ((oldTp - oldEntry) / oldEntry) * 100 * sign;
+  } else if(Number(pos.targetPct)){
+    pct = Number(pos.targetPct);
   }
+
   pos.entryPriceEur = Number(newEntryEur.toFixed(4));
   if(pct !== 0){
+    pos.targetPct = Number(pct.toFixed(4));
     const mult = pos.dir === "short" ? (1 - pct / 100) : (1 + pct / 100);
     pos.targetPriceEur = Number((newEntryEur * mult).toFixed(4));
   }
