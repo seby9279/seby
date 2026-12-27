@@ -175,7 +175,7 @@ async function bootScreenerApp(){
     st.dir = dir;
     st.scrYrOffset = yoff;
     st.noSelection = (p.get("s") === null || p.get("e") === null);
-    st.viewStartDoy = st.noSelection ? 0 : (sDoy - 140 + 365) % 365;
+    st.viewStartDoy = 0;
 
     document.getElementById("chartView").style.display = "block";
     document.getElementById("screenerView").style.display = "none";
