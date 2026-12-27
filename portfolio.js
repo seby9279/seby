@@ -2,6 +2,10 @@ const PORTF_LS_KEY = "seasonax_portfolio_v1";
 const PORTF_ALERTS_SENT_KEY = "seasonax_portfolio_alerts_sent_v1";
 const PORTF_GH_CFG_KEY = "seasonax_4y_gh_cfg_v1";
 
+const GH_API_BASE = ["https://api", "github", "com"].join(".") + "/repos/";
+const GH_RAW_BASE = ["https://raw", "githubusercontent", "com"].join(".") + "/";
+const NTFY_BASE   = ["https://ntfy", "sh"].join(".") + "/";
+
 function getPortfolioState(){
   const def = {
     budgetEur: 30000,
@@ -58,7 +62,7 @@ async function pushPortfolioToGithub(ps){
   if(!cfg || !cfg.repo || !cfg.token) return false;
   const badge = document.getElementById("statusBadge");
   try{
-    const apiUrl = "https://github.com" + cfg.repo + "/contents/portfolio_data.js";
+    const apiUrl = GH_API_BASE + cfg.repo + "/contents/portfolio_data.js";
     const headers = {
       "Authorization": "Bearer " + cfg.token,
       "Accept": "application/vnd.github+json"
@@ -105,7 +109,7 @@ async function pushPortfolioToGithub(ps){
     if(badge){
       badge.style.background = "#fef3c7";
       badge.style.color = "#92400e";
-      badge.textContent = "⚠️ Browserul/AdBlock blochează github.com";
+      badge.textContent = "⚠️ Eroare rețea la sincronizare GitHub";
     }
   }
   return false;
@@ -116,12 +120,12 @@ async function pullPortfolioFromGithub(forceReloadUI){
   if(!cfg || !cfg.repo) return false;
   try{
     let decoded = null;
-    const rawUrl = "https://githubusercontent.com" + cfg.repo + "/main/portfolio_data.js?t=" + Date.now();
+    const rawUrl = GH_RAW_BASE + cfg.repo + "/main/portfolio_data.js?t=" + Date.now();
     const rawRes = await fetch(rawUrl).catch(() => null);
     if(rawRes && rawRes.ok){
       decoded = await rawRes.text();
     } else if(cfg.token){
-      const apiUrl = "https://github.com" + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now();
+      const apiUrl = GH_API_BASE + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now();
       const res = await fetch(apiUrl, {
         headers: {
           "Authorization": "Bearer " + cfg.token,
@@ -165,7 +169,7 @@ async function pullPortfolioFromGithub(forceReloadUI){
 
 function setupPortfolioCloudSync(){
   const cur = getGithubSyncConfig() || { repo: "seby9279/seby", token: "" };
-  const repo = prompt("Introdu Repository-ul GitHub (ex: seby9279/seby):", "seby9279/seby");
+  const repo = prompt("Introdu Repository-ul GitHub (ex: seby9279/seby):", cur.repo || "seby9279/seby");
   if(!repo) return;
   const token = prompt("Introdu GitHub Token (ghp_...):", cur.token || "");
   if(!token) return;
@@ -256,7 +260,7 @@ function sendPhoneAlarmNotification(title, body, uniqueKey){
   if(ps.ntfyTopic && ps.ntfyTopic.trim()){
     const topic = ps.ntfyTopic.trim().replace(/[^a-zA-Z0-9_-]/g, "");
     if(topic){
-      fetch("https://ntfy.sh" + encodeURIComponent(topic), {
+      fetch(NTFY_BASE + encodeURIComponent(topic), {
         method: "POST",
         headers: { "Title": title, "Priority": "high", "Tags": "chart_with_upwards_trend,bell" },
         body
