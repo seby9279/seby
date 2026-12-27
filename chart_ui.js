@@ -167,7 +167,14 @@ function applyDR(){
 function renderYearCheckboxes(){
   const box = document.getElementById("yrCheckboxes");
   if(!box) return;
-  box.innerHTML = [...st.availYrs].reverse().map(y =>
+  const allAvail = Array.isArray(st.availYrs) ? [...st.availYrs].sort((a, b) => b - a) : [];
+  const cntLbl = document.getElementById("availCntLbl");
+  if(cntLbl){
+    cntLbl.textContent = allAvail.length > 0
+      ? (allAvail.length + " (" + allAvail[allAvail.length - 1] + "–" + allAvail[0] + ")")
+      : "0";
+  }
+  box.innerHTML = allAvail.map(y =>
     `<label class="yr-item"><input type="checkbox" value="${y}" ${st.selectedYrs.has(y) ? "checked" : ""} onchange="toggleYr(${y},this.checked)"> ${y}</label>`
   ).join("");
 }
@@ -190,13 +197,15 @@ function setAllYrs(all){
 }
 function filterCycle(type){
   st.scrYrOffset = 0;
-  st.selectedYrs=new Set(st.availYrs.filter(y=>{
+  st.activeYearsSpan = st.availYrs.length;
+  const filtered = st.availYrs.filter(y=>{
     if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
     if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
     if(type==="mid")return y%4===2;if(type==="pre")return y%4===3;
     const arr=st.byYear[y];if(!arr||arr.length<2)return false;
     const up=arr[arr.length-1].c>=arr[0].c;return type==="bull"?up:!up;
-  }));
+  });
+  st.selectedYrs = new Set(filtered);
   st.activeChartCycle = (["elec","post","mid","pre"].includes(type)) ? type : "custom";
   document.getElementById("bY").textContent=st.selectedYrs.size+" years ("+type+") ▾";
   renderYearCheckboxes();calc();
