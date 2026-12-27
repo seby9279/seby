@@ -34,7 +34,7 @@ document.getElementById("root").innerHTML = `
   .cyc-strip-lbl{font-size:11px;font-weight:600;color:#334155}
   .cyc-opt{cursor:pointer;font-size:11.5px;color:#64748b;font-weight:400;padding:1px 4px;border-radius:3px;transition:color .15s}
   .cyc-opt:hover{color:var(--teal);text-decoration:underline}
-  .cyc-opt.active{font-weight:800;color:#0f172a;background:#e6f7f9;border:1px solid #bae6fd;color:#0e7490}
+  .cyc-opt.active{font-weight:800;color:#0e7490;background:#e6f7f9;border:1px solid #bae6fd}
   .dr-pop{display:none;position:absolute;right:0;top:36px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;box-shadow:0 12px 30px rgba(15,23,42,.18);z-index:60;width:540px;max-width:95vw}
   .dr-pop.open{display:block}.dr-head{padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:center;font-weight:600;color:#334155}
   .dr-body{display:grid;grid-template-columns:1fr 1fr 125px}.cal-col{padding:10px;border-right:1px solid #e2e8f0}
@@ -288,7 +288,7 @@ document.getElementById("root").innerHTML = `
           <div style="display:flex;align-items:center;gap:12px">
             <span><i class="dot" style="background:#009bb0"></i><b style="color:#009bb0">Seasonax (Arith.)</b></span>
             <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#4f46e5;font-weight:700"><input type="checkbox" id="chkShow4yCurve" onchange="calc()" style="accent-color:#4f46e5;cursor:pointer"> <i class="dot" style="background:#4f46e5;margin-right:0"></i>4Y Alpha (Quant)</label>
-            <span id="wLbl" style="color:var(--teal);font-weight:700">01 May – 18 Aug</span>
+            <span id="wLbl" style="color:var(--teal);font-weight:700">01 Jan – 31 Dec</span>
           </div>
         </div>
         <div class="mchart" id="mC"><div class="tip" id="tip"></div></div>
@@ -315,7 +315,7 @@ document.getElementById("root").innerHTML = `
     </div>
     <aside class="rcol">
       <div class="card">
-        <div class="dnav"><button onclick="shiftD(-1)">◀</button><span id="sW" onclick="togglePatPop()" title="Click pentru a alege data de start și final">01 May – 18 Aug ▾</span><button onclick="shiftD(1)">▶</button></div>
+        <div class="dnav"><button onclick="shiftD(-1)">◀</button><span id="sW" onclick="togglePatPop()" title="Click pentru a alege data de start și final">01 Jan – 31 Dec ▾</span><button onclick="shiftD(1)">▶</button></div>
         <div class="pat-pop" id="patPop">
           <div class="pat-cols">
             <div class="pat-box">
@@ -407,17 +407,24 @@ function pickPopularSym(sym){
 
 function selectChartElectionCycle(cyc){
   if(typeof st === "undefined" || !st.availYrs || !st.availYrs.length) return;
+  st.scrYrOffset = 0;
   st.activeChartCycle = cyc;
-  const maxSpan = st.activeYearsSpan || st.availYrs.length;
-  const baseYrs = st.availYrs.slice(-maxSpan);
+  st.activeYearsSpan = st.availYrs.length;
+
+  const baseYrs = [...st.availYrs];
   const filtered = (cyc === "all")
     ? baseYrs
     : baseYrs.filter(y => typeof matchesElectionCycle === "function" && matchesElectionCycle(y, cyc));
 
   st.selectedYrs = new Set(filtered);
+  st.drStart = { y: filtered[0] || baseYrs[0], m: 0, d: 1 };
+  st.drEnd   = { y: filtered[filtered.length - 1] || baseYrs[baseYrs.length - 1], m: 11, d: 31 };
+
   const bY = document.getElementById("bY");
   if(bY) bY.textContent = st.selectedYrs.size + " years" + (cyc && cyc !== "all" ? " (" + cyc + ")" : "") + " ▾";
 
+  if(typeof syncCalDropdowns === "function") syncCalDropdowns();
+  if(typeof renderCals === "function") renderCals();
   if(typeof renderYearCheckboxes === "function") renderYearCheckboxes();
   if(typeof syncActiveElectionCycleUI === "function") syncActiveElectionCycleUI([...st.selectedYrs]);
   if(typeof calc === "function") calc();
