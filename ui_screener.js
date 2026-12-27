@@ -11,7 +11,7 @@ function saveStickyScreenerFilters(){
       maxResults: document.getElementById("scrMaxResults")?.value,
       minMarketCap: document.getElementById("scrMinMarketCap")?.value,
       maxDivPct: document.getElementById("scrMaxDivPct")?.value,
-      min4yHit: document.getElementById("scrMin4yHit")?.value,
+      max4yMisses: document.getElementById("scrMax4yMisses")?.value,
       dataSrc: document.getElementById("scrDataSrc")?.value,
       acRec: document.getElementById("scrAcRec")?.value,
       acVol: document.getElementById("scrAcVol")?.value,
@@ -45,7 +45,7 @@ function restoreStickyScreenerFilters(){
     setVal("scrMaxResults", saved.maxResults);
     setVal("scrMinMarketCap", saved.minMarketCap);
     setVal("scrMaxDivPct", saved.maxDivPct);
-    setVal("scrMin4yHit", saved.min4yHit);
+    setVal("scrMax4yMisses", saved.max4yMisses);
     setVal("scrDataSrc", saved.dataSrc);
     setVal("scrAcRec", saved.acRec);
     setVal("scrAcVol", saved.acVol);
@@ -191,19 +191,14 @@ function restoreStickyScreenerFilters(){
         <option value="50">&lt;= 50%</option>
       </select>
     </span>
-    <span><b>Min. [4Y] Hit %:</b>
-      <select id="scrMin4yHit" onchange="saveStickyScreenerFilters();renderScreenerTable()">
-        <option value="0">---</option>
-        <option value="50">&gt;= 50%</option>
-        <option value="60">&gt;= 60%</option>
-        <option value="65">&gt;= 65%</option>
-        <option value="70">&gt;= 70%</option>
-        <option value="75">&gt;= 75%</option>
-        <option value="80" selected>&gt;= 80%</option>
-        <option value="85">&gt;= 85%</option>
-        <option value="90">&gt;= 90%</option>
-        <option value="95">&gt;= 95%</option>
-        <option value="100">100%</option>
+    <span><b>Max Ratări [4Y]:</b>
+      <select id="scrMax4yMisses" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+        <option value="999">---</option>
+        <option value="0">0 ratări (Perfect: 9/9, 12/12)</option>
+        <option value="1" selected>Max 1 ratare (ex. 8/9, 11/12)</option>
+        <option value="2">Max 2 ratări (ex. 7/9, 10/12)</option>
+        <option value="3">Max 3 ratări (ex. 6/9, 9/12)</option>
+        <option value="4">Max 4 ratări</option>
       </select>
     </span>
     <span><b>Data Source:</b>
