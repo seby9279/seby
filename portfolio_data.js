@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAFSI2NuSziMWE2GS3ZLzVfjGgWCI-fUIOQ|8491553459",
-  "updatedAt": 1798379879516,
+  "updatedAt": 1798380310186,
   "open": [
     {
       "id": "pos_1798374085203_277",
@@ -14,8 +14,8 @@ var SAVED_PORTFOLIO_DATA = {
       "investedEur": 1500,
       "entryDate": "2026-12-27",
       "endDate": "2027-02-03",
-      "entryPriceEur": 269,
-      "targetPriceEur": 298.9128,
+      "entryPriceEur": 272,
+      "targetPriceEur": 302.2464,
       "targetPct": 11.12,
       "hitPct": 100,
       "sDoy": 357,
