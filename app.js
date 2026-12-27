@@ -1,308 +1,192 @@
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-const mNames=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const mFull=["January","February","March","April","May","June","July","August","September","October","November","December"];
-const mDays=[31,28,31,30,31,30,31,31,30,31,30,31];
+const PROF_LS_KEY = "seasonax_4y_profiles_v1";
+const GH_CFG_KEY  = "seasonax_4y_gh_cfg_v1";
 
-function doyToStr(doy){
-  let d=((doy%365)+365)%365,m=0;
-  while(m<11&&d>=mDays[m]){d-=mDays[m];m++}
-  return String(d+1).padStart(2,"0")+" "+mNames[m];
+function getAllProfiles(){
+  const base = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES) ? {...SAVED_SCREENER_PROFILES} : {};
+  try{
+    const local = JSON.parse(localStorage.getItem(PROF_LS_KEY) || "{}");
+    Object.assign(base, local);
+  }catch(e){}
+  return base;
 }
 
-function dateToDoy(yr,mo,dy){
-  let sum=0;
-  for(let i=0;i<mo-1;i++)sum+=mDays[i];
-  return Math.min(364,sum+dy-1);
+function refreshProfileDropdown(selectedName=""){
+  const sel = document.getElementById("scrProfileSel");
+  if(!sel) return;
+  const profs = getAllProfiles();
+  const names = Object.keys(profs).sort();
+  sel.innerHTML = `<option value="">-- Alege profil (${names.length}) --</option>` +
+    names.map(n => `<option value="${n.replace(/"/g,'&quot;')}" ${n===selectedName?"selected":""}>${n}</option>`).join("");
+  const ghBtn = document.getElementById("btnGhSync");
+  if(ghBtn && localStorage.getItem(GH_CFG_KEY)){
+    ghBtn.textContent = "✅ Cloud Sync";
+    ghBtn.style.background = "#eef2ff";
+  }
 }
 
-function fmtPct(v){return (v>=0?"+":"")+v.toFixed(2)+"%";}
-
-function matchesElectionCycle(yr, cycle){
-  if(!cycle || cycle==="all") return true;
-  if(cycle==="elec") return yr % 4 === 0;
-  if(cycle==="post") return yr % 4 === 1;
-  if(cycle==="mid")  return yr % 4 === 2;
-  if(cycle==="pre")  return yr % 4 === 3;
-  return true;
+function captureCurrentProfile(){
+  return {
+    market: document.getElementById("scrMarket").value,
+    startDate: document.getElementById("scrStartDate").value,
+    years: document.getElementById("scrYears").value,
+    days: document.getElementById("scrDays").value,
+    cycle: document.getElementById("scrCycle").value,
+    winFilter: document.getElementById("scrWinFilter").value,
+    dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
+    maxResults: document.getElementById("scrMaxResults")?.value || "100",
+    minMarketCap: document.getElementById("scrMinMarketCap")?.value || "100",
+    maxDivPct: document.getElementById("scrMaxDivPct")?.value || "25",
+    min4yHit: document.getElementById("scrMin4yHit")?.value || "80",
+    dataSrc: document.getElementById("scrDataSrc").value,
+    acRec: document.getElementById("scrAcRec").value,
+    acVol: document.getElementById("scrAcVol").value,
+    minTargetAvg: document.getElementById("scrMinTargetAvg")?.value ?? "7",
+    oddsFilter: document.getElementById("scrOddsFilter").value,
+    minCycles: document.getElementById("scrMinCycles")?.value || "5"
+  };
 }
 
-function hasAnyCache(sym){
-  const item = st.cache[sym];
-  return !!(item && item.byYr && Object.keys(item.byYr).length);
+function applyScreenerProfile(name){
+  if(!name) return;
+  const profs = getAllProfiles();
+  const p = profs[name];
+  if(!p) return;
+  if(p.market) document.getElementById("scrMarket").value = p.market;
+  if(p.startDate) document.getElementById("scrStartDate").value = p.startDate;
+  if(p.years) document.getElementById("scrYears").value = p.years;
+  if(p.days) document.getElementById("scrDays").value = p.days;
+  if(p.cycle) document.getElementById("scrCycle").value = p.cycle;
+  if(p.winFilter !== undefined) document.getElementById("scrWinFilter").value = p.winFilter;
+  if(p.dir){
+    const r = document.querySelector(`input[name='scrDir'][value='${p.dir}']`);
+    if(r) r.checked = true;
+  }
+  if(p.maxResults !== undefined && document.getElementById("scrMaxResults")){
+    document.getElementById("scrMaxResults").value = p.maxResults;
+  }
+  if(p.minMarketCap !== undefined && document.getElementById("scrMinMarketCap")){
+    document.getElementById("scrMinMarketCap").value = p.minMarketCap;
+  }
+  if(p.maxDivPct !== undefined && document.getElementById("scrMaxDivPct")){
+    document.getElementById("scrMaxDivPct").value = p.maxDivPct;
+  }
+  if(p.min4yHit !== undefined && document.getElementById("scrMin4yHit")){
+    document.getElementById("scrMin4yHit").value = p.min4yHit;
+  }
+  if(p.dataSrc) document.getElementById("scrDataSrc").value = p.dataSrc;
+  if(p.acRec) document.getElementById("scrAcRec").value = p.acRec;
+  if(p.acVol) document.getElementById("scrAcVol").value = p.acVol;
+  if(p.minTargetAvg !== undefined && document.getElementById("scrMinTargetAvg")){
+    document.getElementById("scrMinTargetAvg").value = p.minTargetAvg;
+  }
+  if(p.oddsFilter !== undefined) document.getElementById("scrOddsFilter").value = p.oddsFilter;
+  if(p.minCycles !== undefined && document.getElementById("scrMinCycles")){
+    document.getElementById("scrMinCycles").value = p.minCycles;
+  }
+  runScreener(false);
 }
 
-function isCacheFresh(sym){
-  return hasAnyCache(sym);
+async function saveCurrentProfile(){
+  const curSel = document.getElementById("scrProfileSel").value;
+  const name = prompt("Numele profilului (ex: Midterm Dec-Mar Long):", curSel || "Strategie 4Y");
+  if(!name || !name.trim()) return;
+  const cleanName = name.trim();
+  const profs = getAllProfiles();
+  profs[cleanName] = captureCurrentProfile();
+  localStorage.setItem(PROF_LS_KEY, JSON.stringify(profs));
+  refreshProfileDropdown(cleanName);
+  await pushProfilesToGithub(profs);
 }
 
-function packToSlim(pack){
-  const slimY={};
-  Object.keys(pack.byYr).forEach(y=>{slimY[y]=pack.byYr[y].map(pt=>pt.doy+":"+pt.c).join("|");});
-  return {y:slimY,m:pack.meta||{},ts:pack.ts||0};
+async function deleteCurrentProfile(){
+  const name = document.getElementById("scrProfileSel").value;
+  if(!name){ alert("Selectează mai întâi un profil din listă."); return; }
+  if(!confirm("Ștergi profilul '" + name + "'?")) return;
+  const profs = getAllProfiles();
+  delete profs[name];
+  localStorage.setItem(PROF_LS_KEY, JSON.stringify(profs));
+  refreshProfileDropdown("");
+  await pushProfilesToGithub(profs);
 }
 
-function slimToPack(slim){
-  if(slim.byYr) return slim;
-  const byYr={};
-  Object.keys(slim.y).forEach(yr=>{
-    byYr[yr]=slim.y[yr].split("|").map(tok=>{
-      const p=tok.split(":"),doy=parseInt(p[0],10);
-      return {doy,dt:doyToStr(doy)+" "+yr,c:parseFloat(p[1])};
+function setupGithubToken(){
+  let existing = {};
+  try{ existing = JSON.parse(localStorage.getItem(GH_CFG_KEY) || "{}"); }catch(e){}
+  const repo = prompt("Repository GitHub (format: utilizator/nume-repo):", existing.repo || "seby9279/seby9279.github.io");
+  if(!repo) return;
+  const token = prompt("GitHub Personal Access Token (cu permisiune 'repo'):", existing.token || "");
+  if(!token) return;
+  localStorage.setItem(GH_CFG_KEY, JSON.stringify({ repo: repo.trim(), token: token.trim() }));
+  refreshProfileDropdown(document.getElementById("scrProfileSel").value);
+  pushProfilesToGithub(getAllProfiles());
+}
+
+async function pushProfilesToGithub(profs){
+  let cfg = null;
+  try{ cfg = JSON.parse(localStorage.getItem(GH_CFG_KEY) || "null"); }catch(e){}
+  if(!cfg || !cfg.repo || !cfg.token) return;
+  const badge = document.getElementById("statusBadge");
+  try{
+    const apiUrl = `https://github.com{cfg.repo}/contents/profiles.js`;
+    const headers = { "Authorization": "token " + cfg.token, "Accept": "application/vnd.github.v3+json" };
+    let sha = null;
+    const getRes = await fetch(apiUrl, { headers });
+    if(getRes.ok){ const j = await getRes.json(); sha = j.sha; }
+    const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(profs, null, 2) + ";\n";
+    const b64 = btoa(unescape(encodeURIComponent(fileTxt)));
+    const putRes = await fetch(apiUrl, {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Sync screener profiles", content: b64, ...(sha ? { sha } : {}) })
     });
-  });
-  return {byYr,meta:slim.m||{},ts:slim.ts||0};
-}
-
-let st={
-  sym:"AAPL",exch:"NYSE/NASDAQ",
-  sDoy:120,eDoy:229,chartOffset:0,dir:"long",drag:false,anc:0,
-  byYear:{},availYrs:[],selectedYrs:new Set(),
-  drStart:{y:2017,m:0,d:1},drEnd:{y:2026,m:11,d:24},
-  rows:[],cache:{},scrResults:[],scrScanning:false,scrStopFlag:false,scrPage:1,
-  scrSortCol:"rOdds",scrSortAsc:false,
-  apiCallTimestamps:[],
-  dbReady:null,
-  viewStartDoy:null
-};
-
-let linkedFileHandle = null;
-
-function openSeasonaxDB(){
-  return new Promise((resolve, reject)=>{
-    const req = indexedDB.open("SeasonaxDB_v1", 1);
-    req.onupgradeneeded = e => {
-      const db = e.target.result;
-      if(!db.objectStoreNames.contains("symbols")) db.createObjectStore("symbols");
-    };
-    req.onsuccess = e => resolve(e.target.result);
-    req.onerror = e => reject(e.target.error);
-  });
-}
-
-async function saveSymbolToDB(sym, pack){
-  try{
-    const db = await openSeasonaxDB();
-    const tx = db.transaction("symbols", "readwrite");
-    tx.objectStore("symbols").put(packToSlim(pack), sym);
-  }catch(e){}
-}
-
-async function saveAllToDB(){
-  try{
-    const db = await openSeasonaxDB();
-    const tx = db.transaction("symbols", "readwrite");
-    const store = tx.objectStore("symbols");
-    Object.keys(st.cache).forEach(sym => store.put(packToSlim(st.cache[sym]), sym));
-  }catch(e){}
-}
-
-async function storeFileHandleInDB(handle){
-  try{
-    const db = await openSeasonaxDB();
-    const tx = db.transaction("symbols", "readwrite");
-    tx.objectStore("symbols").put(handle, "__FILE_HANDLE__");
-  }catch(e){}
-}
-
-async function writeLinkedDBFile(){
-  if(!linkedFileHandle) return;
-  try{
-    let perm = await linkedFileHandle.queryPermission({ mode: "readwrite" });
-    if(perm !== "granted"){
-      perm = await linkedFileHandle.requestPermission({ mode: "readwrite" });
-      if(perm !== "granted") return;
+    if(putRes.ok && badge){
+      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      badge.textContent = "☁️ Profiluri sincronizate pe GitHub!";
     }
-    const slimAll = {};
-    Object.keys(st.cache).forEach(sym => { slimAll[sym] = packToSlim(st.cache[sym]); });
-    const writable = await linkedFileHandle.createWritable();
-    await writable.write("var SP500_PRELOADED_DB = " + JSON.stringify(slimAll) + ";");
-    await writable.close();
   }catch(e){}
 }
 
-async function linkDiskDBFile(){
-  try{
-    if(!window.showOpenFilePicker){
-      alert("Browserul nu suportă scrierea directă pe disc. Folosește Chrome sau Edge pe desktop.");
-      return;
-    }
-    const [handle] = await window.showOpenFilePicker({
-      types: [{ description: "Seasonax DB JS", accept: { "application/javascript": [".js"] } }]
-    });
-    linkedFileHandle = handle;
-    await storeFileHandleInDB(handle);
-    await writeLinkedDBFile();
-    const btn = document.getElementById("btnAutoFile");
-    if(btn){ btn.textContent = "✅ Auto-Save: " + handle.name; btn.style.background = "#dcfce7"; }
-    alert("Conectat! Toate companiile se salvează automat direct în " + handle.name);
-  }catch(e){}
-}
-
-st.dbReady = (async ()=>{
-  if(typeof SP500_PRELOADED_DB !== "undefined"){
-    Object.keys(SP500_PRELOADED_DB).forEach(sym=>{ st.cache[sym]=slimToPack(SP500_PRELOADED_DB[sym]); });
-  }
-  try{
-    const db = await openSeasonaxDB();
-    await new Promise(res=>{
-      const tx = db.transaction("symbols", "readonly");
-      const store = tx.objectStore("symbols");
-      const req = store.openCursor();
-      req.onsuccess = e => {
-        const cursor = e.target.result;
-        if(cursor){
-          if(cursor.key === "__FILE_HANDLE__"){
-            linkedFileHandle = cursor.value;
-          } else if(!st.cache[cursor.key]){
-            st.cache[cursor.key] = slimToPack(cursor.value);
-          }
-          cursor.continue();
-        } else {
-          res();
-        }
-      };
-      req.onerror = () => res();
-    });
-  }catch(e){}
-  if(linkedFileHandle){
-    const btn = document.getElementById("btnAutoFile");
-    if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
-  }
-})();
-
-function saveCacheLocal(){
-  saveAllToDB();
-  writeLinkedDBFile();
-}
-
-function switchView(v){
-  document.getElementById("chartView").style.display=v==="chart"?"block":"none";
-  document.getElementById("screenerView").style.display=v==="screener"?"block":"none";
-  document.getElementById("tabChart").className="nav-tab"+(v==="chart"?" active":"");
-  document.getElementById("tabScreener").className="nav-tab"+(v==="screener"?" active":"");
-
-  if(v==="screener"){
-    try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
-    if((!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
-      runScreener(false);
-    }
-  }
-
-  if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
-    const scrCyc = document.getElementById("scrCycle")?.value || "all";
-    const scrYrs = parseInt(document.getElementById("scrYears")?.value || "99", 10);
-    const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
-    const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
-    loadLive(firstSym, undefined, undefined, scrDir, scrYrs, scrCyc);
-  }
-}
-
-function getSelectedDataSource(){
-  const el = document.getElementById("scrDataSrc");
-  return el ? el.value : "auto";
-}
-
-function parseYahooJson(rawTxt){
-  const json = JSON.parse(rawTxt);
-  const res = json?.chart?.result?.[0];
-  const closeArr = res?.indicators?.adjclose?.[0]?.adjclose || res?.indicators?.quote?.[0]?.close;
-  if(!res || !res.timestamp || !closeArr) return null;
-  const tsArr = res.timestamp;
-  const byYr = {};
-  for(let i=0; i<tsArr.length; i++){
-    const close = closeArr[i];
-    if(close == null || isNaN(close)) continue;
-    const d = new Date(tsArr[i] * 1000);
-    const yr = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, dy = d.getUTCDate();
-    if(yr < 1970) continue;
-    const doy = dateToDoy(yr,mo,dy), label = String(dy).padStart(2,"0")+" "+mNames[mo-1]+" "+yr;
-    if(!byYr[yr]) byYr[yr] = [];
-    byYr[yr].push({doy, dt:label, c:Math.round(close*100)/100});
-  }
-  if(Object.keys(byYr).length < 2) return null;
-  return {byYr, meta:{exchange:"NYSE/NASDAQ", currency:"USD"}, ts:Date.now()};
-}
-
-async function fetchWithTimeout(url, ms=5000){
-  const ctrl = new AbortController();
-  const id = setTimeout(()=>ctrl.abort(), ms);
-  try{
-    const res = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(id);
-    if(!res.ok) throw new Error("HTTP " + res.status);
-    return await res.text();
-  }catch(e){
-    clearTimeout(id);
-    throw e;
-  }
-}
-
-async function fetchFromFreeWeb(sym){
-  const ySym = sym === "XAU/USD" ? "GC=F" : (sym === "EUR/USD" ? "EURUSD=X" : (sym === "BTC/USD" ? "BTC-USD" : sym.replace(".","-")));
-  const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
-  const p2 = Math.floor(Date.now() / 1000);
-  const yahooUrl = "https://yahoo.com" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
-
-  const pCors = "https://corsproxy.io?";
-  const pAll  = "https://allorigins.win";
-
-  try{
-    return await Promise.any([
-      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5000).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
-    ]);
-  }catch(e){
-    return null;
-  }
-}
-
-async function fetchSymbolSeries(sym, forceRefresh=false){
+async function bootScreenerApp(){
   if(st.dbReady) await st.dbReady;
-  if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+  refreshProfileDropdown();
 
-  const pack = await fetchFromFreeWeb(sym);
-  if(!pack){
-    if(hasAnyCache(sym)) return st.cache[sym];
-    throw new Error("Simbolul " + sym + " nu este în baza de date locală.");
+  const p = new URLSearchParams(window.location.search);
+  const symParam = p.get("sym");
+
+  if(symParam){
+    const sym = symParam.trim().toUpperCase();
+    const sDoy = p.get("s") !== null ? parseInt(p.get("s"), 10) : 0;
+    const eDoy = p.get("e") !== null ? parseInt(p.get("e"), 10) : 364;
+    const dir  = p.get("dir") || "long";
+    const yrs  = p.get("yrs") !== null ? parseInt(p.get("yrs"), 10) : 30;
+    const cyc  = p.get("cyc") || "all";
+    const yoff = p.get("yoff") !== null ? parseInt(p.get("yoff"), 10) : 0;
+
+    const yrsEl = document.getElementById("scrYears");
+    if(yrsEl) yrsEl.value = String(yrs);
+    const cycEl = document.getElementById("scrCycle");
+    if(cycEl) cycEl.value = cyc;
+    const dirRadio = document.querySelector(`input[name='scrDir'][value='${dir}']`);
+    if(dirRadio) dirRadio.checked = true;
+
+    st.sym = sym;
+    st.sDoy = sDoy;
+    st.eDoy = eDoy;
+    st.dir = dir;
+    st.scrYrOffset = yoff;
+    st.noSelection = (p.get("s") === null || p.get("e") === null);
+    st.viewStartDoy = st.noSelection ? 0 : (sDoy - 140 + 365) % 365;
+
+    document.getElementById("chartView").style.display = "block";
+    document.getElementById("screenerView").style.display = "none";
+    document.getElementById("tabChart").className = "nav-tab active";
+    document.getElementById("tabScreener").className = "nav-tab";
+
+    await loadLive(sym, p.get("s") !== null ? sDoy : undefined, p.get("e") !== null ? eDoy : undefined, dir, yrs, cyc);
+    return;
   }
 
-  st.cache[sym] = pack;
-  await saveSymbolToDB(sym, pack);
-  await writeLinkedDBFile();
-  return pack;
+  switchView("screener");
 }
 
-async function loadLive(sym,customSDoy,customEDoy,customDir,customYrsCount,customCycle){
-  if(st.dbReady) await st.dbReady;
-  const badge=document.getElementById("statusBadge");st.sym=sym;
-  if(customSDoy!==undefined)st.sDoy=customSDoy;
-  if(customEDoy!==undefined)st.eDoy=customEDoy;
-  if(customDir!==undefined){st.dir=customDir;updB();}
-  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
-
-  const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
-  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
-
-  badge.style.background="#fef3c7";badge.style.color="#92400e";
-  badge.textContent="⚡ Se încarcă "+sym+"...";
-  try{
-    const pack=await fetchSymbolSeries(sym);
-    const validYrs=Object.keys(pack.byYr).map(Number).filter(y=>pack.byYr[y].length>=140).sort((a,b)=>a-b);
-    st.exch=(pack.meta.exchange||"NYSE/NASDAQ")+" • "+(pack.meta.currency||"USD");st.byYear=pack.byYr;st.availYrs=validYrs;
-    let sliceYrs=validYrs.slice(-activeYrsCnt);
-    if(activeCycle && activeCycle!=="all")sliceYrs=sliceYrs.filter(y=>matchesElectionCycle(y,activeCycle));
-    st.selectedYrs=new Set(sliceYrs);
-    st.drStart={y:sliceYrs[0]||validYrs[0],m:0,d:1};st.drEnd={y:sliceYrs[sliceYrs.length-1]||validYrs[validYrs.length-1],m:11,d:31};
-    document.getElementById("bY").textContent=sliceYrs.length+" years"+(activeCycle&&activeCycle!=="all"?" ("+activeCycle+")":"")+" ▾";
-    document.getElementById("availCntLbl").textContent=validYrs.length+" ("+validYrs[0]+"–"+validYrs[validYrs.length-1]+")";
-    initCalControls();
-    renderYearCheckboxes();
-    if(typeof highlightCycleOption === "function") highlightCycleOption(activeCycle);
-    badge.style.background="#dcfce7";badge.style.color="#166534";
-    badge.textContent="● DB Online: "+sym+" ("+sliceYrs.length+" ani selectați)";
-    calc();
-  }catch(err){
-    badge.style.background="#fef3c7";badge.style.color="#92400e";
-    badge.textContent="⚠️ "+err.message;
-  }
-}
+bootScreenerApp();
