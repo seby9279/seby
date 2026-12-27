@@ -509,7 +509,547 @@ function populateGlobalSearchDatalist(){
   [...getSp500CleanList(), ...getEu600List(), ...getIntlList()].forEach(it => {
     if(it && it.s && !seen.has(it.s)){
       seen.add(it.s);
-      opts.push(`<option value="it.s">{it.n || it.s} (\({it.sec \vert{}\vert{} ""})</option>`); } }); dl.innerHTML = opts.join(""); dl.dataset.ready = "1"; }  async function resolveAndLoadSearch(rawInput){ const q = (rawInput \vert{}\vert{} "").trim(); if(!q) return; const up = q.toUpperCase(); const allItems = [...getSp500CleanList(), ...getEu600List(), ...getIntlList()];  let targetSym = up; const exact = allItems.find(x => x.s.toUpperCase() === up); if(exact){ targetSym = exact.s; } else { const byName = allItems.find(x => x.n && x.n.toLowerCase().includes(q.toLowerCase())); if(byName) targetSym = byName.s; }  const inp = document.getElementById("customSym"); if(inp) inp.value = "";  if(!hydrateSymbolOnDemand(targetSym) && typeof window.ensureIntlDbLoaded === "function"){ await window.ensureIntlDbLoaded(); hydrateSymbolOnDemand(targetSym); } switchView("chart"); const chartYrs = st.chartExamYears \vert{}\vert{} parseInt(document.getElementById("chartExamYears")?.value \vert{}\vert{} "99", 10); const chartCyc = st.activeChartCycle \vert{}\vert{} "all"; loadLive(targetSym, undefined, undefined, "long", chartYrs, chartCyc); }  function getSymbolMarketCap(sym){ if(st.cache && st.cache[sym] && st.cache[sym].mc > 0) return st.cache[sym].mc; if(typeof SP500_PRELOADED_DB !== "undefined" && SP500_PRELOADED_DB[sym] && SP500_PRELOADED_DB[sym].mc > 0) return Number(SP500_PRELOADED_DB[sym].mc); if(typeof EU600_PRELOADED_DB !== "undefined" && EU600_PRELOADED_DB[sym] && EU600_PRELOADED_DB[sym].mc > 0) return Number(EU600_PRELOADED_DB[sym].mc); if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc); return 0; }  function getLatestCloseFromPack(pack){ if(!pack \vert{}\vert{} !pack.byYr) return 0; if(typeof getLatestPriceForByYr === "function") return getLatestPriceForByYr(pack.byYr); const yrs = Object.keys(pack.byYr).map(Number).sort((a, b) => b - a); for(let i = 0; i < yrs.length; i++){ const arr = pack.byYr[yrs[i]]; if(arr && arr.length > 0) return arr[arr.length - 1].c \vert{}\vert{} 0; } return 0; }  function getUsdToEurRate(){ hydrateSymbolOnDemand("EUR/USD"); if(typeof getChartUsdToEurRate === "function") return getChartUsdToEurRate(); const eurPack = st.cache && st.cache["EUR/USD"]; const eurUsd = getLatestCloseFromPack(eurPack); if(eurUsd > 0.5 && eurUsd < 2.5) return 1 / eurUsd; return 0.92; }  function getScreenerUniverse(){ hydratePreloadedDatabases(); const mkt = document.getElementById("scrMarket")?.value \vert{}\vert{} "sp_eu"; const allSp = getSp500CleanList(); const intlAll = getIntlList(); const euAll = getEu600List();  let resultList = []; if(mkt === "cached"){ const keys = Object.keys(st.cache \vert{}\vert{} {}).filter(k => isCacheFresh(k)); resultList = keys.map(s => { const f = allSp.find(x => x.s === s) \vert{}\vert{} euAll.find(x => x.s === s) \vert{}\vert{} intlAll.find(x => x.s === s); return f \vert{}\vert{} { s, n: s, sec: "Cached" }; }); } else if(mkt === "eu600"){ resultList = [...euAll]; } else if(mkt === "sp_eu"){ const merged = []; const seen = new Set(); [...allSp, ...euAll].forEach(it => { if(it && it.s && !seen.has(it.s)){ merged.push(it); seen.add(it.s); } }); resultList = merged; } else if(mkt === "ftse_intl"){ const seen = new Set(); [...intlAll, ...euAll].forEach(x => { if(x && x.s && !seen.has(x.s) && (!x.sec \vert{}\vert{} !x.sec.startsWith("US Large Cap"))){ resultList.push(x); seen.add(x.s); } }); } else if(mkt === "ftse_all"){ const merged = []; const seen = new Set(); [...allSp, ...intlAll, ...euAll].forEach(it => { if(it && it.s && !seen.has(it.s)){ merged.push(it); seen.add(it.s); } }); resultList = merged; } else { let list = [...allSp]; if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s)); else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology" \vert{}\vert{} x.sec === "tech"); else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials" \vert{}\vert{} x.sec === "fin"); else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care" \vert{}\vert{} x.sec === "hc"); else if(mkt === "cons") list = list.filter(x => (x.sec && x.sec.includes("Consumer")) \vert{}\vert{} x.sec === "cons"); else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" \vert{}\vert{} x.sec === "Energy" \vert{}\vert{} x.sec === "ind");  resultList = [...list]; if(mkt === "all"){ const usExtra = intlAll.filter(x => x.sec && x.sec.startsWith("US Large Cap")); const seen = new Set(resultList.map(x => x.s)); usExtra.forEach(x => { if(!seen.has(x.s)){ resultList.push(x); seen.add(x.s); } }); } }  return resultList.filter(x => x && x.s).sort((a, b) => { const mcA = getSymbolMarketCap(a.s); const mcB = getSymbolMarketCap(b.s); if(mcA !== mcB) return mcB - mcA; const pA = PRIORITY_SYMS.indexOf(a.s); const pB = PRIORITY_SYMS.indexOf(b.s); if(pA !== -1 && pB !== -1) return pA - pB; if(pA !== -1) return -1; if(pB !== -1) return 1; return 0; }); }  function toggleScreenerScan(){ const btn = document.getElementById("btnRunScr"); if(st.scrScanning){ st.scrStopFlag = true; st.scrScanning = false; if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; } const badge = document.getElementById("statusBadge"); if(badge){ badge.style.background = "#fef3c7"; badge.style.color = "#92400e"; badge.textContent = "⏹ Scanare oprită."; } } else { runScreener(true); } }  function getFastDayTables(pack){ if(pack._fastDays) return pack._fastDays; const tables = {}; const yrs = Object.keys(pack.byYr); for(let k = 0; k < yrs.length; k++){ const yr = Number(yrs[k]); const arr = pack.byYr[yr]; if(!arr \vert{}\vert{} !arr.length) continue; const nextC = new Float64Array(365); const nextIdx = new Int16Array(365); let ptr = 0; for(let d = 0; d < 365; d++){ while(ptr < arr.length && arr[ptr].doy < d) ptr++; if(ptr < arr.length){ nextC[d] = arr[ptr].c; nextIdx[d] = ptr; } else { nextC[d] = arr[arr.length - 1].c; nextIdx[d] = arr.length - 1; } } tables[yr] = { arr, nextC, nextIdx, firstDoy: arr[0].doy, lastDoy: arr[arr.length - 1].doy }; } pack._fastDays = tables; return tables; }  function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){ const sign = dir === "long" ? 1 : -1; const off = yrOffset \vert{}\vert{} 0; const trades = []; const fast = getFastDayTables(pack);  for(let k = 0; k < yrsList.length; k++){ const yr = yrsList[k] + off; const tCur = fast[yr]; if(!tCur) continue;  if(eDoy >= sDoy){ if(sDoy > tCur.lastDoy) continue; const sIdx = tCur.nextIdx[sDoy]; const sP = tCur.arr[sIdx].c; const eIdx = tCur.nextIdx[eDoy]; if(eIdx <= sIdx) continue; const eP = tCur.arr[eIdx].c; const rawPct = ((eP - sP) / sP) * 100 * sign; let mxR = 0; const arr = tCur.arr; for(let j = sIdx; j <= eIdx; j++){ const mv = ((arr[j].c - sP) / sP) * 100 * sign; if(mv > mxR) mxR = mv; } trades.push({ yr, pct: rawPct, rise: mxR }); } else { const tNext = fast[yr + 1]; if(!tNext) continue; const eIdxNext = tNext.nextIdx[eDoy]; const eP = tNext.arr[eIdxNext].c;  if(sDoy > tCur.lastDoy){ if(sDoy < 350) continue; const sP = tNext.arr[0].c; const rawPct = ((eP - sP) / sP) * 100 * sign; let mxR = 0; const arr2 = tNext.arr; for(let j = 0; j <= eIdxNext; j++){ const mv = ((arr2[j].c - sP) / sP) * 100 * sign; if(mv > mxR) mxR = mv; } trades.push({ yr, pct: rawPct, rise: mxR }); } else { const sIdx = tCur.nextIdx[sDoy]; const sP = tCur.arr[sIdx].c; const rawPct = ((eP - sP) / sP) * 100 * sign; let mxR = 0; const arr1 = tCur.arr; for(let j = sIdx; j < arr1.length; j++){ const mv = ((arr1[j].c - sP) / sP) * 100 * sign; if(mv > mxR) mxR = mv; } const arr2 = tNext.arr; for(let j = 0; j <= eIdxNext; j++){ const mv = ((arr2[j].c - sP) / sP) * 100 * sign; if(mv > mxR) mxR = mv; } trades.push({ yr, pct: rawPct, rise: mxR }); } } }  return trades; }  function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){ const m = sliceTrades.length; if(m === 0) return { quantRet: 0, volFactor: 1.0 };  const decayRate = m <= 8 ? 0.35 : 0.08; const absMoves = sliceTrades.map(t => Math.abs(t.pct)).filter(v => v > 0.01); const meanMove = absMoves.length ? absMoves.reduce((a, b) => a + b, 0) / absMoves.length : 1;  let wSum = 0, wRealSum = 0, wVolSum = 0; for(let i = 0; i < m; i++){ const age = m - 1 - i; const wRec = (recMode !== "off") ? Math.exp(-decayRate * age) : 1.0; const ratio = meanMove > 0 ? Math.abs(sliceTrades[i].pct) / meanMove : 1; const clampedRatio = Math.max(0.55, Math.min(1.65, ratio)); const decayWeight = Math.exp(-0.18 * age); const vf = (volMode === "on") ? (1.0 + (clampedRatio - 1.0) * decayWeight) : 1.0;  wSum += wRec; wRealSum += sliceTrades[i].pct * wRec; wVolSum += vf * wRec; }  const weightedRealAvg = wSum > 0 ? (wRealSum / wSum) : 0; const volFactor = wSum > 0 ? (wVolSum / wSum) : 1.0; return { quantRet: weightedRealAvg * volFactor, volFactor }; }  function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){ const totalYrs = allTrades.length; if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0 };  const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);  const decayRate = totalYrs <= 8 ? 0.35 : 0.08; let wSumTotal = 0, wPos = 0, winCnt = 0; for(let idx = 0; idx < totalYrs; idx++){ const wRec = (recMode !== "off") ? Math.exp(-decayRate * (totalYrs - 1 - idx)) : 1.0; wSumTotal += wRec; if(allTrades[idx].pct > 0){ wPos += wRec; winCnt++; } }  const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0; const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));  let hitCountSx = 0, hitCount4y = 0, evalCount = 0; for(let idx = 1; idx < totalYrs; idx++){ const priorTrades = allTrades.slice(0, idx); const cur = allTrades[idx];  const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length; const pastSxTargetLevel = pastSxAvgPct * 0.75; const hitSx = pastSxTargetLevel >= 0 ? (cur.rise >= pastSxTargetLevel \vert{}\vert{} cur.pct >= pastSxTargetLevel) : (cur.pct >= pastSxTargetLevel);  const { quantRet: pastQAvgPct } = compute4YAlphaSliceScr(priorTrades, recMode, volMode); const pastTargetLevel = pastQAvgPct * 0.75; const hit4y = pastTargetLevel >= 0 ? (cur.rise >= pastTargetLevel \vert{}\vert{} cur.pct >= pastTargetLevel) : (cur.pct >= pastTargetLevel);  evalCount++; if(hitSx) hitCountSx++; if(hit4y) hitCount4y++; }  const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0; const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0; return { quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs, sxHitRate, qHitRate }; }  function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){ if(!pack \vert{}\vert{} !pack.byYr) return null; const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a,b)=>a-b); let sliceYrs = validYrs.slice(-yrsCount); if(cycle && cycle !== "all") sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle)); if(sliceYrs.length < 2) return null;  const fast = getFastDayTables(pack); const sign = dir === "long" ? 1 : -1;  let best = null; for(let shift = -3; shift <= 3; shift++){ const sDoy = (baseSDoy + shift + 365) \% 365; const yrOffset = 0;  for(let dur = minD; dur <= maxD; dur++){ const eDoy = (sDoy + dur) \% 365; let sum = 0, wins = 0, cnt = 0;  for(let k = 0; k < sliceYrs.length; k++){ const yr = sliceYrs[k] + yrOffset; const tCur = fast[yr]; if(!tCur) continue; let sP = 0, eP = 0;  if(eDoy >= sDoy){ if(sDoy > tCur.lastDoy) continue; if(tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue; sP = tCur.nextC[sDoy]; eP = tCur.nextC[eDoy]; } else { const tNext = fast[yr + 1]; if(!tNext) continue; eP = tNext.nextC[eDoy]; if(sDoy > tCur.lastDoy){ if(sDoy < 350) continue; sP = tNext.arr[0].c; } else { sP = tCur.nextC[sDoy]; } }  const pct = ((eP - sP) / sP) * 100 * sign; sum += pct; if(pct > 0) wins++; cnt++; }  if(cnt < 2) continue; const avgRet = sum / cnt; const winPct = (wins / cnt) * 100; const score = avgRet * Math.pow(winPct / 100, 1.5); if(!best \vert{}\vert{} score > best.score){ best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrOffset }; } } } if(!best) return null;  const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset); const recMode = document.getElementById("scrAcRec")?.value \vert{}\vert{} "auto"; const volMode = document.getElementById("scrAcVol")?.value \vert{}\vert{} "on"; const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);  const wLen = ((best.eDoy - best.sDoy + 365) \% 365) + 1; const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100; const avgTarget = (best.avgRet + alpha.quantRet) / 2;  const lastPriceUsd = getLatestCloseFromPack(pack); hydrateSymbolOnDemand("EUR/USD"); const tp = (typeof computeUnifiedTargetPrices === "function") ? computeUnifiedTargetPrices(lastPriceUsd, avgTarget, dir) : (() => { const rate = getUsdToEurRate(); const mult = dir === "long" ? (1 + avgTarget / 100) : (1 - avgTarget / 100); const targetUsd = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * mult) : 0; return { curUsd: lastPriceUsd, curEur: lastPriceUsd * rate, targetUsd, targetEur: targetUsd * rate }; })();  const marketCapB = getSymbolMarketCap(item.s);  return { sym: item.s, name: item.n \vert{}\vert{} item.s, sec: item.sec \vert{}\vert{} "", marketCapB, sDoy: best.sDoy, eDoy: best.eDoy, sStr: doyToStr(best.sDoy), eStr: doyToStr(best.eDoy), days: best.dur, months: best.dur / 30.4375, avgRet: best.avgRet, annRet, winPct: best.winPct, wins: best.wins, cnt: best.cnt, dir, yrsCount, cycle, yrOffset: best.yrOffset \vert{}\vert{} 0, refDate: refDateStr \vert{}\vert{} "", quantRet: alpha.quantRet, avgTarget, targetPriceUsd: tp.targetUsd, targetPriceEur: tp.targetEur, lastPriceUsd: tp.curUsd, lastPriceEur: tp.curEur, volFactor: alpha.volFactor, rOdds: alpha.rOdds, sxHitRate: alpha.sxHitRate, qHitRate: alpha.qHitRate, cyWins: alpha.cyWins, cyCnt: alpha.cyCnt }; }  function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 0)); }  async function runScreener(fetchMissing){ if(!fetchMissing && st.scrScanning){ st.scrStopFlag = true; st.scrScanning = false; } if(st.scrScanning) return;  const sdEl = document.getElementById("scrStartDate"); const daysEl = document.getElementById("scrDays"); const yrsEl = document.getElementById("scrYears"); const cycEl = document.getElementById("scrCycle"); if(!sdEl \vert{}\vert{} !daysEl \vert{}\vert{} !yrsEl \vert{}\vert{} !cycEl) return;  syncGlobalDbPools(); const mkt = document.getElementById("scrMarket")?.value \vert{}\vert{} "sp_eu"; if((mkt === "sp_eu" \vert{}\vert{} mkt === "sp500" \vert{}\vert{} mkt === "ftse_all" \vert{}\vert{} mkt === "ftse_intl" \vert{}\vert{} mkt === "all") && typeof window.ensureIntlDbLoaded === "function"){ await window.ensureIntlDbLoaded(); syncGlobalDbPools(); }  hydrateSymbolOnDemand("EUR/USD");  st.scrScanning = true; st.scrStopFlag = false; st.scrPage = 1;  const btn = document.getElementById("btnRunScr"); const progBar = document.getElementById("scrProgBar"); const progFill = document.getElementById("scrProgFill"); const badge = document.getElementById("statusBadge"); const countLbl = document.getElementById("scrCountLbl");  const sdVal = sdEl.value \vert{}\vert{} "2026-12-26"; const parts = sdVal.split("-").map(Number); const baseSDoy = dateToDoy(parts[0]\vert{}\vert{}2026, parts[1]\vert{}\vert{}12, parts[2]\vert{}\vert{}26); const [minD, maxD] = (daysEl.value \vert{}\vert{} "1-45").split("-").map(Number); const yrsCount = parseInt(yrsEl.value \vert{}\vert{} "30", 10); const cycle = cycEl.value \vert{}\vert{} "mid"; const dir = document.querySelector("input[name='scrDir']:checked")?.value \vert{}\vert{} "long"; const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value \vert{}\vert{} "0");  const universe = getScreenerUniverse(); const totalUniv = universe.length;  if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; } if(progBar) progBar.style.display = "block"; if(progFill) progFill.style.width = "5\%"; if(countLbl) countLbl.textContent = `⏳ Scanez \){totalUniv} companii...`;
+      opts.push(`<option value="${it.s}">${it.n || it.s} (${it.sec || ""})</option>`);
+    }
+  });
+  dl.innerHTML = opts.join("");
+  dl.dataset.ready = "1";
+}
+
+async function resolveAndLoadSearch(rawInput){
+  const q = (rawInput || "").trim();
+  if(!q) return;
+  const up = q.toUpperCase();
+  const allItems = [...getSp500CleanList(), ...getEu600List(), ...getIntlList()];
+
+  let targetSym = up;
+  const exact = allItems.find(x => x.s.toUpperCase() === up);
+  if(exact){
+    targetSym = exact.s;
+  } else {
+    const byName = allItems.find(x => x.n && x.n.toLowerCase().includes(q.toLowerCase()));
+    if(byName) targetSym = byName.s;
+  }
+
+  const inp = document.getElementById("customSym");
+  if(inp) inp.value = "";
+
+  if(!hydrateSymbolOnDemand(targetSym) && typeof window.ensureIntlDbLoaded === "function"){
+    await window.ensureIntlDbLoaded();
+    hydrateSymbolOnDemand(targetSym);
+  }
+  switchView("chart");
+  const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+  const chartCyc = st.activeChartCycle || "all";
+  loadLive(targetSym, undefined, undefined, "long", chartYrs, chartCyc);
+}
+
+function getSymbolMarketCap(sym){
+  if(st.cache && st.cache[sym] && st.cache[sym].mc > 0) return st.cache[sym].mc;
+  if(typeof SP500_PRELOADED_DB !== "undefined" && SP500_PRELOADED_DB[sym] && SP500_PRELOADED_DB[sym].mc > 0) return Number(SP500_PRELOADED_DB[sym].mc);
+  if(typeof EU600_PRELOADED_DB !== "undefined" && EU600_PRELOADED_DB[sym] && EU600_PRELOADED_DB[sym].mc > 0) return Number(EU600_PRELOADED_DB[sym].mc);
+  if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
+  return 0;
+}
+
+function getLatestCloseFromPack(pack){
+  if(!pack || !pack.byYr) return 0;
+  if(typeof getLatestPriceForByYr === "function") return getLatestPriceForByYr(pack.byYr);
+  const yrs = Object.keys(pack.byYr).map(Number).sort((a, b) => b - a);
+  for(let i = 0; i < yrs.length; i++){
+    const arr = pack.byYr[yrs[i]];
+    if(arr && arr.length > 0) return arr[arr.length - 1].c || 0;
+  }
+  return 0;
+}
+
+function getUsdToEurRate(){
+  hydrateSymbolOnDemand("EUR/USD");
+  if(typeof getChartUsdToEurRate === "function") return getChartUsdToEurRate();
+  const eurPack = st.cache && st.cache["EUR/USD"];
+  const eurUsd = getLatestCloseFromPack(eurPack);
+  if(eurUsd > 0.5 && eurUsd < 2.5) return 1 / eurUsd;
+  return 0.92;
+}
+
+function getScreenerUniverse(){
+  hydratePreloadedDatabases();
+  const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
+  const allSp = getSp500CleanList();
+  const intlAll = getIntlList();
+  const euAll = getEu600List();
+
+  let resultList = [];
+  if(mkt === "cached"){
+    const keys = Object.keys(st.cache || {}).filter(k => isCacheFresh(k));
+    resultList = keys.map(s => {
+      const f = allSp.find(x => x.s === s) || euAll.find(x => x.s === s) || intlAll.find(x => x.s === s);
+      return f || { s, n: s, sec: "Cached" };
+    });
+  } else if(mkt === "eu600"){
+    resultList = [...euAll];
+  } else if(mkt === "sp_eu"){
+    const merged = [];
+    const seen = new Set();
+    [...allSp, ...euAll].forEach(it => {
+      if(it && it.s && !seen.has(it.s)){
+        merged.push(it);
+        seen.add(it.s);
+      }
+    });
+    resultList = merged;
+  } else if(mkt === "ftse_intl"){
+    const seen = new Set();
+    [...intlAll, ...euAll].forEach(x => {
+      if(x && x.s && !seen.has(x.s) && (!x.sec || !x.sec.startsWith("US Large Cap"))){
+        resultList.push(x);
+        seen.add(x.s);
+      }
+    });
+  } else if(mkt === "ftse_all"){
+    const merged = [];
+    const seen = new Set();
+    [...allSp, ...intlAll, ...euAll].forEach(it => {
+      if(it && it.s && !seen.has(it.s)){
+        merged.push(it);
+        seen.add(it.s);
+      }
+    });
+    resultList = merged;
+  } else {
+    let list = [...allSp];
+    if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s));
+    else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology" || x.sec === "tech");
+    else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials" || x.sec === "fin");
+    else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care" || x.sec === "hc");
+    else if(mkt === "cons") list = list.filter(x => (x.sec && x.sec.includes("Consumer")) || x.sec === "cons");
+    else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy" || x.sec === "ind");
+
+    resultList = [...list];
+    if(mkt === "all"){
+      const usExtra = intlAll.filter(x => x.sec && x.sec.startsWith("US Large Cap"));
+      const seen = new Set(resultList.map(x => x.s));
+      usExtra.forEach(x => {
+        if(!seen.has(x.s)){
+          resultList.push(x);
+          seen.add(x.s);
+        }
+      });
+    }
+  }
+
+  return resultList.filter(x => x && x.s).sort((a, b) => {
+    const mcA = getSymbolMarketCap(a.s);
+    const mcB = getSymbolMarketCap(b.s);
+    if(mcA !== mcB) return mcB - mcA;
+    const pA = PRIORITY_SYMS.indexOf(a.s);
+    const pB = PRIORITY_SYMS.indexOf(b.s);
+    if(pA !== -1 && pB !== -1) return pA - pB;
+    if(pA !== -1) return -1;
+    if(pB !== -1) return 1;
+    return 0;
+  });
+}
+
+function toggleScreenerScan(){
+  const btn = document.getElementById("btnRunScr");
+  if(st.scrScanning){
+    st.scrStopFlag = true;
+    st.scrScanning = false;
+    if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+    const badge = document.getElementById("statusBadge");
+    if(badge){ badge.style.background = "#fef3c7"; badge.style.color = "#92400e"; badge.textContent = "⏹ Scanare oprită."; }
+  } else {
+    runScreener(true);
+  }
+}
+
+function getFastDayTables(pack){
+  if(pack._fastDays) return pack._fastDays;
+  const tables = {};
+  const yrs = Object.keys(pack.byYr);
+  for(let k = 0; k < yrs.length; k++){
+    const yr = Number(yrs[k]);
+    const arr = pack.byYr[yr];
+    if(!arr || !arr.length) continue;
+    const nextC = new Float64Array(365);
+    const nextIdx = new Int16Array(365);
+    let ptr = 0;
+    for(let d = 0; d < 365; d++){
+      while(ptr < arr.length && arr[ptr].doy < d) ptr++;
+      if(ptr < arr.length){
+        nextC[d] = arr[ptr].c;
+        nextIdx[d] = ptr;
+      } else {
+        nextC[d] = arr[arr.length - 1].c;
+        nextIdx[d] = arr.length - 1;
+      }
+    }
+    tables[yr] = { arr, nextC, nextIdx, firstDoy: arr[0].doy, lastDoy: arr[arr.length - 1].doy };
+  }
+  pack._fastDays = tables;
+  return tables;
+}
+
+function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
+  const sign = dir === "long" ? 1 : -1;
+  const off = yrOffset || 0;
+  const trades = [];
+  const fast = getFastDayTables(pack);
+
+  for(let k = 0; k < yrsList.length; k++){
+    const yr = yrsList[k] + off;
+    const tCur = fast[yr];
+    if(!tCur) continue;
+
+    if(eDoy >= sDoy){
+      if(sDoy > tCur.lastDoy) continue;
+      const sIdx = tCur.nextIdx[sDoy];
+      const sP = tCur.arr[sIdx].c;
+      const eIdx = tCur.nextIdx[eDoy];
+      if(eIdx <= sIdx) continue;
+      const eP = tCur.arr[eIdx].c;
+      const rawPct = ((eP - sP) / sP) * 100 * sign;
+      let mxR = 0;
+      const arr = tCur.arr;
+      for(let j = sIdx; j <= eIdx; j++){
+        const mv = ((arr[j].c - sP) / sP) * 100 * sign;
+        if(mv > mxR) mxR = mv;
+      }
+      trades.push({ yr, pct: rawPct, rise: mxR });
+    } else {
+      const tNext = fast[yr + 1];
+      if(!tNext) continue;
+      const eIdxNext = tNext.nextIdx[eDoy];
+      const eP = tNext.arr[eIdxNext].c;
+
+      if(sDoy > tCur.lastDoy){
+        if(sDoy < 350) continue;
+        const sP = tNext.arr[0].c;
+        const rawPct = ((eP - sP) / sP) * 100 * sign;
+        let mxR = 0;
+        const arr2 = tNext.arr;
+        for(let j = 0; j <= eIdxNext; j++){
+          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          if(mv > mxR) mxR = mv;
+        }
+        trades.push({ yr, pct: rawPct, rise: mxR });
+      } else {
+        const sIdx = tCur.nextIdx[sDoy];
+        const sP = tCur.arr[sIdx].c;
+        const rawPct = ((eP - sP) / sP) * 100 * sign;
+        let mxR = 0;
+        const arr1 = tCur.arr;
+        for(let j = sIdx; j < arr1.length; j++){
+          const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
+          if(mv > mxR) mxR = mv;
+        }
+        const arr2 = tNext.arr;
+        for(let j = 0; j <= eIdxNext; j++){
+          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          if(mv > mxR) mxR = mv;
+        }
+        trades.push({ yr, pct: rawPct, rise: mxR });
+      }
+    }
+  }
+
+  return trades;
+}
+
+function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
+  const m = sliceTrades.length;
+  if(m === 0) return { quantRet: 0, volFactor: 1.0 };
+
+  const decayRate = m <= 8 ? 0.35 : 0.08;
+  const absMoves = sliceTrades.map(t => Math.abs(t.pct)).filter(v => v > 0.01);
+  const meanMove = absMoves.length ? absMoves.reduce((a, b) => a + b, 0) / absMoves.length : 1;
+
+  let wSum = 0, wRealSum = 0, wVolSum = 0;
+  for(let i = 0; i < m; i++){
+    const age = m - 1 - i;
+    const wRec = (recMode !== "off") ? Math.exp(-decayRate * age) : 1.0;
+    const ratio = meanMove > 0 ? Math.abs(sliceTrades[i].pct) / meanMove : 1;
+    const clampedRatio = Math.max(0.55, Math.min(1.65, ratio));
+    const decayWeight = Math.exp(-0.18 * age);
+    const vf = (volMode === "on") ? (1.0 + (clampedRatio - 1.0) * decayWeight) : 1.0;
+
+    wSum += wRec;
+    wRealSum += sliceTrades[i].pct * wRec;
+    wVolSum += vf * wRec;
+  }
+
+  const weightedRealAvg = wSum > 0 ? (wRealSum / wSum) : 0;
+  const volFactor = wSum > 0 ? (wVolSum / wSum) : 1.0;
+  return { quantRet: weightedRealAvg * volFactor, volFactor };
+}
+
+function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
+  const totalYrs = allTrades.length;
+  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0 };
+
+  const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);
+
+  const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
+  let wSumTotal = 0, wPos = 0, winCnt = 0;
+  for(let idx = 0; idx < totalYrs; idx++){
+    const wRec = (recMode !== "off") ? Math.exp(-decayRate * (totalYrs - 1 - idx)) : 1.0;
+    wSumTotal += wRec;
+    if(allTrades[idx].pct > 0){ wPos += wRec; winCnt++; }
+  }
+
+  const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
+  const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
+
+  let hitCountSx = 0, hitCount4y = 0, evalCount = 0;
+  for(let idx = 1; idx < totalYrs; idx++){
+    const priorTrades = allTrades.slice(0, idx);
+    const cur = allTrades[idx];
+
+    const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
+    const pastSxTargetLevel = pastSxAvgPct * 0.75;
+    const hitSx = pastSxTargetLevel >= 0 ? (cur.rise >= pastSxTargetLevel || cur.pct >= pastSxTargetLevel) : (cur.pct >= pastSxTargetLevel);
+
+    const { quantRet: pastQAvgPct } = compute4YAlphaSliceScr(priorTrades, recMode, volMode);
+    const pastTargetLevel = pastQAvgPct * 0.75;
+    const hit4y = pastTargetLevel >= 0 ? (cur.rise >= pastTargetLevel || cur.pct >= pastTargetLevel) : (cur.pct >= pastTargetLevel);
+
+    evalCount++;
+    if(hitSx) hitCountSx++;
+    if(hit4y) hitCount4y++;
+  }
+
+  const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
+  const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
+  return { quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs, sxHitRate, qHitRate };
+}
+
+function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
+  if(!pack || !pack.byYr) return null;
+  const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a,b)=>a-b);
+  let sliceYrs = validYrs.slice(-yrsCount);
+  if(cycle && cycle !== "all") sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle));
+  if(sliceYrs.length < 2) return null;
+
+  const fast = getFastDayTables(pack);
+  const sign = dir === "long" ? 1 : -1;
+
+  let best = null;
+  for(let shift = -3; shift <= 3; shift++){
+    const sDoy = (baseSDoy + shift + 365) % 365;
+    const yrOffset = 0;
+
+    for(let dur = minD; dur <= maxD; dur++){
+      const eDoy = (sDoy + dur) % 365;
+      let sum = 0, wins = 0, cnt = 0;
+
+      for(let k = 0; k < sliceYrs.length; k++){
+        const yr = sliceYrs[k] + yrOffset;
+        const tCur = fast[yr];
+        if(!tCur) continue;
+        let sP = 0, eP = 0;
+
+        if(eDoy >= sDoy){
+          if(sDoy > tCur.lastDoy) continue;
+          if(tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
+          sP = tCur.nextC[sDoy];
+          eP = tCur.nextC[eDoy];
+        } else {
+          const tNext = fast[yr + 1];
+          if(!tNext) continue;
+          eP = tNext.nextC[eDoy];
+          if(sDoy > tCur.lastDoy){
+            if(sDoy < 350) continue;
+            sP = tNext.arr[0].c;
+          } else {
+            sP = tCur.nextC[sDoy];
+          }
+        }
+
+        const pct = ((eP - sP) / sP) * 100 * sign;
+        sum += pct;
+        if(pct > 0) wins++;
+        cnt++;
+      }
+
+      if(cnt < 2) continue;
+      const avgRet = sum / cnt;
+      const winPct = (wins / cnt) * 100;
+      const score = avgRet * Math.pow(winPct / 100, 1.5);
+      if(!best || score > best.score){
+        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrOffset };
+      }
+    }
+  }
+  if(!best) return null;
+
+  const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
+  const recMode = document.getElementById("scrAcRec")?.value || "auto";
+  const volMode = document.getElementById("scrAcVol")?.value || "on";
+  const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
+
+  const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
+  const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
+  const avgTarget = (best.avgRet + alpha.quantRet) / 2;
+
+  const lastPriceUsd = getLatestCloseFromPack(pack);
+  hydrateSymbolOnDemand("EUR/USD");
+  const tp = (typeof computeUnifiedTargetPrices === "function")
+    ? computeUnifiedTargetPrices(lastPriceUsd, avgTarget, dir)
+    : (() => {
+        const rate = getUsdToEurRate();
+        const mult = dir === "long" ? (1 + avgTarget / 100) : (1 - avgTarget / 100);
+        const targetUsd = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * mult) : 0;
+        return { curUsd: lastPriceUsd, curEur: lastPriceUsd * rate, targetUsd, targetEur: targetUsd * rate };
+      })();
+
+  const marketCapB = getSymbolMarketCap(item.s);
+
+  return {
+    sym: item.s,
+    name: item.n || item.s,
+    sec: item.sec || "",
+    marketCapB,
+    sDoy: best.sDoy,
+    eDoy: best.eDoy,
+    sStr: doyToStr(best.sDoy),
+    eStr: doyToStr(best.eDoy),
+    days: best.dur,
+    months: best.dur / 30.4375,
+    avgRet: best.avgRet,
+    annRet,
+    winPct: best.winPct,
+    wins: best.wins,
+    cnt: best.cnt,
+    dir,
+    yrsCount,
+    cycle,
+    yrOffset: best.yrOffset || 0,
+    refDate: refDateStr || "",
+    quantRet: alpha.quantRet,
+    avgTarget,
+    targetPriceUsd: tp.targetUsd,
+    targetPriceEur: tp.targetEur,
+    lastPriceUsd: tp.curUsd,
+    lastPriceEur: tp.curEur,
+    volFactor: alpha.volFactor,
+    rOdds: alpha.rOdds,
+    sxHitRate: alpha.sxHitRate,
+    qHitRate: alpha.qHitRate,
+    cyWins: alpha.cyWins,
+    cyCnt: alpha.cyCnt
+  };
+}
+
+function yieldFrame(){
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+async function runScreener(fetchMissing){
+  if(!fetchMissing && st.scrScanning){
+    st.scrStopFlag = true;
+    st.scrScanning = false;
+  }
+  if(st.scrScanning) return;
+
+  const sdEl = document.getElementById("scrStartDate");
+  const daysEl = document.getElementById("scrDays");
+  const yrsEl = document.getElementById("scrYears");
+  const cycEl = document.getElementById("scrCycle");
+  if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
+
+  syncGlobalDbPools();
+  const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
+  if((mkt === "sp_eu" || mkt === "sp500" || mkt === "ftse_all" || mkt === "ftse_intl" || mkt === "all") && typeof window.ensureIntlDbLoaded === "function"){
+    await window.ensureIntlDbLoaded();
+    syncGlobalDbPools();
+  }
+
+  hydrateSymbolOnDemand("EUR/USD");
+
+  st.scrScanning = true;
+  st.scrStopFlag = false;
+  st.scrPage = 1;
+
+  const btn = document.getElementById("btnRunScr");
+  const progBar = document.getElementById("scrProgBar");
+  const progFill = document.getElementById("scrProgFill");
+  const badge = document.getElementById("statusBadge");
+  const countLbl = document.getElementById("scrCountLbl");
+
+  const sdVal = sdEl.value || "2026-12-26";
+  const parts = sdVal.split("-").map(Number);
+  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||26);
+  const [minD, maxD] = (daysEl.value || "1-45").split("-").map(Number);
+  const yrsCount = parseInt(yrsEl.value || "30", 10);
+  const cycle = cycEl.value || "mid";
+  const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
+  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
+
+  const universe = getScreenerUniverse();
+  const totalUniv = universe.length;
+
+  if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
+  if(progBar) progBar.style.display = "block";
+  if(progFill) progFill.style.width = "5%";
+  if(countLbl) countLbl.textContent = `⏳ Scanez ${totalUniv} companii...`;
   if(badge){
     badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
-    badge.textContent = `⏳
+    badge.textContent = `⏳ Scanare rapidă (${totalUniv} companii)...`;
+  }
+
+  await yieldFrame();
+
+  const results = [];
+  const CHUNK_SIZE = 30;
+  let lastPaintTime = performance.now();
+
+  for(let i = 0; i < totalUniv; i += CHUNK_SIZE){
+    if(st.scrStopFlag) break;
+
+    const end = Math.min(i + CHUNK_SIZE, totalUniv);
+    for(let j = i; j < end; j++){
+      const item = universe[j];
+      if(minMc > 0 && getSymbolMarketCap(item.s) < minMc) continue;
+
+      hydrateSymbolOnDemand(item.s);
+      let pack = st.cache[item.s];
+      if((!pack || !pack.byYr) && fetchMissing){
+        try{
+          pack = await fetchSymbolSeries(item.s);
+        }catch(e){}
+      }
+      if(!pack || !pack.byYr) continue;
+
+      const ev = evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
+      if(ev) results.push(ev);
+    }
+
+    const now = performance.now();
+    if(now - lastPaintTime > 120 || end >= totalUniv){
+      lastPaintTime = now;
+      st.scrResults = results;
+      const pct = Math.min(100, Math.round((end / Math.max(1, totalUniv)) * 100));
+      if(progFill) progFill.style.width = pct + "%";
+      if(countLbl) countLbl.textContent = `⏳ ${end}/${totalUniv} (${results.length} găsite)...`;
+      renderScreenerTable();
+      await yieldFrame();
+    }
+  }
+
+  st.scrResults = results;
+  st.scrScanning = false;
+  st.scrStopFlag = false;
+
+  if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+  if(progFill) progFill.style.width = "100%";
+  setTimeout(() => { if(progBar) progBar.style.display = "none"; }, 500);
+
+  renderScreenerTable();
+
+  if(badge){
+    badge.style.background = "#dcfce7";
+    badge.style.color = "#166534";
+    badge.textContent = `✅ Gata! ${results.length} oportunități din ${totalUniv} companii.`;
+  }
+}
