@@ -82,8 +82,8 @@ SP500_ALL.push(
   {s:"MAA",n:"Mid-America Apartment",sec:"fin"},{s:"INVH",n:"Invitation Homes",sec:"fin"},{s:"SUI",n:"Sun Communities",sec:"fin"},
   {s:"UDR",n:"UDR Inc",sec:"fin"},{s:"CPT",n:"Camden Property Trust",sec:"fin"},{s:"HST",n:"Host Hotels & Resorts",sec:"fin"},
   {s:"KIM",n:"Kimco Realty",sec:"fin"},{s:"REG",n:"Regency Centers",sec:"fin"},{s:"FRT",n:"Federal Realty",sec:"fin"},
-  {s:"BXP",n:"BXP Inc",sec:"fin"},{s:"DOC",n:"Healthpeak Properties",sec:"fin"}
-    {s:"TRV",n:"Travelers Companies",sec:"Financials"},{s:"ALL",n:"Allstate",sec:"Financials"},
+  {s:"BXP",n:"BXP Inc",sec:"fin"},{s:"DOC",n:"Healthpeak Properties",sec:"fin"},
+  {s:"TRV",n:"Travelers Companies",sec:"Financials"},{s:"ALL",n:"Allstate",sec:"Financials"},
   {s:"PGR",n:"Progressive",sec:"Financials"},{s:"AIG",n:"American International Group",sec:"Financials"},
   {s:"MET",n:"MetLife",sec:"Financials"},{s:"PRU",n:"Prudential Financial",sec:"Financials"},
   {s:"AFL",n:"Aflac",sec:"Financials"},{s:"TRGP",n:"Targa Resources",sec:"Energy"},
@@ -158,5 +158,4 @@ SP500_ALL.push(
   {s:"PNR",n:"Pentair",sec:"Industrials"},{s:"SWK",n:"Stanley Black & Decker",sec:"Industrials"},
   {s:"MAS",n:"Masco",sec:"Industrials"},{s:"BLDR",n:"Builders FirstSource",sec:"Industrials"},
   {s:"AOS",n:"A.O. Smith",sec:"Industrials"},{s:"ALLE",n:"Allegion",sec:"Industrials"}
-
 );
