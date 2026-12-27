@@ -276,65 +276,73 @@ function getFastDayTables(pack){
   return tables;
 }
 
+// 100% identic cu extractSeasonaxWindow din chart_calc.js
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   const sign = dir === "long" ? 1 : -1;
   const off = yrOffset || 0;
   const trades = [];
-  const fast = getFastDayTables(pack);
 
   for(let k = 0; k < yrsList.length; k++){
     const yr = yrsList[k] + off;
-    const tCur = fast[yr];
-    if(!tCur) continue;
+    const arr = pack.byYr[yr];
+    if(!arr || !arr.length) continue;
+
+    let sIdx = -1;
+    for(let i = 0; i < arr.length; i++){
+      if(arr[i].doy >= sDoy){ sIdx = i; break; }
+    }
 
     if(eDoy >= sDoy){
-      if(sDoy > tCur.lastDoy) continue;
-      const sIdx = tCur.nextIdx[sDoy];
-      const sP = tCur.arr[sIdx].c;
-      const eIdx = tCur.nextIdx[eDoy];
+      if(sIdx === -1) continue;
+      const sPt = arr[sIdx];
+      let eIdx = -1;
+      for(let i = sIdx; i < arr.length; i++){
+        if(arr[i].doy >= eDoy){ eIdx = i; break; }
+      }
+      if(eIdx === -1) eIdx = arr.length - 1;
       if(eIdx <= sIdx) continue;
-      const eP = tCur.arr[eIdx].c;
-      const rawPct = ((eP - sP) / sP) * 100 * sign;
+      const ePt = arr[eIdx];
+      const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
       let mxR = 0, mxD = 0;
-      const arr = tCur.arr;
       for(let j = sIdx; j <= eIdx; j++){
-        const mv = ((arr[j].c - sP) / sP) * 100 * sign;
+        const mv = ((arr[j].c - sPt.c) / sPt.c) * 100 * sign;
         if(mv > mxR) mxR = mv;
         if(mv < mxD) mxD = mv;
       }
       trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
     } else {
-      const tNext = fast[yr + 1];
-      if(!tNext) continue;
-      const eIdxNext = tNext.nextIdx[eDoy];
-      const eP = tNext.arr[eIdxNext].c;
+      const nextArr = pack.byYr[yr + 1];
+      if(!nextArr || !nextArr.length) continue;
+      let eIdxNext = -1;
+      for(let i = 0; i < nextArr.length; i++){
+        if(nextArr[i].doy >= eDoy){ eIdxNext = i; break; }
+      }
+      if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
 
-      if(sDoy > tCur.lastDoy){
-        if(sDoy < 350) continue;
-        const sP = tNext.arr[0].c;
-        const rawPct = ((eP - sP) / sP) * 100 * sign;
+      if(sIdx === -1){
+        if(sDoy < 350 || eIdxNext < 1) continue;
+        const sPt = nextArr[0];
+        const ePt = nextArr[eIdxNext];
+        const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
         let mxR = 0, mxD = 0;
-        const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
-          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          const mv = ((nextArr[j].c - sPt.c) / sPt.c) * 100 * sign;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
         trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       } else {
-        const sIdx = tCur.nextIdx[sDoy];
-        const sP = tCur.arr[sIdx].c;
-        const rawPct = ((eP - sP) / sP) * 100 * sign;
+        const sPt = arr[sIdx];
+        const ePt = nextArr[eIdxNext];
+        const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
         let mxR = 0, mxD = 0;
-        const arr1 = tCur.arr;
-        for(let j = sIdx; j < arr1.length; j++){
-          const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
+        for(let j = sIdx; j < arr.length; j++){
+          const mv = ((arr[j].c - sPt.c) / sPt.c) * 100 * sign;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
-        const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
-          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          const mv = ((nextArr[j].c - sPt.c) / sPt.c) * 100 * sign;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
@@ -401,19 +409,19 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
     const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
     const pastSxTargetLevel = pastSxAvgPct * 0.75;
     const hitSx = pastSxTargetLevel >= 0
-      ? (cur.rise >= pastSxTargetLevel)
+      ? (cur.rise >= pastSxTargetLevel || cur.pct >= pastSxTargetLevel)
       : (cur.pct >= pastSxTargetLevel);
 
     const { quantRet: pastQAvgPct } = compute4YAlphaSliceScr(priorTrades, recMode, volMode);
     const pastTargetLevel = pastQAvgPct * 0.75;
     const hit4y = pastTargetLevel >= 0
-      ? (cur.rise >= pastTargetLevel)
+      ? (cur.rise >= pastTargetLevel || cur.pct >= pastTargetLevel)
       : (cur.pct >= pastTargetLevel);
 
     const pastCombAvgPct = (pastSxAvgPct + pastQAvgPct) / 2;
     const pastCombTargetLevel = pastCombAvgPct * 0.75;
     const hitComb = pastCombTargetLevel >= 0
-      ? (cur.rise >= pastCombTargetLevel)
+      ? (cur.rise >= pastCombTargetLevel || cur.pct >= pastCombTargetLevel)
       : (cur.pct >= pastCombTargetLevel);
 
     evalCount++;
@@ -511,9 +519,15 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   if(!best) return null;
 
   const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
+  if(bestTrades.length < 2) return null;
+
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
   const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
+
+  const exactAvgRet = bestTrades.reduce((a, b) => a + b.pct, 0) / bestTrades.length;
+  const exactWins = bestTrades.filter(t => t.pct > 0).length;
+  const exactWinPct = (exactWins / bestTrades.length) * 100;
 
   let worstDropPct = 0;
   let sumDropPct = 0;
@@ -525,8 +539,8 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   const avgDropPct = bestTrades.length > 0 ? (sumDropPct / bestTrades.length) : 0;
 
   const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
-  const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
-  const avgTarget = (best.avgRet + alpha.quantRet) / 2;
+  const annRet = (Math.pow(Math.max(0.01, 1 + exactAvgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
+  const avgTarget = (exactAvgRet + alpha.quantRet) / 2;
 
   const lastPriceUsd = getLatestCloseFromPack(pack);
   hydrateSymbolOnDemand("EUR/USD");
@@ -552,11 +566,11 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     eStr: doyToStr(best.eDoy),
     days: best.dur,
     months: best.dur / 30.4375,
-    avgRet: best.avgRet,
+    avgRet: exactAvgRet,
     annRet,
-    winPct: best.winPct,
-    wins: best.wins,
-    cnt: best.cnt,
+    winPct: exactWinPct,
+    wins: exactWins,
+    cnt: bestTrades.length,
     dir,
     yrsCount,
     cycle,
