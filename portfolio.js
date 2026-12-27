@@ -115,52 +115,62 @@ async function pushPortfolioToGithub(ps){
   return false;
 }
 
-async function pullPortfolioFromGithub(forceReloadUI){
+async function fetchRemotePortfolioJson(cfg){
+  let decoded = null;
+  if(cfg.token){
+    const apiUrl = GH_API_BASE + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now();
+    const res = await fetch(apiUrl, {
+      headers: {
+        "Authorization": "Bearer " + cfg.token,
+        "Accept": "application/vnd.github+json"
+      }
+    }).catch(() => null);
+    if(res && res.ok){
+      const j = await res.json();
+      if(j && j.content){
+        const bin = atob(j.content.replace(/\s+/g, ""));
+        const bytes = new Uint8Array(bin.length);
+        for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        decoded = new TextDecoder().decode(bytes);
+      }
+    }
+  }
+  if(!decoded){
+    const rawUrl = GH_RAW_BASE + cfg.repo + "/main/portfolio_data.js?t=" + Date.now();
+    const rawRes = await fetch(rawUrl).catch(() => null);
+    if(rawRes && rawRes.ok) decoded = await rawRes.text();
+  }
+  if(!decoded) return null;
+  const eqIdx = decoded.indexOf("=");
+  if(eqIdx === -1) return null;
+  let jsonStr = decoded.slice(eqIdx + 1).trim();
+  if(jsonStr.endsWith(";")) jsonStr = jsonStr.slice(0, -1).trim();
+  const remote = JSON.parse(jsonStr);
+  return (remote && typeof remote === "object") ? remote : null;
+}
+
+async function pullPortfolioFromGithub(forceOverwrite){
   const cfg = getGithubSyncConfig();
   if(!cfg || !cfg.repo) return false;
   try{
-    let decoded = null;
-    const rawUrl = GH_RAW_BASE + cfg.repo + "/main/portfolio_data.js?t=" + Date.now();
-    const rawRes = await fetch(rawUrl).catch(() => null);
-    if(rawRes && rawRes.ok){
-      decoded = await rawRes.text();
-    } else if(cfg.token){
-      const apiUrl = GH_API_BASE + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now();
-      const res = await fetch(apiUrl, {
-        headers: {
-          "Authorization": "Bearer " + cfg.token,
-          "Accept": "application/vnd.github+json"
-        }
-      }).catch(() => null);
-      if(res && res.ok){
-        const j = await res.json();
-        if(j && j.content){
-          decoded = decodeURIComponent(escape(atob(j.content.replace(/\s+/g, ""))));
-        }
-      }
-    }
-
-    if(!decoded) return false;
-    const eqIdx = decoded.indexOf("=");
-    if(eqIdx === -1) return false;
-    let jsonStr = decoded.slice(eqIdx + 1).trim();
-    if(jsonStr.endsWith(";")) jsonStr = jsonStr.slice(0, -1).trim();
-    const remote = JSON.parse(jsonStr);
-    if(!remote || typeof remote !== "object") return false;
+    const remote = await fetchRemotePortfolioJson(cfg);
+    if(!remote) return false;
 
     const local = getPortfolioState();
     const remoteTs = Number(remote.updatedAt) || 0;
     const localTs = Number(local.updatedAt) || 0;
+    const localEmpty = (!local.open || local.open.length === 0) && (!local.closed || local.closed.length === 0);
+    const remoteHasData = (Array.isArray(remote.open) && remote.open.length > 0) || (Array.isArray(remote.closed) && remote.closed.length > 0);
 
-    if(remoteTs > localTs){
+    if(forceOverwrite || remoteTs > localTs || (localEmpty && remoteHasData)){
       window.SAVED_PORTFOLIO_DATA = remote;
       localStorage.setItem(PORTF_LS_KEY, JSON.stringify(remote));
       updatePortfolioTabBadge();
-      if(forceReloadUI || document.getElementById("portfolioView")?.style.display !== "none"){
+      if(document.getElementById("portfolioView")?.style.display !== "none"){
         renderPortfolioView();
       }
       return true;
-    } else if(localTs > remoteTs){
+    } else if(localTs > remoteTs && !localEmpty){
       await pushPortfolioToGithub(local);
     }
   }catch(e){}
@@ -174,13 +184,18 @@ function setupPortfolioCloudSync(){
   const token = prompt("Introdu GitHub Token (ghp_...):", cur.token || "");
   if(!token) return;
   localStorage.setItem(PORTF_GH_CFG_KEY, JSON.stringify({ repo: repo.trim(), token: token.trim() }));
-  const ps = getPortfolioState();
-  if(!ps.updatedAt) ps.updatedAt = Date.now();
-  savePortfolioState(ps);
-  renderPortfolioView();
+  pullPortfolioFromGithub(true).then(pulled => {
+    if(!pulled){
+      const ps = getPortfolioState();
+      if((ps.open && ps.open.length > 0) || (ps.closed && ps.closed.length > 0)){
+        savePortfolioState(ps);
+      }
+    }
+    renderPortfolioView();
+  });
 }
 
-async function manualSyncPortfolioNow(){
+async function manualSyncPortfolioNow(forcePull){
   const cfg = getGithubSyncConfig();
   if(!cfg || !cfg.repo || !cfg.token){
     setupPortfolioCloudSync();
@@ -192,9 +207,13 @@ async function manualSyncPortfolioNow(){
     badge.style.color = "#0369a1";
     badge.textContent = "⏳ Sincronizez portofoliul cu GitHub...";
   }
-  const pulled = await pullPortfolioFromGithub(true);
+  const pulled = await pullPortfolioFromGithub(!!forcePull);
   if(!pulled){
     await pushPortfolioToGithub(getPortfolioState());
+  } else if(badge){
+    badge.style.background = "#dcfce7";
+    badge.style.color = "#166534";
+    badge.textContent = "✅ Date încărcate din Cloud!";
   }
   renderPortfolioView();
 }
@@ -600,7 +619,6 @@ function expPortfolioCSV(){
 
 function buildDaysBatteryHtml(daysLeft, entryDate, endDate, fullWidth){
   if(daysLeft === null || !endDate) return "—";
-  const todayIso = new Date().toISOString().slice(0, 10);
   let totalDays = 45;
   if(entryDate && endDate){
     const diff = Math.round((new Date(endDate) - new Date(entryDate)) / 86400000);
@@ -785,10 +803,11 @@ function renderPortfolioView(){
         <button class="btn ${notifGranted ? "act" : "teal-solid"}" style="padding:6px 10px;font-size:11.5px" onclick="${notifGranted ? "testPhoneAlarm()" : "requestPhoneAlarmsPermission()"}">
           ${notifGranted ? "🔔 Test Alarmă" : "🔔 Activează Alarme"}
         </button>
-        <div style="display:inline-flex;gap:4px">
-          <button class="btn ${hasGh ? "act" : ""}" style="padding:6px 10px;font-size:11.5px" onclick="${hasGh ? "manualSyncPortfolioNow()" : "setupPortfolioCloudSync()"}" title="Sincronizează pozițiile între PC și Telefon">
+        <div style="display:inline-flex;gap:4px;flex-wrap:wrap">
+          <button class="btn ${hasGh ? "act" : ""}" style="padding:6px 10px;font-size:11.5px" onclick="${hasGh ? "manualSyncPortfolioNow(false)" : "setupPortfolioCloudSync()"}" title="Sincronizează pozițiile între PC și Telefon">
             ${hasGh ? "🔄 Sync PC↔Telefon" : "☁️ Conectează Cloud"}
           </button>
+          ${hasGh ? `<button class="btn" style="padding:6px 8px;font-size:11.5px" onclick="manualSyncPortfolioNow(true)" title="Forțează încărcarea pozițiilor de pe PC/Cloud">⬇ Trage din Cloud</button>` : ""}
           <button class="btn" style="padding:6px 8px;font-size:11.5px" onclick="setupPortfolioCloudSync()" title="Setează repo/token GitHub">⚙️</button>
         </div>
       </div>
@@ -833,7 +852,7 @@ function renderPortfolioView(){
       <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Cloud: ${hasGh ? "✅ Conectat (" + ghCfg.repo + ")" : "⚠️ Doar local"}</span></div>
 
       <div class="pf-mob-cards">
-        ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:16px;color:#64748b">Nu ai poziții active. Apasă <b>+ Buy</b> din Screener sau Chart!</div>` :
+        ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:16px;color:#64748b">Nu ai poziții active. Apasă <b>⬇ Trage din Cloud</b> sau <b>+ Buy</b>!</div>` :
         enrichedOpen.map(p => {
           const statusBadge = p.isTpHit
             ? `<span style="background:#dcfce7;color:#166534;padding:2px 7px;border-radius:4px;font-weight:800;font-size:11px">🎯 TP ATINS</span>`
@@ -998,4 +1017,4 @@ setTimeout(async () => {
   await pullPortfolioFromGithub(false);
   runAutoCloseCheck();
   updatePortfolioTabBadge();
-}, 1000);
+}, 900);
