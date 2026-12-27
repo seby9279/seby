@@ -67,6 +67,17 @@ const SCR_COL_DEFS = [
     }
   },
   {
+    id: "worstDropPct", label: "Max Drop", sortKey: "worstDropPct", align: "right", thCls: "",
+    renderCell: (r) => {
+      const wd = Number(r.worstDropPct) || 0;
+      const avgD = Number(r.avgDropPct) || 0;
+      const bg = wd <= 5 ? "#dcfce7" : (wd <= 10 ? "#fef3c7" : "#fee2e2");
+      const col = wd <= 5 ? "#166534" : (wd <= 10 ? "#92400e" : "#991b1b");
+      return `<td title="Cel mai slab drawdown intra-fereastră: -${wd.toFixed(2)}% • Medie Max Drop: -${avgD.toFixed(2)}%"><span style="background:${bg};color:${col};padding:1px 6px;border-radius:3px;font-weight:700">-${wd.toFixed(1)}%</span></td>`;
+    },
+    csvVal: (r) => "-" + (Number(r.worstDropPct) || 0).toFixed(2)
+  },
+  {
     id: "targetDivPct", label: "Target Div %", sortKey: "targetDivPct", align: "right", thCls: "th-al",
     renderCell: (r) => {
       const divPct = Math.abs(r.quantRet - r.avgRet);
@@ -262,7 +273,7 @@ function renderScreenerHeader(cols){
 
 function sortScreener(col){
   if(st.scrSortCol===col) st.scrSortAsc=!st.scrSortAsc;
-  else { st.scrSortCol=col; st.scrSortAsc=false; }
+  else { st.scrSortCol=col; st.scrSortAsc=(col === "worstDropPct"); }
   renderScreenerTable();
 }
 
@@ -275,6 +286,7 @@ function getFilteredScreenerRows(){
   const winF = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
   const oddsF = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
   const minTgt = parseFloat(document.getElementById("scrMinTargetAvg")?.value ?? "-999");
+  const maxDropLim = parseFloat(document.getElementById("scrMaxDropLimit")?.value || "");
   const maxDiv = parseFloat(document.getElementById("scrMaxDivPct")?.value || "999");
   const maxCombMisses = parseInt(document.getElementById("scrCombHitStrict")?.value ?? "0", 10);
   const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "1", 10);
@@ -284,6 +296,7 @@ function getFilteredScreenerRows(){
     if(r.winPct < winF) return false;
     if(r.rOdds < oddsF) return false;
     if(!isNaN(minTgt) && r.avgTarget < minTgt) return false;
+    if(!isNaN(maxDropLim) && maxDropLim >= 0 && (Number(r.worstDropPct) || 0) > maxDropLim) return false;
     if(!isNaN(maxCombMisses) && maxCombMisses < 999){
       const { misses, tot } = getCombHitCountsForRow(r);
       if(tot < 1 || misses > maxCombMisses) return false;
