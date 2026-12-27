@@ -221,7 +221,7 @@ document.getElementById("root").innerHTML = `
     <button class="nav-tab" id="tabChart" onclick="switchView('chart')">Seasonal Chart</button>
     <button class="nav-tab active" id="tabScreener" onclick="switchView('screener')">Screener</button>
     <div class="srch"><span>🔍</span>
-      <input id="customSym" list="globalSymList" placeholder="Search name or ticker (ex: Gold, DAX, BTC)" onfocus="if(typeof populateGlobalSearchDatalist==='function')populateGlobalSearchDatalist()" onkeydown="if(event.key==='Enter'&&this.value.trim()){resolveAndLoadSearch(this.value)}">
+      <input id="customSym" list="globalSymList" placeholder="Search name or ticker (ex: Gold, DAX, BTC)" onfocus="if(typeof populateGlobalSearchDatalist==='function')populateGlobalSearchDatalist()" oninput="handleSearchDatalistPick(this.value)" onchange="handleSearchDatalistPick(this.value)" onkeydown="if(event.key==='Enter'&&this.value.trim()){resolveAndLoadSearch(this.value)}">
       <datalist id="globalSymList"></datalist>
       <button class="btn" style="padding:2px 7px" onclick="resolveAndLoadSearch(document.getElementById('customSym').value)">Go</button>
     </div>
@@ -411,6 +411,19 @@ document.addEventListener("click", function(e){
     menu.classList.remove("open");
   }
 });
+
+function handleSearchDatalistPick(val){
+  const q = (val || "").trim();
+  if(!q) return;
+  const dl = document.getElementById("globalSymList");
+  if(!dl || !dl.options) return;
+  for(let i = 0; i < dl.options.length; i++){
+    if(dl.options[i].value === q){
+      if(typeof resolveAndLoadSearch === "function") resolveAndLoadSearch(q);
+      return;
+    }
+  }
+}
 
 function pickPopularSym(sym){
   const menu = document.getElementById("popInstMenu");
