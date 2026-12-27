@@ -454,7 +454,6 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle){
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
   if(!pack || !pack.byYr) return null;
-  // Includem toti anii disponibili din pack.byYr (la fel ca in chart_calc.js, fara filtru arbitrar de 100 zile)
   const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
   const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
   if(sliceYrs.length < 2) return null;
