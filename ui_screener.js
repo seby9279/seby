@@ -196,36 +196,14 @@
         <select id="scrPageSize" onchange="st.scrPage=1;renderScreenerTable()" style="padding:4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px">
           <option value="25">25</option><option value="50">50</option><option value="100" selected>100</option>
         </select>
+        <button class="btn" onclick="resetScreenerColumns()" title="Resetează ordinea coloanelor la cea inițială">↺ Reset Cols</button>
         <button class="btn" onclick="expScreenerCSV()">⬇ Export CSV</button>
       </div>
     </div>
     <div class="card" style="padding:0">
       <div class="twrap" style="max-height:620px">
-        <table>
-          <thead>
-            <tr>
-              <th style="text-align:center">Rank</th>
-              <th style="text-align:left;cursor:pointer" onclick="sortScreener('sym')">Symbol</th>
-              <th style="text-align:left;cursor:pointer" onclick="sortScreener('name')">Instrument</th>
-              <th style="cursor:pointer" onclick="sortScreener('marketCapB')">Market Cap</th>
-              <th class="th-sx" style="cursor:pointer" onclick="sortScreener('avgRet')">Average return</th>
-              <th class="th-al" style="cursor:pointer" onclick="sortScreener('quantRet')">[4Y] Alpha Target</th>
-              <th class="th-al" style="cursor:pointer" onclick="sortScreener('targetDivPct')">Target Div %</th>
-              <th class="th-al" style="cursor:pointer" onclick="sortScreener('qHitRate')">[4Y] Hit % ▼</th>
-              <th class="th-al" style="cursor:pointer" onclick="sortScreener('avgTarget')">Target Avg</th>
-              <th class="th-al" style="cursor:pointer" onclick="sortScreener('rOdds')">[4Y] Real Odds</th>
-              <th class="th-al" style="cursor:pointer" onclick="sortScreener('volFactor')">[4Y] Vol. Factor</th>
-              <th style="cursor:pointer" onclick="sortScreener('months')">Months</th>
-              <th style="cursor:pointer" onclick="sortScreener('cyCnt')">Cycles</th>
-              <th class="th-al" style="cursor:pointer" onclick="sortScreener('targetPriceUsd')">Target Price ($ / €)</th>
-              <th style="cursor:pointer" onclick="sortScreener('annRet')">Annualized return</th>
-              <th style="cursor:pointer" onclick="sortScreener('winPct')">Win %</th>
-              <th style="cursor:pointer" onclick="sortScreener('wins')">Wins</th>
-              <th style="cursor:pointer" onclick="sortScreener('sDoy')">Start date</th>
-              <th style="cursor:pointer" onclick="sortScreener('eDoy')">End date</th>
-              <th style="cursor:pointer" onclick="sortScreener('days')">Days</th>
-            </tr>
-          </thead>
+        <table id="scrTable">
+          <thead id="scrTHead"></thead>
           <tbody id="scrTBody"></tbody>
         </table>
       </div>
