@@ -3,8 +3,8 @@ var SAVED_PORTFOLIO_DATA = {
   "maxSlots": 20,
   "taxFreeEur": 2000,
   "autoClose": true,
-  "ntfyTopic": "seby-9279-alerts",
-  "updatedAt": 1798378087136,
+  "ntfyTopic": "seby-9279-seasonax",
+  "updatedAt": 1798378286113,
   "open": [
     {
       "id": "pos_1798374085203_277",
