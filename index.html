@@ -54,25 +54,24 @@ if(localStorage.getItem(AUTH_KEY) === "1"){
 window.DAILY_DB_VER = new Date().toISOString().slice(0, 10);
 </script>
 
-<script src="profiles.js?v=53"></script>
-<script src="sp500_a.js?v=53"></script>
-<script src="sp500_b.js?v=53"></script>
-<script src="ftse_intl.js?v=53"></script>
-<script src="eu600.js?v=53"></script>
-<script>
-document.write('<script src="sp500_db.js?v=' + window.DAILY_DB_VER + '"><\/script>');
-document.write('<script src="eu600_db.js?v=' + window.DAILY_DB_VER + '"><\/script>');
-</script>
+<script src="profiles.js?v=55"></script>
+<script src="sp500_a.js?v=55"></script>
+<script src="sp500_b.js?v=55"></script>
+<script src="ftse_intl.js?v=55"></script>
+<script src="eu600.js?v=55"></script>
+<script src="sp500_db.js?v=55"></script>
+<script src="eu600_db.js?v=55"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
 
 window.ensureIntlDbLoaded = function(){
-  if(window._intlDbPromise) return window._intlDbPromise;
+  if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
   if(typeof INTL_PRELOADED_DB !== "undefined"){
     Object.assign(SP500_PRELOADED_DB, INTL_PRELOADED_DB);
     return Promise.resolve();
   }
+  if(window._intlDbPromise) return window._intlDbPromise;
   window._intlDbPromise = new Promise(function(resolve){
     const s = document.createElement("script");
     s.src = "intl_db.js?v=" + window.DAILY_DB_VER;
@@ -89,16 +88,18 @@ window.ensureIntlDbLoaded = function(){
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=53"></script>
-<script src="ui_screener.js?v=53"></script>
-<script src="chart_ui.js?v=53"></script>
-<script src="chart_calc.js?v=53"></script>
-<script src="chart_draw.js?v=53"></script>
-<script src="screener_tbl.js?v=53"></script>
-<script src="screener_io.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script src="ui_chart.js?v=55"></script>
+<script src="ui_screener.js?v=55"></script>
+<script src="chart_ui.js?v=55"></script>
+<script src="chart_calc.js?v=55"></script>
+<script src="chart_draw.js?v=55"></script>
+<script src="screener_tbl.js?v=55"></script>
+<script src="screener_io.js?v=55"></script>
+<script src="app.js?v=55"></script>
 <script>
 (function(){
+  if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
+
   const qp = new URLSearchParams(window.location.search);
   const initSym = qp.get("sym");
   if(initSym && typeof hydrateSymbolOnDemand === "function"){
@@ -108,11 +109,12 @@ window.ensureIntlDbLoaded = function(){
 
   setTimeout(function(){
     if(typeof window.ensureIntlDbLoaded === "function") window.ensureIntlDbLoaded();
-  }, 1500);
+  }, 800);
 
   const origRun = window.runScreener;
   let manualTriggered = false;
   window.runScreener = async function(fetchMissing){
+    if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
     if(!manualTriggered && !fetchMissing){
       if(typeof renderScreenerTable === "function") renderScreenerTable();
       const lbl = document.getElementById("scrCountLbl");
