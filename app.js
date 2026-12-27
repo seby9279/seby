@@ -34,7 +34,7 @@ function captureCurrentProfile(){
     winFilter: document.getElementById("scrWinFilter").value,
     dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
     maxResults: document.getElementById("scrMaxResults")?.value || "100",
-    minMarketCap: document.getElementById("scrMinMarketCap")?.value || "100",
+    minMarketCap: document.getElementById("scrMinMarketCap")?.value || "50",
     maxDivPct: document.getElementById("scrMaxDivPct")?.value || "25",
     min4yHit: document.getElementById("scrMin4yHit")?.value || "80",
     dataSrc: document.getElementById("scrDataSrc").value,
@@ -83,6 +83,7 @@ function applyScreenerProfile(name){
   if(p.minCycles !== undefined && document.getElementById("scrMinCycles")){
     document.getElementById("scrMinCycles").value = p.minCycles;
   }
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
   runScreener(false);
 }
 
@@ -94,6 +95,7 @@ async function saveCurrentProfile(){
   const profs = getAllProfiles();
   profs[cleanName] = captureCurrentProfile();
   localStorage.setItem(PROF_LS_KEY, JSON.stringify(profs));
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
   refreshProfileDropdown(cleanName);
   await pushProfilesToGithub(profs);
 }
