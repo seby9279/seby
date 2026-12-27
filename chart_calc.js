@@ -1,3 +1,189 @@
+const CHART_COLS_LS_KEY = "seasonax_chart_col_order_v1";
+
+function renderHitBadgeHtml(hitFlag, tgtVal){
+  if(hitFlag === null || hitFlag === undefined){
+    return '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
+  }
+  const tgtTxt = fmtPct(tgtVal);
+  return hitFlag
+    ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (' + tgtTxt + ')</span>'
+    : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (' + tgtTxt + ')</span>';
+}
+
+const CHART_COL_DEFS = [
+  {
+    id: "sDt", label: "Start date", align: "left", thCls: "", title: "",
+    renderCell: (t) => `<td style="text-align:left">${t.sDt}</td>`
+  },
+  {
+    id: "sP", label: "Start price", align: "right", thCls: "", title: "",
+    renderCell: (t) => `<td>${fmtPriceVal(t.sP)}</td>`
+  },
+  {
+    id: "eDt", label: "End date", align: "right", thCls: "", title: "",
+    renderCell: (t) => `<td>${t.eDt}</td>`
+  },
+  {
+    id: "eP", label: "End price", align: "right", thCls: "", title: "",
+    renderCell: (t) => `<td>${fmtPriceVal(t.eP)}</td>`
+  },
+  {
+    id: "rise", label: "Max rise", align: "right", thCls: "", title: "",
+    renderCell: (t) => `<td class="pos">${fmtPct(t.rise)}</td>`
+  },
+  {
+    id: "drop", label: "Max drop", align: "right", thCls: "", title: "",
+    renderCell: (t) => `<td class="neg">${fmtPct(t.drop)}</td>`
+  },
+  {
+    id: "prof", label: "Profit", align: "right", thCls: "", title: "",
+    renderCell: (t) => {
+      const cls = t.pct >= 0 ? "pos" : "neg";
+      const profStr = (t.prof >= 0 ? "+" : "") + fmtPriceVal(t.prof);
+      return `<td class="${cls}">${profStr}</td>`;
+    }
+  },
+  {
+    id: "pct", label: "Profit %", align: "right", thCls: "", title: "",
+    renderCell: (t) => {
+      const cls = t.pct >= 0 ? "pos" : "neg";
+      return `<td class="${cls}"><b>${fmtPct(t.pct)}</b></td>`;
+    }
+  },
+  {
+    id: "sxHit", label: "SX Hit Target (PiT)", align: "right", thCls: "th-sx",
+    title: "Point-in-Time: evaluat strict față de targetul Seasonax calculat din anii anteriori",
+    renderCell: (t) => `<td class="td-sx">${renderHitBadgeHtml(t.sxHitTarget, t.sxHistTarget)}</td>`
+  },
+  {
+    id: "volFactor", label: "4Y Vol. Factor", align: "right", thCls: "th-al", title: "",
+    renderCell: (t) => `<td class="td-al" style="color:#4f46e5;font-weight:600">${t.volFactor.toFixed(2)}x</td>`
+  },
+  {
+    id: "hit4y", label: "4Y Hit Target (PiT)", align: "right", thCls: "th-al",
+    title: "Point-in-Time: evaluat strict față de targetul 4Y Alpha calculat din anii anteriori",
+    renderCell: (t) => `<td class="td-al">${renderHitBadgeHtml(t.hitTarget, t.histTarget)}</td>`
+  },
+  {
+    id: "combHit", label: "Comb. Hit Target (PiT)", align: "right", thCls: "th-cb",
+    title: "Point-in-Time: evaluat strict față de Combined Avg Return calculat din anii anteriori",
+    renderCell: (t) => `<td class="td-cb">${renderHitBadgeHtml(t.combHitTarget, t.combHistTarget)}</td>`
+  }
+];
+
+function getOrderedChartCols(){
+  const defaultIds = CHART_COL_DEFS.map(c => c.id);
+  let savedIds = null;
+  try{
+    savedIds = JSON.parse(localStorage.getItem(CHART_COLS_LS_KEY) || "null");
+  }catch(e){}
+
+  if(!Array.isArray(savedIds) || !savedIds.length) return [...CHART_COL_DEFS];
+
+  const byId = {};
+  CHART_COL_DEFS.forEach(c => { byId[c.id] = c; });
+
+  const ordered = [];
+  const seen = new Set();
+  savedIds.forEach(id => {
+    if(byId[id] && !seen.has(id)){
+      ordered.push(byId[id]);
+      seen.add(id);
+    }
+  });
+  defaultIds.forEach(id => {
+    if(!seen.has(id)){
+      ordered.push(byId[id]);
+      seen.add(id);
+    }
+  });
+  return ordered;
+}
+
+function saveChartColOrder(ids){
+  try{
+    localStorage.setItem(CHART_COLS_LS_KEY, JSON.stringify(ids));
+  }catch(e){}
+}
+
+function resetChartColumns(){
+  try{
+    localStorage.removeItem(CHART_COLS_LS_KEY);
+  }catch(e){}
+  if(typeof calc === "function") calc();
+}
+
+let draggedChartColId = null;
+
+function onChartColDragStart(e, colId){
+  draggedChartColId = colId;
+  if(e.dataTransfer){
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", colId);
+  }
+  if(e.currentTarget) e.currentTarget.style.opacity = "0.45";
+}
+
+function onChartColDragEnd(e){
+  if(e.currentTarget) e.currentTarget.style.opacity = "1";
+  document.querySelectorAll("#chartTHead th").forEach(th => {
+    th.style.boxShadow = "";
+  });
+}
+
+function onChartColDragOver(e){
+  e.preventDefault();
+  if(e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  const th = e.currentTarget;
+  if(!th) return;
+  const rect = th.getBoundingClientRect();
+  const isRightHalf = (e.clientX - rect.left) > (rect.width / 2);
+  document.querySelectorAll("#chartTHead th").forEach(el => { el.style.boxShadow = ""; });
+  th.style.boxShadow = isRightHalf
+    ? "inset -3px 0 0 #009bb0"
+    : "inset 3px 0 0 #009bb0";
+}
+
+function onChartColDrop(e, targetColId){
+  e.preventDefault();
+  const srcId = draggedChartColId || (e.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
+  draggedChartColId = null;
+  document.querySelectorAll("#chartTHead th").forEach(el => { el.style.boxShadow = ""; });
+  if(!srcId || srcId === targetColId) return;
+
+  const cols = getOrderedChartCols().map(c => c.id);
+  const fromIdx = cols.indexOf(srcId);
+  const toIdx = cols.indexOf(targetColId);
+  if(fromIdx === -1 || toIdx === -1) return;
+
+  const rect = e.currentTarget.getBoundingClientRect();
+  const insertAfter = (e.clientX - rect.left) > (rect.width / 2);
+
+  cols.splice(fromIdx, 1);
+  let newToIdx = cols.indexOf(targetColId);
+  if(insertAfter) newToIdx += 1;
+  cols.splice(newToIdx, 0, srcId);
+
+  saveChartColOrder(cols);
+  if(typeof calc === "function") calc();
+}
+
+function renderChartTableHeader(cols){
+  const thead = document.getElementById("chartTHead");
+  if(!thead) return;
+  const ths = cols.map(c => {
+    const tip = c.title ? `${c.title} • Trage cu mouse-ul pentru a muta coloana` : "Trage cu mouse-ul pentru a muta coloana";
+    return `<th class="${c.thCls}" draggable="true" ` +
+      `ondragstart="onChartColDragStart(event,'${c.id}')" ` +
+      `ondragend="onChartColDragEnd(event)" ` +
+      `ondragover="onChartColDragOver(event)" ` +
+      `ondrop="onChartColDrop(event,'${c.id}')" ` +
+      `title="${tip}" ` +
+      `style="text-align:${c.align};cursor:grab;user-select:none">${c.label}</th>`;
+  }).join("");
+  thead.innerHTML = `<tr>${ths}</tr>`;
+}
+
 function syncActiveElectionCycleUI(yrs){
   let detected = "custom";
   if(yrs && yrs.length > 0){
@@ -680,6 +866,7 @@ function calc(){
 
   let hitCount4y = 0;
   let hitCountSx = 0;
+  let hitCountComb = 0;
   let evalCount = 0;
 
   trades.forEach((t, idx) => {
@@ -688,6 +875,8 @@ function calc(){
       t.hitTarget = null;
       t.sxHistTarget = null;
       t.sxHitTarget = null;
+      t.combHistTarget = null;
+      t.combHitTarget = null;
       return;
     }
     const priorTrades = trades.slice(0, idx);
@@ -704,18 +893,28 @@ function calc(){
       ? (t.rise >= pastTargetLevel || t.pct >= pastTargetLevel)
       : (t.pct >= pastTargetLevel);
 
+    const pastCombAvgPct = (pastSxAvgPct + pastQAvgPct) / 2;
+    const pastCombTargetLevel = pastCombAvgPct * 0.75;
+    const hitComb = pastCombTargetLevel >= 0
+      ? (t.rise >= pastCombTargetLevel || t.pct >= pastCombTargetLevel)
+      : (t.pct >= pastCombTargetLevel);
+
     t.sxHistTarget = pastSxTargetLevel;
     t.sxHitTarget = hitSx;
     t.histTarget = pastTargetLevel;
     t.hitTarget = hit4y;
+    t.combHistTarget = pastCombTargetLevel;
+    t.combHitTarget = hitComb;
 
     evalCount++;
     if(hitSx) hitCountSx++;
     if(hit4y) hitCount4y++;
+    if(hitComb) hitCountComb++;
   });
 
   const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
   const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
+  const combHitRate = evalCount > 0 ? (hitCountComb / evalCount) * 100 : 0;
 
   const wPos = trades.filter(t => t.pct > 0).reduce((a, b) => a + b.wRec, 0);
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
@@ -755,43 +954,16 @@ function calc(){
   const combProb = Math.round((winRate + realOdds) / 2);
   setTxt(
     "recAvgProb",
-    "Prob: " + combProb + "% • " + n + " Trades" +
+    "Prob: " + combProb + "% • Hit: " + Math.round(combHitRate) + "% • " + n + " Trades" +
     (curUsd > 0 ? (" • Azi: " + fmtPriceVal(curUsd) + " $ / " + fmtPriceVal(curEur) + " €") : "")
   );
 
+  const chartCols = getOrderedChartCols();
+  renderChartTableHeader(chartCols);
+
   document.getElementById("tB").innerHTML = trades.map(t => {
-    const cls = t.pct >= 0 ? "pos" : "neg";
-
-    let sxHitBadge = '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
-    if(t.sxHitTarget !== null){
-      const sxTgtTxt = fmtPct(t.sxHistTarget);
-      sxHitBadge = t.sxHitTarget
-        ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (' + sxTgtTxt + ')</span>'
-        : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (' + sxTgtTxt + ')</span>';
-    }
-
-    let hitBadge = '<span style="color:#94a3b8;font-weight:600;font-size:10.5px">—</span>';
-    if(t.hitTarget !== null){
-      const tgtTxt = fmtPct(t.histTarget);
-      hitBadge = t.hitTarget
-        ? '<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">✅ Hit (' + tgtTxt + ')</span>'
-        : '<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:3px;font-weight:700;font-size:10.5px">❌ Miss (' + tgtTxt + ')</span>';
-    }
-
-    const profStr = (t.prof >= 0 ? "+" : "") + fmtPriceVal(t.prof);
-    return '<tr>' +
-      '<td>' + t.sDt + '</td>' +
-      '<td>' + fmtPriceVal(t.sP) + '</td>' +
-      '<td>' + t.eDt + '</td>' +
-      '<td>' + fmtPriceVal(t.eP) + '</td>' +
-      '<td class="pos">' + fmtPct(t.rise) + '</td>' +
-      '<td class="neg">' + fmtPct(t.drop) + '</td>' +
-      '<td class="' + cls + '">' + profStr + '</td>' +
-      '<td class="' + cls + '"><b>' + fmtPct(t.pct) + '</b></td>' +
-      '<td class="td-sx">' + sxHitBadge + '</td>' +
-      '<td class="td-al" style="color:#4f46e5;font-weight:600">' + t.volFactor.toFixed(2) + 'x</td>' +
-      '<td class="td-al">' + hitBadge + '</td>' +
-    '</tr>';
+    const cellsHtml = chartCols.map(c => c.renderCell(t)).join("");
+    return `<tr>${cellsHtml}</tr>`;
   }).join("");
 
   renderNext4YPatterns();
