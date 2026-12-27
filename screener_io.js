@@ -804,7 +804,7 @@ function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
 
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const totalYrs = allTrades.length;
-  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0 };
+  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0, qHitHits: 0, qHitTotal: 0 };
 
   const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);
 
@@ -839,7 +839,17 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
 
   const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
   const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
-  return { quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs, sxHitRate, qHitRate };
+  return {
+    quantRet,
+    volFactor,
+    rOdds,
+    cyWins: winCnt,
+    cyCnt: totalYrs,
+    sxHitRate,
+    qHitRate,
+    qHitHits: hitCount4y,
+    qHitTotal: evalCount
+  };
 }
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
@@ -954,6 +964,8 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     rOdds: alpha.rOdds,
     sxHitRate: alpha.sxHitRate,
     qHitRate: alpha.qHitRate,
+    qHitHits: alpha.qHitHits,
+    qHitTotal: alpha.qHitTotal,
     cyWins: alpha.cyWins,
     cyCnt: alpha.cyCnt
   };
