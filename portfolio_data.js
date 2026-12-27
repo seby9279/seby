@@ -3,8 +3,8 @@ var SAVED_PORTFOLIO_DATA = {
   "maxSlots": 20,
   "taxFreeEur": 2000,
   "autoClose": true,
-  "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|8491553459",
-  "updatedAt": 1798380676092,
+  "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
+  "updatedAt": 1798380916702,
   "open": [
     {
       "id": "pos_1798374085203_277",
