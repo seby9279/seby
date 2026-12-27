@@ -42,10 +42,15 @@ function getPortfolioState(){
 
 function getGithubSyncConfig(){
   try{
-    return JSON.parse(localStorage.getItem(PORTF_GH_CFG_KEY) || "null");
-  }catch(e){
-    return null;
-  }
+    const raw = JSON.parse(localStorage.getItem(PORTF_GH_CFG_KEY) || "null");
+    if(raw && raw.repo && raw.token){
+      return {
+        repo: raw.repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
+        token: raw.token.trim()
+      };
+    }
+  }catch(e){}
+  return null;
 }
 
 async function pushPortfolioToGithub(ps){
@@ -55,17 +60,21 @@ async function pushPortfolioToGithub(ps){
   try{
     const apiUrl = "https://github.com" + cfg.repo + "/contents/portfolio_data.js";
     const headers = {
-      "Authorization": "token " + cfg.token,
-      "Accept": "application/vnd.github.v3+json"
+      "Authorization": "Bearer " + cfg.token,
+      "Accept": "application/vnd.github+json"
     };
     let sha = null;
-    const getRes = await fetch(apiUrl, { headers, cache: "no-store" });
+    const getRes = await fetch(apiUrl + "?t=" + Date.now(), { headers });
     if(getRes.ok){
       const j = await getRes.json();
       sha = j.sha;
     }
     const fileTxt = "var SAVED_PORTFOLIO_DATA = " + JSON.stringify(ps, null, 2) + ";\n";
-    const b64 = btoa(unescape(encodeURIComponent(fileTxt)));
+    const bytes = new TextEncoder().encode(fileTxt);
+    let bin = "";
+    for(let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 = btoa(bin);
+
     const putRes = await fetch(apiUrl, {
       method: "PUT",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -83,27 +92,51 @@ async function pushPortfolioToGithub(ps){
         badge.textContent = "☁️ Portfolio sincronizat PC ↔ Telefon!";
       }
       return true;
+    } else {
+      const errTxt = await putRes.text().catch(() => "");
+      if(badge){
+        badge.style.background = "#fee2e2";
+        badge.style.color = "#991b1b";
+        badge.textContent = "⚠️ GitHub HTTP " + putRes.status + " (verifică token/repo)";
+      }
+      console.warn("GitHub sync error:", putRes.status, errTxt);
     }
-  }catch(e){}
+  }catch(e){
+    if(badge){
+      badge.style.background = "#fef3c7";
+      badge.style.color = "#92400e";
+      badge.textContent = "⚠️ Browserul/AdBlock blochează github.com";
+    }
+  }
   return false;
 }
 
 async function pullPortfolioFromGithub(forceReloadUI){
   const cfg = getGithubSyncConfig();
-  if(!cfg || !cfg.repo || !cfg.token) return false;
+  if(!cfg || !cfg.repo) return false;
   try{
-    const apiUrl = "https://github.com" + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now();
-    const res = await fetch(apiUrl, {
-      headers: {
-        "Authorization": "token " + cfg.token,
-        "Accept": "application/vnd.github.v3+json"
-      },
-      cache: "no-store"
-    });
-    if(!res.ok) return false;
-    const j = await res.json();
-    if(!j || !j.content) return false;
-    const decoded = decodeURIComponent(escape(atob(j.content.replace(/\s+/g, ""))));
+    let decoded = null;
+    const rawUrl = "https://githubusercontent.com" + cfg.repo + "/main/portfolio_data.js?t=" + Date.now();
+    const rawRes = await fetch(rawUrl).catch(() => null);
+    if(rawRes && rawRes.ok){
+      decoded = await rawRes.text();
+    } else if(cfg.token){
+      const apiUrl = "https://github.com" + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now();
+      const res = await fetch(apiUrl, {
+        headers: {
+          "Authorization": "Bearer " + cfg.token,
+          "Accept": "application/vnd.github+json"
+        }
+      }).catch(() => null);
+      if(res && res.ok){
+        const j = await res.json();
+        if(j && j.content){
+          decoded = decodeURIComponent(escape(atob(j.content.replace(/\s+/g, ""))));
+        }
+      }
+    }
+
+    if(!decoded) return false;
     const eqIdx = decoded.indexOf("=");
     if(eqIdx === -1) return false;
     let jsonStr = decoded.slice(eqIdx + 1).trim();
@@ -131,15 +164,16 @@ async function pullPortfolioFromGithub(forceReloadUI){
 }
 
 function setupPortfolioCloudSync(){
-  if(typeof setupGithubToken === "function"){
-    setupGithubToken();
-    setTimeout(() => {
-      const ps = getPortfolioState();
-      if(!ps.updatedAt) ps.updatedAt = Date.now();
-      savePortfolioState(ps);
-      renderPortfolioView();
-    }, 400);
-  }
+  const cur = getGithubSyncConfig() || { repo: "seby9279/seby", token: "" };
+  const repo = prompt("Introdu Repository-ul GitHub (ex: seby9279/seby):", "seby9279/seby");
+  if(!repo) return;
+  const token = prompt("Introdu GitHub Token (ghp_...):", cur.token || "");
+  if(!token) return;
+  localStorage.setItem(PORTF_GH_CFG_KEY, JSON.stringify({ repo: repo.trim(), token: token.trim() }));
+  const ps = getPortfolioState();
+  if(!ps.updatedAt) ps.updatedAt = Date.now();
+  savePortfolioState(ps);
+  renderPortfolioView();
 }
 
 async function manualSyncPortfolioNow(){
@@ -666,9 +700,12 @@ function renderPortfolioView(){
         <button class="btn ${notifGranted ? "act" : "teal-solid"}" style="padding:6px 10px;font-size:11.5px" onclick="${notifGranted ? "testPhoneAlarm()" : "requestPhoneAlarmsPermission()"}">
           ${notifGranted ? "🔔 Test Alarmă" : "🔔 Activează Alarme"}
         </button>
-        <button class="btn ${hasGh ? "act" : ""}" style="padding:6px 10px;font-size:11.5px" onclick="${hasGh ? "manualSyncPortfolioNow()" : "setupPortfolioCloudSync()"}" title="Sincronizează pozițiile între PC și Telefon">
-          ${hasGh ? "🔄 Sync PC↔Telefon" : "☁️ Conectează Cloud"}
-        </button>
+        <div style="display:inline-flex;gap:4px">
+          <button class="btn ${hasGh ? "act" : ""}" style="padding:6px 10px;font-size:11.5px" onclick="${hasGh ? "manualSyncPortfolioNow()" : "setupPortfolioCloudSync()"}" title="Sincronizează pozițiile între PC și Telefon">
+            ${hasGh ? "🔄 Sync PC↔Telefon" : "☁️ Conectează Cloud"}
+          </button>
+          <button class="btn" style="padding:6px 8px;font-size:11.5px" onclick="setupPortfolioCloudSync()" title="Setează repo/token GitHub">⚙️</button>
+        </div>
       </div>
 
       <div class="pf-add-box">
@@ -708,7 +745,7 @@ function renderPortfolioView(){
     </div>
 
     <div class="card" style="margin-bottom:12px">
-      <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Cloud: ${hasGh ? "✅ Conectat" : "⚠️ Doar local (apasă Conectează Cloud)"}</span></div>
+      <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Cloud: ${hasGh ? "✅ Conectat (" + ghCfg.repo + ")" : "⚠️ Doar local"}</span></div>
 
       <div class="pf-mob-cards">
         ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:16px;color:#64748b">Nu ai poziții active. Apasă <b>+ Buy</b> din Screener sau Chart!</div>` :
