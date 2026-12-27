@@ -185,12 +185,14 @@ function getOrderedScreenerCols(){
 function saveScreenerColOrder(ids){
   try{
     localStorage.setItem(SCR_COLS_LS_KEY, JSON.stringify(ids));
+    if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
   }catch(e){}
 }
 
 function resetScreenerColumns(){
   try{
     localStorage.removeItem(SCR_COLS_LS_KEY);
+    if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
   }catch(e){}
   renderScreenerTable();
 }
