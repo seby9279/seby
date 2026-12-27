@@ -32,6 +32,8 @@ document.getElementById("root").innerHTML = `
   .btn.teal-solid{background:var(--teal);border-color:var(--teal);color:#fff}
   .cyc-strip{display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #d5dce6;border-radius:5px;padding:3px 9px;flex-wrap:wrap}
   .cyc-strip-lbl{font-size:11px;font-weight:600;color:#334155}
+  .cyc-strip select{border:1px solid #cbd5e1;background:#fff;border-radius:4px;padding:2px 6px;font-size:11.5px;font-weight:700;color:#0f172a;cursor:pointer;outline:none}
+  .cyc-strip select:hover{border-color:var(--teal)}
   .cyc-opt{cursor:pointer;font-size:11.5px;color:#64748b;font-weight:400;padding:1px 4px;border-radius:3px;transition:color .15s}
   .cyc-opt:hover{color:var(--teal);text-decoration:underline}
   .cyc-opt.active{font-weight:800;color:#0e7490;background:#e6f7f9;border:1px solid #bae6fd}
@@ -234,6 +236,18 @@ document.getElementById("root").innerHTML = `
       <div class="meta-pills" id="tMetaPills"></div>
     </div>
     <div class="ctrls">
+      <div class="cyc-strip">
+        <span class="cyc-strip-lbl">Examination period:</span>
+        <select id="chartExamYears" onchange="selectChartExamPeriod(this.value)">
+          <option value="10">10 years</option>
+          <option value="15">15 years</option>
+          <option value="20">20 years</option>
+          <option value="25">25 years</option>
+          <option value="30">30 years</option>
+          <option value="40">40 years</option>
+          <option value="99" selected>Max available (All)</option>
+        </select>
+      </div>
       <div class="cyc-strip" id="chartCycleBar">
         <span class="cyc-strip-lbl">U.S. presidential elections:</span>
         <span class="cyc-opt active" data-cyc="all" onclick="selectChartElectionCycle('all')">All</span>
@@ -402,20 +416,24 @@ function pickPopularSym(sym){
   const menu = document.getElementById("popInstMenu");
   if(menu) menu.classList.remove("open");
   switchView("chart");
-  loadLive(sym);
+  const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+  const chartCyc = st.activeChartCycle || "all";
+  loadLive(sym, undefined, undefined, "long", chartYrs, chartCyc);
 }
 
-function selectChartElectionCycle(cyc){
+function applyChartSelectionFromControls(){
   if(typeof st === "undefined" || !st.availYrs || !st.availYrs.length) return;
   st.scrYrOffset = 0;
-  st.activeChartCycle = cyc;
-  st.activeYearsSpan = st.availYrs.length;
 
-  const baseYrs = [...st.availYrs];
+  const examYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+  const cyc = st.activeChartCycle || "all";
+
+  const baseYrs = examYrs >= 99 ? [...st.availYrs] : st.availYrs.slice(-examYrs);
   const filtered = (cyc === "all")
     ? baseYrs
     : baseYrs.filter(y => typeof matchesElectionCycle === "function" && matchesElectionCycle(y, cyc));
 
+  st.activeYearsSpan = baseYrs.length;
   st.selectedYrs = new Set(filtered);
   st.drStart = { y: filtered[0] || baseYrs[0], m: 0, d: 1 };
   st.drEnd   = { y: filtered[filtered.length - 1] || baseYrs[baseYrs.length - 1], m: 11, d: 31 };
@@ -428,4 +446,17 @@ function selectChartElectionCycle(cyc){
   if(typeof renderYearCheckboxes === "function") renderYearCheckboxes();
   if(typeof syncActiveElectionCycleUI === "function") syncActiveElectionCycleUI([...st.selectedYrs]);
   if(typeof calc === "function") calc();
+}
+
+function selectChartExamPeriod(val){
+  const yrs = parseInt(val, 10) || 99;
+  st.chartExamYears = yrs;
+  const sel = document.getElementById("chartExamYears");
+  if(sel && String(sel.value) !== String(yrs)) sel.value = String(yrs);
+  applyChartSelectionFromControls();
+}
+
+function selectChartElectionCycle(cyc){
+  st.activeChartCycle = cyc;
+  applyChartSelectionFromControls();
 }
