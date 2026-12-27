@@ -393,7 +393,6 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
 
-  // Evaluare Point-in-Time (PIT) 100% identica cu tabelul din Seasonal Chart (chart_calc.js)
   let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, evalCount = 0;
   for(let idx = 1; idx < totalYrs; idx++){
     const priorTrades = allTrades.slice(0, idx);
@@ -442,7 +441,6 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
 function getSelectedYearsWindow(allYrs, yrsCount, cycle){
   const sorted = [...allYrs].sort((a, b) => a - b);
   let sliceYrs = sorted;
-  // Daca nu este "Max available (All)" (99), luam exact ultimii N ani calendaristici ca in Chart
   if(yrsCount && yrsCount < 90 && sorted.length > 0){
     const maxYr = sorted[sorted.length - 1];
     const minYr = maxYr - yrsCount + 1;
@@ -456,7 +454,8 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle){
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
   if(!pack || !pack.byYr) return null;
-  const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length >= 100).sort((a,b)=>a-b);
+  // Includem toti anii disponibili din pack.byYr (la fel ca in chart_calc.js, fara filtru arbitrar de 100 zile)
+  const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
   const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
   if(sliceYrs.length < 2) return null;
 
@@ -641,6 +640,7 @@ async function runScreener(fetchMissing){
   await yieldFrame();
 
   st.scrResults = [];
+  const seenSyms = new Set();
   const CHUNK_SIZE = 65;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
@@ -650,6 +650,10 @@ async function runScreener(fetchMissing){
     for(let i = start; i < end; i++){
       const it = universe[i];
       if(!it || !it.s) continue;
+
+      const normSym = it.s.trim().toUpperCase();
+      if(seenSyms.has(normSym)) continue;
+      seenSyms.add(normSym);
 
       if(minMc > 10){
         const mcVal = getSymbolMarketCap(it.s);
