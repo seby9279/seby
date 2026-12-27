@@ -150,6 +150,30 @@ const SCR_COL_DEFS = [
     id: "days", label: "Days", sortKey: "days", align: "right", thCls: "",
     renderCell: (r) => `<td>${r.days}d</td>`,
     csvVal: (r) => r.days
+  },
+  {
+    id: "wTrendScore", label: "Wachstum Trend", sortKey: "wTrendScore", align: "right", thCls: "th-al",
+    renderCell: (r) => {
+      const m = r.wTrendMeta;
+      if(!m || r.wTrendScore < 0) return `<td class="td-al">—</td>`;
+      const sc = r.wTrendScore;
+      const bg = sc >= 4 ? "#dcfce7" : (sc === 3 ? "#fef3c7" : "#fee2e2");
+      const col = sc >= 4 ? "#166534" : (sc === 3 ? "#92400e" : "#991b1b");
+      const tfSym = encodeURIComponent(r.sym.split(".")[0]);
+      const tfUrl = `https://traderfox.com{tfSym}`;
+      const tip = `Wachstums-Check Trend: ${sc}/5&#10;` +
+        `• Perf. 3M: ${fmtPct(m.perf3m)}&#10;` +
+        `• Perf. 12M: ${fmtPct(m.perf12m)}&#10;` +
+        `• Dist. 52W High: ${m.distHigh52w.toFixed(1)}%&#10;` +
+        `• Dist. GD200: ${fmtPct(m.distGd200)}&#10;` +
+        `• Stabilitate 1Y: ${m.stab1y.toFixed(0)}%&#10;` +
+        `(Click pentru pagina Wachstums-Check pe TraderFox)`;
+      return `<td class="td-al" title="${tip}" onclick="event.stopPropagation()">` +
+        `<a href="${tfUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">` +
+          `<span style="background:${bg};color:${col};padding:1px 6px;border-radius:3px;font-weight:800">${sc}/5</span>` +
+        `</a></td>`;
+    },
+    csvVal: (r) => r.wTrendScore >= 0 ? `${r.wTrendScore}/5` : ""
   }
 ];
 
