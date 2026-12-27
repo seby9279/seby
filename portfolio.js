@@ -5,6 +5,7 @@ function getPortfolioState(){
     budgetEur: 30000,
     maxSlots: 20,
     taxFreeEur: 2000,
+    autoClose: true,
     open: [],
     closed: []
   };
@@ -12,6 +13,7 @@ function getPortfolioState(){
     const saved = JSON.parse(localStorage.getItem(PORTF_LS_KEY) || "null");
     if(saved && typeof saved === "object"){
       return Object.assign(def, saved, {
+        autoClose: saved.autoClose !== undefined ? !!saved.autoClose : true,
         open: Array.isArray(saved.open) ? saved.open : [],
         closed: Array.isArray(saved.closed) ? saved.closed : []
       });
@@ -25,6 +27,59 @@ function savePortfolioState(ps){
     localStorage.setItem(PORTF_LS_KEY, JSON.stringify(ps));
   }catch(e){}
   updatePortfolioTabBadge();
+}
+
+function runAutoCloseCheck(){
+  const ps = getPortfolioState();
+  if(!ps.autoClose || !ps.open.length) return 0;
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const remainingOpen = [];
+  let autoClosedCount = 0;
+
+  ps.open.forEach(p => {
+    const curEur = getLivePriceEurForSym(p.sym) || 0;
+    const isTpHit = p.targetPriceEur > 0 && curEur > 0 && (
+      p.dir === "short" ? curEur <= p.targetPriceEur : curEur >= p.targetPriceEur
+    );
+    const isExpired = p.endDate && p.endDate <= todayIso;
+
+    if(isTpHit || isExpired){
+      const exitPriceEur = isTpHit
+        ? Number(p.targetPriceEur)
+        : (curEur > 0 ? Number(curEur.toFixed(4)) : Number(p.entryPriceEur || 0));
+      const sign = p.dir === "short" ? -1 : 1;
+      const retPct = p.entryPriceEur > 0 && exitPriceEur > 0
+        ? (((exitPriceEur - p.entryPriceEur) / p.entryPriceEur) * 100 * sign)
+        : 0;
+      const pnlEur = (p.investedEur || 0) * (retPct / 100);
+      const reason = isTpHit ? "⚡ Auto-TP atins" : "⚡ Auto-End Date";
+
+      ps.closed.unshift({
+        ...p,
+        exitDate: todayIso,
+        exitPriceEur,
+        retPct,
+        pnlEur,
+        reason
+      });
+      autoClosedCount++;
+    } else {
+      remainingOpen.push(p);
+    }
+  });
+
+  if(autoClosedCount > 0){
+    ps.open = remainingOpen;
+    savePortfolioState(ps);
+    const badge = document.getElementById("statusBadge");
+    if(badge){
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = `⚡ Auto-Close: ${autoClosedCount} poziții închise automat (TP / End Date)!`;
+    }
+  }
+  return autoClosedCount;
 }
 
 function updatePortfolioTabBadge(){
@@ -123,9 +178,11 @@ function updatePortfolioSettings(){
   const b = parseFloat(document.getElementById("pfBudgetInp")?.value || "30000");
   const s = parseInt(document.getElementById("pfSlotsInp")?.value || "20", 10);
   const tf = parseFloat(document.getElementById("pfTaxFreeInp")?.value || "2000");
+  const ac = document.getElementById("pfAutoCloseChk");
   if(b > 0) ps.budgetEur = b;
   if(s >= 1 && s <= 100) ps.maxSlots = s;
   if(tf >= 0) ps.taxFreeEur = tf;
+  if(ac) ps.autoClose = !!ac.checked;
   savePortfolioState(ps);
   renderPortfolioView();
 }
@@ -154,6 +211,55 @@ function addManualPortfolioPos(){
     targetPct: entryP > 0 && tpP > 0 ? (((tpP - entryP) / entryP) * 100 * (dir === "short" ? -1 : 1)) : 0,
     hitPct: 0
   });
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function editOpenPosition(posId){
+  const ps = getPortfolioState();
+  const pos = ps.open.find(p => p.id === posId);
+  if(!pos) return;
+
+  const amtStr = prompt(`Sumă investită în EUR pentru ${pos.sym}:`, String(pos.investedEur));
+  if(amtStr === null) return;
+  const entryStr = prompt(`Preț real de intrare în EUR (finanzen.net zero):`, String(pos.entryPriceEur));
+  if(entryStr === null) return;
+  const tpStr = prompt(`Preț Target TP în EUR:`, String(pos.targetPriceEur));
+  if(tpStr === null) return;
+  const endStr = prompt(`End Date (YYYY-MM-DD):`, String(pos.endDate));
+  if(endStr === null) return;
+
+  const newAmt = parseFloat(amtStr.replace(",", "."));
+  const newEntry = parseFloat(entryStr.replace(",", "."));
+  const newTp = parseFloat(tpStr.replace(",", "."));
+  if(!isNaN(newAmt) && newAmt > 0) pos.investedEur = newAmt;
+  if(!isNaN(newEntry) && newEntry > 0) pos.entryPriceEur = newEntry;
+  if(!isNaN(newTp) && newTp >= 0) pos.targetPriceEur = newTp;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(endStr.trim())) pos.endDate = endStr.trim();
+
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function editClosedPosition(posId){
+  const ps = getPortfolioState();
+  const c = ps.closed.find(p => p.id === posId);
+  if(!c) return;
+
+  const entryStr = prompt(`Preț real de intrare în EUR (${c.sym}):`, String(c.entryPriceEur));
+  if(entryStr === null) return;
+  const exitStr = prompt(`Preț real de vânzare în EUR (${c.sym}):`, String(c.exitPriceEur));
+  if(exitStr === null) return;
+
+  const newEntry = parseFloat(entryStr.replace(",", "."));
+  const newExit = parseFloat(exitStr.replace(",", "."));
+  if(!isNaN(newEntry) && newEntry > 0) c.entryPriceEur = newEntry;
+  if(!isNaN(newExit) && newExit > 0) c.exitPriceEur = newExit;
+
+  const sign = c.dir === "short" ? -1 : 1;
+  c.retPct = c.entryPriceEur > 0 ? (((c.exitPriceEur - c.entryPriceEur) / c.entryPriceEur) * 100 * sign) : 0;
+  c.pnlEur = c.investedEur * (c.retPct / 100);
+
   savePortfolioState(ps);
   renderPortfolioView();
 }
@@ -224,6 +330,7 @@ function renderPortfolioView(){
   const el = document.getElementById("portfolioView");
   if(!el) return;
 
+  runAutoCloseCheck();
   const ps = getPortfolioState();
   const slotSizeEur = ps.budgetEur / Math.max(1, ps.maxSlots);
   const investedTotal = ps.open.reduce((a, b) => a + (Number(b.investedEur) || 0), 0);
@@ -262,36 +369,40 @@ function renderPortfolioView(){
 
   el.innerHTML = `
   <div class="scr-banner" style="background:linear-gradient(90deg,#0f766e,#009bb0)">
-    <h2>💼 Portfolio &amp; Position Manager (finanzen.net zero • 20 Slots × 5%)</h2>
-    <p>Gestionează cele ${ps.maxSlots} poziții sezoniere, monitorizează termenele de ieșire (TP / End Date) și impozitul din Germania (2.000 € scutire).</p>
+    <h2>💼 Portfolio &amp; Position Manager (finanzen.net zero • ${ps.maxSlots} Slots × ${(100/Math.max(1,ps.maxSlots)).toFixed(1)}%)</h2>
+    <p>Închidere automată la Target Price sau End Date + calcul taxe Germania (${ps.taxFreeEur.toFixed(0)} € scutire anuală).</p>
   </div>
 
   <div class="scr-sx-wrap" style="border-left-color:#0f766e">
     <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:end;justify-content:space-between">
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
-        <div class="sf-grp" style="width:130px">
+        <div class="sf-grp" style="width:125px">
           <label>Buget Total (€)</label>
           <input type="number" id="pfBudgetInp" value="${ps.budgetEur}" step="500" onchange="updatePortfolioSettings()">
         </div>
-        <div class="sf-grp" style="width:110px">
+        <div class="sf-grp" style="width:105px">
           <label>Nr. Poziții (Slots)</label>
           <input type="number" id="pfSlotsInp" value="${ps.maxSlots}" min="1" max="100" onchange="updatePortfolioSettings()">
         </div>
-        <div class="sf-grp" style="width:140px">
+        <div class="sf-grp" style="width:135px">
           <label>Scutire Taxe DE (€/an)</label>
           <input type="number" id="pfTaxFreeInp" value="${ps.taxFreeEur}" step="500" onchange="updatePortfolioSettings()">
         </div>
         <div style="background:#f0fdfa;border:1px solid #99f6e4;padding:6px 10px;border-radius:5px;font-size:11.5px;color:#0f766e;font-weight:700">
-          Alocare per companie (${(100/Math.max(1,ps.maxSlots)).toFixed(1)}%): ${slotSizeEur.toFixed(0)} €
+          Alocare (${(100/Math.max(1,ps.maxSlots)).toFixed(1)}%): ${slotSizeEur.toFixed(0)} €
         </div>
+        <label style="display:inline-flex;align-items:center;gap:5px;background:#eef2ff;border:1px solid #c7d2fe;padding:6px 10px;border-radius:5px;font-size:11.5px;color:#3730a3;font-weight:700;cursor:pointer">
+          <input type="checkbox" id="pfAutoCloseChk" ${ps.autoClose ? "checked" : ""} onchange="updatePortfolioSettings()" style="accent-color:#4f46e5;cursor:pointer">
+          ⚡ Auto-Close la TP / End Date
+        </label>
       </div>
 
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:end;background:#f8fafc;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px">
-        <div class="sf-grp" style="width:95px"><label>Symbol</label><input id="pfNewSym" placeholder="ex: NVDA"></div>
-        <div class="sf-grp" style="width:82px"><label>Dir</label><select id="pfNewDir"><option value="long">LONG</option><option value="short">SHORT</option></select></div>
-        <div class="sf-grp" style="width:88px"><label>Sumă (€)</label><input type="number" id="pfNewAmt" value="${slotSizeEur.toFixed(0)}"></div>
-        <div class="sf-grp" style="width:88px"><label>Intrare (€)</label><input type="number" id="pfNewEntryP" step="0.01" placeholder="Auto"></div>
-        <div class="sf-grp" style="width:88px"><label>Target (€)</label><input type="number" id="pfNewTpP" step="0.01" placeholder="TP €"></div>
+        <div class="sf-grp" style="width:90px"><label>Symbol</label><input id="pfNewSym" placeholder="ex: NVDA"></div>
+        <div class="sf-grp" style="width:80px"><label>Dir</label><select id="pfNewDir"><option value="long">LONG</option><option value="short">SHORT</option></select></div>
+        <div class="sf-grp" style="width:85px"><label>Sumă (€)</label><input type="number" id="pfNewAmt" value="${slotSizeEur.toFixed(0)}"></div>
+        <div class="sf-grp" style="width:85px"><label>Intrare (€)</label><input type="number" id="pfNewEntryP" step="0.01" placeholder="Auto"></div>
+        <div class="sf-grp" style="width:85px"><label>Target (€)</label><input type="number" id="pfNewTpP" step="0.01" placeholder="TP €"></div>
         <div class="sf-grp" style="width:125px"><label>End Date</label><input type="date" id="pfNewEndDt"></div>
         <button class="btn teal-solid" style="height:30px" onclick="addManualPortfolioPos()">+ Adaugă</button>
       </div>
@@ -308,7 +419,7 @@ function renderPortfolioView(){
       <div class="card">
         <div style="font-size:11px;color:#64748b;font-weight:700">P&amp;L DESCHIS (ESTIMAT DB)</div>
         <div style="font-size:20px;font-weight:800;color:${unrealizedPnl>=0?"#009bb0":"#e0483e"};margin:3px 0">${(unrealizedPnl>=0?"+":"")+unrealizedPnl.toFixed(2)} €</div>
-        <div style="font-size:11px;color:#475569">TP Atins: <b style="color:#166534">${tpHitCount}</b> • Expirate (Exit!): <b style="color:#e0483e">${dueCount}</b></div>
+        <div style="font-size:11px;color:#475569">TP Atins: <b style="color:#166534">${tpHitCount}</b> • Expirate: <b style="color:#e0483e">${dueCount}</b></div>
       </div>
       <div class="card">
         <div style="font-size:11px;color:#64748b;font-weight:700">PROFIT REALIZAT (BRUT / NET DE)</div>
@@ -323,7 +434,7 @@ function renderPortfolioView(){
     </div>
 
     <div class="card" style="margin-bottom:12px">
-      <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Regulă: Vinde imediat la Target Price sau la End Date!</span></div>
+      <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Auto-Close: ${ps.autoClose ? "ACTIV (închide automat la TP sau End Date)" : "OPRIT (închidere manuală)"}</span></div>
       <div class="twrap">
         <table>
           <thead>
@@ -347,9 +458,9 @@ function renderPortfolioView(){
             ${enrichedOpen.length === 0 ? `<tr><td colspan="13" style="text-align:center;padding:18px;color:#64748b">Nu ai poziții active. Apasă <b>+ Buy</b> pe orice companie din Screener sau din Seasonal Chart!</td></tr>` :
             enrichedOpen.map(p => {
               const statusBadge = p.isTpHit
-                ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-weight:800">🎯 TP ATINS — VINDE!</span>`
+                ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-weight:800">🎯 TP ATINS</span>`
                 : (p.isExpired
-                  ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:4px;font-weight:800">⏰ EXPIRAT — VINDE!</span>`
+                  ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:4px;font-weight:800">⏰ EXPIRAT</span>`
                   : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 6px;border-radius:4px;font-weight:700">⏳ În derulare</span>`);
               const daysTxt = p.daysLeft === null ? "—" : (p.daysLeft < 0 ? `<b style="color:#e0483e">${p.daysLeft}d</b>` : (p.daysLeft === 0 ? `<b style="color:#e0483e">AZI</b>` : `${p.daysLeft}d`));
               const chartUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
@@ -368,6 +479,7 @@ function renderPortfolioView(){
                 <td>${statusBadge}</td>
                 <td>
                   <button class="btn teal-solid" style="padding:3px 7px;font-size:11px" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button>
+                  <button class="btn" style="padding:3px 6px;font-size:11px" onclick="editOpenPosition('${p.id}')" title="Editează prețul/suma/data">✎</button>
                   <button class="btn" style="padding:3px 6px;font-size:11px;color:#e0483e" onclick="deleteOpenPosition('${p.id}')" title="Șterge">✕</button>
                 </td>
               </tr>`;
@@ -378,7 +490,7 @@ function renderPortfolioView(){
     </div>
 
     <div class="card">
-      <div class="ch"><b style="color:#0f172a;font-size:13px">📜 Jurnal Tranzacții Închise (${ps.closed.length})</b><span>Calcul brut înainte de reținerea taxei de 26,375% la broker</span></div>
+      <div class="ch"><b style="color:#0f172a;font-size:13px">📜 Jurnal Tranzacții Închise (${ps.closed.length})</b><span>Apasă ✎ dacă prețul real executat la broker a diferit cu câțiva cenți</span></div>
       <div class="twrap">
         <table>
           <thead>
@@ -409,7 +521,10 @@ function renderPortfolioView(){
               <td class="${c.retPct>=0?"pos":"neg"}"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}%</b></td>
               <td class="${c.pnlEur>=0?"pos":"neg"}"><b>${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €</b></td>
               <td>${c.reason}</td>
-              <td><button class="btn" style="padding:2px 5px;font-size:10px;color:#94a3b8" onclick="deleteClosedPosition('${c.id}')">🗑</button></td>
+              <td>
+                <button class="btn" style="padding:2px 5px;font-size:10px" onclick="editClosedPosition('${c.id}')" title="Editează prețurile reale">✎</button>
+                <button class="btn" style="padding:2px 5px;font-size:10px;color:#94a3b8" onclick="deleteClosedPosition('${c.id}')" title="Șterge">🗑</button>
+              </td>
             </tr>`).join("")}
           </tbody>
         </table>
@@ -418,3 +533,8 @@ function renderPortfolioView(){
   </div>
   `;
 }
+
+setTimeout(() => {
+  runAutoCloseCheck();
+  updatePortfolioTabBadge();
+}, 1200);
