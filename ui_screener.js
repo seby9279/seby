@@ -12,11 +12,11 @@ function saveStickyScreenerFilters(){
       maxResults: document.getElementById("scrMaxResults")?.value,
       minMarketCap: document.getElementById("scrMinMarketCap")?.value,
       maxDivPct: document.getElementById("scrMaxDivPct")?.value,
-      max4yMisses: document.getElementById("scrMax4yMisses")?.value,
+      combHitStrict: document.getElementById("scrCombHitStrict")?.value,
+      minTargetAvg: document.getElementById("scrMinTargetAvg")?.value,
       dataSrc: document.getElementById("scrDataSrc")?.value,
       acRec: document.getElementById("scrAcRec")?.value,
       acVol: document.getElementById("scrAcVol")?.value,
-      minTargetAvg: document.getElementById("scrMinTargetAvg")?.value,
       oddsFilter: document.getElementById("scrOddsFilter")?.value,
       minCycles: document.getElementById("scrMinCycles")?.value,
       pageSize: document.getElementById("scrPageSize")?.value
@@ -47,15 +47,21 @@ function restoreStickyScreenerFilters(){
     setVal("scrMaxResults", saved.maxResults);
     setVal("scrMinMarketCap", saved.minMarketCap);
     setVal("scrMaxDivPct", saved.maxDivPct);
-    setVal("scrMax4yMisses", saved.max4yMisses);
+    setVal("scrCombHitStrict", saved.combHitStrict);
+    setVal("scrMinTargetAvg", saved.minTargetAvg);
     setVal("scrDataSrc", saved.dataSrc);
     setVal("scrAcRec", saved.acRec);
     setVal("scrAcVol", saved.acVol);
-    setVal("scrMinTargetAvg", saved.minTargetAvg);
     setVal("scrOddsFilter", saved.oddsFilter);
     setVal("scrMinCycles", saved.minCycles);
     setVal("scrPageSize", saved.pageSize);
   }catch(e){}
+}
+
+function setupGithubToken(){
+  if(typeof setupPortfolioCloudSync === "function"){
+    setupPortfolioCloudSync();
+  }
 }
 
 (function(){
@@ -163,6 +169,19 @@ function restoreStickyScreenerFilters(){
   </div>
   <div class="scr-alpha-bar">
     <span class="tag-al">ALPHA 4Y FILTERS</span>
+    <span><b>Max Ratări:</b>
+      <select id="scrCombHitStrict" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+        <option value="0" selected>0</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="999">Toate</option>
+      </select>
+    </span>
+    <span><b>Min. Comb. Target (%):</b>
+      <input type="number" id="scrMinTargetAvg" value="7" step="0.5" placeholder="ex: 8" style="width:68px;padding:3px 6px;border:1px solid #0f766e;border-radius:4px;font-size:11.5px;font-weight:700;color:#0f766e" oninput="saveStickyScreenerFilters();renderScreenerTable()">
+    </span>
     <span><b>Max Results:</b>
       <select id="scrMaxResults" onchange="saveStickyScreenerFilters();st.scrPage=1;renderScreenerTable()">
         <option value="10">Top 10</option>
@@ -193,16 +212,6 @@ function restoreStickyScreenerFilters(){
         <option value="50">&lt;= 50%</option>
       </select>
     </span>
-    <span><b>Max Ratări [4Y]:</b>
-      <select id="scrMax4yMisses" onchange="saveStickyScreenerFilters();renderScreenerTable()">
-        <option value="999">---</option>
-        <option value="0">0 ratări (Perfect: 9/9, 12/12)</option>
-        <option value="1" selected>Max 1 ratare (ex. 8/9, 11/12)</option>
-        <option value="2">Max 2 ratări (ex. 7/9, 10/12)</option>
-        <option value="3">Max 3 ratări (ex. 6/9, 9/12)</option>
-        <option value="4">Max 4 ratări</option>
-      </select>
-    </span>
     <span><b>Data Source:</b>
       <select id="scrDataSrc" onchange="saveStickyScreenerFilters()">
         <option value="auto" selected>Stooq Only (Rapid • Nelimitat)</option>
@@ -219,9 +228,6 @@ function restoreStickyScreenerFilters(){
         <option value="on" selected>ON (Decay)</option>
         <option value="off">OFF (1.00x)</option>
       </select>
-    </span>
-    <span><b>Min. Target Avg (%):</b>
-      <input type="number" id="scrMinTargetAvg" value="7" step="0.5" style="width:68px;padding:3px 6px;border:1px solid #c7d2fe;border-radius:4px;font-size:11.5px" oninput="saveStickyScreenerFilters();renderScreenerTable()">
     </span>
     <span><b>Min. Real Odds:</b>
       <select id="scrOddsFilter" onchange="saveStickyScreenerFilters();renderScreenerTable()">
