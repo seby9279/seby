@@ -205,19 +205,38 @@ function saveCacheLocal(){
 }
 
 function switchView(v){
-  document.getElementById("chartView").style.display=v==="chart"?"block":"none";
-  document.getElementById("screenerView").style.display=v==="screener"?"block":"none";
-  document.getElementById("tabChart").className="nav-tab"+(v==="chart"?" active":"");
-  document.getElementById("tabScreener").className="nav-tab"+(v==="screener"?" active":"");
+  const chartEl = document.getElementById("chartView");
+  const scrEl   = document.getElementById("screenerView");
+  const portEl  = document.getElementById("portfolioView");
 
-  if(v==="screener"){
+  if(chartEl) chartEl.style.display = v === "chart" ? "block" : "none";
+  if(scrEl)   scrEl.style.display   = v === "screener" ? "block" : "none";
+  if(portEl)  portEl.style.display  = v === "portfolio" ? "block" : "none";
+
+  const tabChart = document.getElementById("tabChart");
+  const tabScr   = document.getElementById("tabScreener");
+  const tabPort  = document.getElementById("tabPortfolio");
+
+  if(tabChart) tabChart.className = "nav-tab" + (v === "chart" ? " active" : "");
+  if(tabScr)   tabScr.className   = "nav-tab" + (v === "screener" ? " active" : "");
+  if(tabPort)  tabPort.className  = "nav-tab" + (v === "portfolio" ? " active" : "");
+
+  try{ localStorage.setItem("seasonax_last_view_v1", v); }catch(e){}
+
+  if(v === "portfolio"){
+    try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
+    if(typeof renderPortfolioView === "function") renderPortfolioView();
+    if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
+  }
+
+  if(v === "screener"){
     try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
     if((!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
       runScreener(false);
     }
   }
 
-  if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
+  if(v === "chart" && (!st.availYrs || !st.availYrs.length)){
     const scrCyc = document.getElementById("scrCycle")?.value || "all";
     const scrYrs = parseInt(document.getElementById("scrYears")?.value || "99", 10);
     const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
