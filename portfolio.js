@@ -284,13 +284,12 @@ function sendPhoneAlarmNotification(title, body, uniqueKey){
       .replace(/[^\x20-\x7E]/g, "")
       .trim() || "Seasonax Alert";
 
-    fetch(NTFY_BASE + encodeURIComponent(topic), {
+    const url = NTFY_BASE + encodeURIComponent(topic) +
+      "?title=" + encodeURIComponent(safeTitle) +
+      "&priority=high&tags=chart_with_upwards_trend,bell";
+
+    fetch(url, {
       method: "POST",
-      headers: {
-        "Title": safeTitle,
-        "Priority": "high",
-        "Tags": "chart_with_upwards_trend,bell"
-      },
       body: body
     }).catch(err => console.warn("ntfy error:", err));
   }
@@ -300,7 +299,7 @@ function testPhoneAlarm(){
   const ps = getPortfolioState();
   const topicInput = document.getElementById("pfNtfyInp")?.value || ps.ntfyTopic || "";
   if(!topicInput.trim()){
-    alert("Scrie mai întâi numele topicului în căsuța 'Push Telefon (ntfy.sh)' (ex: seby-alerts-92)!");
+    alert("Scrie mai întâi numele topicului în căsuța 'Push Telefon (ntfy.sh)' (ex: seby-9279-seasonax)!");
     return;
   }
   sendPhoneAlarmNotification(
@@ -663,6 +662,8 @@ function expPortfolioCSV(){
   a.download = "seasonax_portfolio_30k.csv";
   a.click();
 }
+// === END PART 1 ===
+
 // === END PART 1 ===
 function buildDaysProgressBarHtml(daysLeft, entryDate, endDate, compactMob){
   if(daysLeft === null || !endDate) return "—";
