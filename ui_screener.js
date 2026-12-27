@@ -6,6 +6,7 @@ function saveStickyScreenerFilters(){
       market: document.getElementById("scrMarket")?.value,
       years: document.getElementById("scrYears")?.value,
       days: document.getElementById("scrDays")?.value,
+      cycle: document.getElementById("scrCycle")?.value,
       winFilter: document.getElementById("scrWinFilter")?.value,
       dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
       maxResults: document.getElementById("scrMaxResults")?.value,
@@ -37,6 +38,7 @@ function restoreStickyScreenerFilters(){
     setVal("scrMarket", saved.market);
     setVal("scrYears", saved.years);
     setVal("scrDays", saved.days);
+    setVal("scrCycle", saved.cycle);
     setVal("scrWinFilter", saved.winFilter);
     if(saved.dir){
       const r = document.querySelector(`input[name='scrDir'][value='${saved.dir}']`);
@@ -127,7 +129,7 @@ function restoreStickyScreenerFilters(){
       </div>
       <div class="sf-grp">
         <label>U.S. election cycle ⓘ</label>
-        <select id="scrCycle" onchange="runScreener(false)">
+        <select id="scrCycle" onchange="saveStickyScreenerFilters();runScreener(false)">
           <option value="all">All years</option>
           <option value="elec">Election years (2024, 2020, 2016...)</option>
           <option value="post">Post-election years (2025, 2021, 2017...)</option>
@@ -275,6 +277,7 @@ function restoreStickyScreenerFilters(){
 
   restoreStickyScreenerFilters();
   syncScreenerCycleWithDate(defDate);
+  saveStickyScreenerFilters();
 })();
 
 function getElectionCycleForYear(yr){
@@ -300,5 +303,6 @@ function syncScreenerCycleWithDate(dateStr){
 
 function onScreenerStartDateChange(dateStr){
   syncScreenerCycleWithDate(dateStr);
+  saveStickyScreenerFilters();
   if(typeof runScreener === "function") runScreener(false);
 }
