@@ -4,8 +4,11 @@ document.getElementById("root").innerHTML = `
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:12px;user-select:none;-webkit-text-size-adjust:100%}
   .top{min-height:44px;background:var(--card);border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;padding:5px 16px;gap:10px;flex-wrap:wrap;position:relative;z-index:90}
-  .top-l{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .logo{font-weight:800;font-size:16px;color:#0f172a;letter-spacing:-.5px;cursor:pointer;white-space:nowrap}.logo span{color:var(--teal);font-weight:800}
+  .top-l{display:flex;align-items:center;gap:12px;flex-wrap:wrap;flex:1}
+  .top-brand-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .mob-burger{display:none;background:#fff;border:1px solid #d5dce6;border-radius:6px;padding:6px 10px;font-size:16px;font-weight:700;color:#334155;cursor:pointer;line-height:1}
+  .top-nav-links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .logo{font-weight:800;font-size:17px;color:#0f172a;letter-spacing:-.5px;cursor:pointer;white-space:nowrap}.logo span{color:var(--teal);font-weight:800}
   .nav-tab{background:none;border:none;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer;padding:6px 4px;border-bottom:2px solid transparent}
   .nav-tab:hover{color:var(--teal)}.nav-tab.active{color:#0f172a;border-bottom-color:var(--teal)}
   .pop-wrap{position:relative;display:inline-block}
@@ -16,9 +19,10 @@ document.getElementById("root").innerHTML = `
   .pop-col h4{font-size:11px;font-weight:600;color:#94a3b8;margin-bottom:9px;letter-spacing:.2px}
   .pop-item{padding:5px 6px;border-radius:4px;font-size:12.5px;font-weight:700;color:#1e293b;cursor:pointer;transition:all .12s;white-space:nowrap}
   .pop-item:hover{background:#e6f7f9;color:#009bb0}
-  .srch{display:flex;align-items:center;gap:5px;background:#eef2f6;border:1px solid #d5dce6;border-radius:5px;padding:3px 8px}
-  .srch select,.srch input{border:none;background:transparent;font-size:12px;font-weight:600;color:#334155;outline:none}
-  .srch input{width:195px}
+  .srch{display:flex;align-items:center;gap:6px;background:#eef2f6;border:1px solid #d5dce6;border-radius:6px;padding:4px 10px}
+  .srch-ico{color:#009bb0;font-weight:800;font-size:13px}
+  .srch select,.srch input{border:none;background:transparent;font-size:12.5px;font-weight:600;color:#334155;outline:none}
+  .srch input{width:205px}
   .sub{background:var(--card);border-bottom:1px solid var(--bdr);padding:8px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;position:relative}
   .ttl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .ttl h1{font-size:18px;font-weight:700;color:#0f172a}
@@ -67,7 +71,7 @@ document.getElementById("root").innerHTML = `
   @media(max-width:1100px){.grid{grid-template-columns:1fr}}
   .card{background:var(--card);border:1px solid var(--bdr);border-radius:5px;padding:10px 12px}
   .ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11.5px;color:var(--mut);font-weight:500;flex-wrap:wrap;gap:6px}
-  .lcol{display:flex;flex-direction:column;gap:10px}.mchart{width:100%;height:330px;position:relative;cursor:crosshair}
+  .lcol{display:flex;flex-direction:column;gap:10px}.mchart{width:100%;height:330px;position:relative;cursor:crosshair;touch-action:pan-y}
   .tip{position:absolute;pointer-events:none;display:none;background:#1e293b;color:#fff;padding:4px 8px;border-radius:3px;font-size:10.5px;font-weight:700;z-index:15;white-space:nowrap}
   .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.schart{width:100%;height:155px}.twrap{overflow-x:auto;max-height:460px;-webkit-overflow-scrolling:touch}
   table{width:100%;border-collapse:collapse;text-align:right;font-size:11.5px}
@@ -123,23 +127,54 @@ document.getElementById("root").innerHTML = `
   .prog-bar{height:5px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin-bottom:8px;display:none}.prog-fill{height:100%;background:var(--teal);width:0%;transition:width .25s}
   .pg-btns{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 
+  /* ===== MOBILE SEASONAX STYLE (<= 768px) ===== */
   @media(max-width:768px){
-    .top{padding:8px 10px;gap:6px}
-    .top-l{width:100%;justify-content:space-between;gap:6px}
-    .srch{flex:1;min-width:140px;padding:4px 6px}
-    .srch select,.srch input{width:100%;font-size:13px}
-    #statusBadge{width:100%;text-align:center;font-size:10.5px}
-    .sub{padding:8px 10px}
-    .ttl h1{font-size:16px}
-    .ctrls{width:100%;gap:5px}
-    .ctrls .btn{padding:6px 8px;font-size:11.5px;flex:1 1 auto;text-align:center}
+    .top{padding:8px 12px;gap:8px;flex-direction:column;align-items:stretch}
+    .top-l{flex-direction:column;align-items:stretch;gap:8px;width:100%}
+    .top-brand-row{width:100%;display:flex;align-items:center;justify-content:space-between}
+    .logo{font-size:21px;letter-spacing:-.6px}
+    .mob-burger{display:inline-flex;align-items:center;justify-content:center}
+    .srch{width:100%;padding:7px 12px;border-radius:6px;background:#f1f5f9;border:1px solid #e2e8f0;order:2}
+    .srch input{width:100%;font-size:14px}
+    .srch .btn{display:none}
+    .top-nav-links{display:none;flex-direction:column;align-items:stretch;gap:4px;padding-top:6px;border-top:1px solid #e2e8f0;order:3}
+    .top.mob-open .top-nav-links{display:flex}
+    .top-nav-links .nav-tab{text-align:left;padding:9px 8px;font-size:14px;border-bottom:none;border-radius:5px}
+    .top-nav-links .nav-tab.active{background:#e6f7f9;color:#009bb0}
+    .pop-wrap{width:100%}
+    .pop-wrap > .nav-tab{width:100%;text-align:left}
+    .pop-menu{position:static;width:100%;box-shadow:none;border:1px solid #e2e8f0;margin-top:4px;padding:10px}
+    #statusBadge{display:none;width:100%;text-align:center;font-size:11px;padding:5px;order:4}
+    .top.mob-open #statusBadge{display:block}
+
+    .sub{padding:10px 12px;gap:8px}
+    .ttl{width:100%}
+    .ttl h1{font-size:18px}
+    .meta-pills{width:100%;gap:4px}
+    .meta-pill{font-size:10.5px;padding:2px 6px}
+    .ctrls{width:100%;gap:6px}
+    .cyc-strip{width:100%;justify-content:space-between;padding:5px 8px}
+    .cyc-strip select{flex:1;max-width:165px;font-size:12px;padding:4px 6px}
+    .cyc-opt{font-size:11px;padding:3px 5px}
+    .ctrls .btn{padding:7px 8px;font-size:12px;flex:1 1 auto;text-align:center}
+
+    .flt-bar{padding:8px 12px}
+    .yr-list{max-height:66px;gap:5px 8px}
+    .yr-item{min-width:46px;font-size:11px}
+
     .dr-body{grid-template-columns:1fr}
     .cal-col{border-right:none;border-bottom:1px solid #e2e8f0}
     .pat-cols{grid-template-columns:1fr}
-    .grid{padding:8px 8px;gap:8px}
-    .mchart{height:245px}
-    .sgrid{grid-template-columns:1fr}
-    .schart{height:145px}
+
+    .grid{padding:8px 8px;gap:10px}
+    .card{padding:8px 8px;border-radius:8px}
+    .ch{font-size:11px;gap:4px}
+    .mchart{height:300px}
+    .sgrid{grid-template-columns:1fr;gap:10px}
+    .schart{height:175px}
+    .rec-big{font-size:15.5px}
+    .pat4y-list{max-height:380px}
+
     .scr-banner{padding:12px 12px}
     .scr-banner h2{font-size:16px}
     .scr-sx-wrap{padding:10px 10px}
@@ -157,73 +192,78 @@ document.getElementById("root").innerHTML = `
     #screenerView thead th:nth-child(2){background:#f8fafc;z-index:3}
   }
 </style>
-<header class="top">
+<header class="top" id="topHeader">
   <div class="top-l">
-    <div class="logo" onclick="switchView('screener')">Sebastian's <span>Seasonality</span></div>
-    <div class="pop-wrap" id="popInstWrap">
-      <button class="nav-tab" onclick="togglePopularMenu(event)">Popular Instruments ▾</button>
-      <div class="pop-menu" id="popInstMenu">
-        <div class="pop-grid">
-          <div class="pop-col">
-            <h4>Currencies</h4>
-            <div class="pop-item" onclick="pickPopularSym('EUR/USD')">EUR/USD</div>
-            <div class="pop-item" onclick="pickPopularSym('GBP/USD')">GBP/USD</div>
-            <div class="pop-item" onclick="pickPopularSym('USD/JPY')">USD/JPY</div>
-            <div class="pop-item" onclick="pickPopularSym('AUD/USD')">AUD/USD</div>
-            <div class="pop-item" onclick="pickPopularSym('USD/CHF')">USD/CHF</div>
-            <div class="pop-item" onclick="pickPopularSym('USD/CAD')">USD/CAD</div>
-            <div class="pop-item" onclick="pickPopularSym('NZD/USD')">NZD/USD</div>
-            <div class="pop-item" onclick="pickPopularSym('EUR/AUD')">EUR/AUD</div>
-            <div class="pop-item" onclick="pickPopularSym('GBP/JPY')">GBP/JPY</div>
-            <div class="pop-item" onclick="pickPopularSym('EUR/GBP')">EUR/GBP</div>
-          </div>
-          <div class="pop-col">
-            <h4>Commodities</h4>
-            <div class="pop-item" onclick="pickPopularSym('XAU/USD')">Gold</div>
-            <div class="pop-item" onclick="pickPopularSym('XAG/USD')">Silver</div>
-            <div class="pop-item" onclick="pickPopularSym('PL=F')">Platinum</div>
-            <div class="pop-item" onclick="pickPopularSym('HG=F')">Copper</div>
-            <div class="pop-item" onclick="pickPopularSym('CL=F')">WTI Crude Oil</div>
-            <div class="pop-item" onclick="pickPopularSym('PA=F')">Palladium</div>
-            <div class="pop-item" onclick="pickPopularSym('NG=F')">Natural Gas</div>
-            <div class="pop-item" onclick="pickPopularSym('ZC=F')">Corn</div>
-            <div class="pop-item" onclick="pickPopularSym('ZS=F')">Soybeans</div>
-            <div class="pop-item" onclick="pickPopularSym('ZW=F')">Wheat</div>
-          </div>
-          <div class="pop-col">
-            <h4>Crypto (Top 10)</h4>
-            <div class="pop-item" onclick="pickPopularSym('BTC/USD')">Bitcoin (BTC)</div>
-            <div class="pop-item" onclick="pickPopularSym('ETH/USD')">Ethereum (ETH)</div>
-            <div class="pop-item" onclick="pickPopularSym('XRP/USD')">XRP (XRP)</div>
-            <div class="pop-item" onclick="pickPopularSym('BNB/USD')">BNB (BNB)</div>
-            <div class="pop-item" onclick="pickPopularSym('SOL/USD')">Solana (SOL)</div>
-            <div class="pop-item" onclick="pickPopularSym('DOGE/USD')">Dogecoin (DOGE)</div>
-            <div class="pop-item" onclick="pickPopularSym('ADA/USD')">Cardano (ADA)</div>
-            <div class="pop-item" onclick="pickPopularSym('TRX/USD')">TRON (TRX)</div>
-            <div class="pop-item" onclick="pickPopularSym('AVAX/USD')">Avalanche (AVAX)</div>
-            <div class="pop-item" onclick="pickPopularSym('LINK/USD')">Chainlink (LINK)</div>
-          </div>
-          <div class="pop-col">
-            <h4>Indices</h4>
-            <div class="pop-item" onclick="pickPopularSym('^GSPC')">S&amp;P 500</div>
-            <div class="pop-item" onclick="pickPopularSym('^DJI')">Dow Jones</div>
-            <div class="pop-item" onclick="pickPopularSym('^IXIC')">NASDAQ 100</div>
-            <div class="pop-item" onclick="pickPopularSym('^GDAXI')">DAX</div>
-            <div class="pop-item" onclick="pickPopularSym('^STOXX50E')">EuroStoxx 50</div>
-            <div class="pop-item" onclick="pickPopularSym('^FCHI')">CAC 40</div>
-            <div class="pop-item" onclick="pickPopularSym('^N225')">Nikkei 225</div>
-            <div class="pop-item" onclick="pickPopularSym('^VIX')">CBOE Volatility Index</div>
-            <div class="pop-item" onclick="pickPopularSym('DX-Y.NYB')">U.S. Dollar Index</div>
+    <div class="top-brand-row">
+      <div class="logo" onclick="switchView('screener');closeMobileMenu()">Sebastian's <span>Seasonality</span></div>
+      <button class="mob-burger" onclick="toggleMobileMenu()" aria-label="Menu">☰</button>
+    </div>
+    <div class="srch"><span class="srch-ico">🔍</span>
+      <input id="customSym" list="globalSymList" placeholder="Search" onfocus="if(typeof populateGlobalSearchDatalist==='function')populateGlobalSearchDatalist()" oninput="handleSearchDatalistPick(this.value)" onchange="handleSearchDatalistPick(this.value)" onkeydown="if(event.key==='Enter'&&this.value.trim()){resolveAndLoadSearch(this.value);closeMobileMenu()}">
+      <datalist id="globalSymList"></datalist>
+      <button class="btn" style="padding:2px 7px" onclick="resolveAndLoadSearch(document.getElementById('customSym').value);closeMobileMenu()">Go</button>
+    </div>
+    <div class="top-nav-links" id="topNavLinks">
+      <button class="nav-tab active" id="tabScreener" onclick="switchView('screener');closeMobileMenu()">Screener</button>
+      <button class="nav-tab" id="tabChart" onclick="switchView('chart');closeMobileMenu()">Seasonal Chart</button>
+      <div class="pop-wrap" id="popInstWrap">
+        <button class="nav-tab" onclick="togglePopularMenu(event)">Popular Instruments ▾</button>
+        <div class="pop-menu" id="popInstMenu">
+          <div class="pop-grid">
+            <div class="pop-col">
+              <h4>Currencies</h4>
+              <div class="pop-item" onclick="pickPopularSym('EUR/USD')">EUR/USD</div>
+              <div class="pop-item" onclick="pickPopularSym('GBP/USD')">GBP/USD</div>
+              <div class="pop-item" onclick="pickPopularSym('USD/JPY')">USD/JPY</div>
+              <div class="pop-item" onclick="pickPopularSym('AUD/USD')">AUD/USD</div>
+              <div class="pop-item" onclick="pickPopularSym('USD/CHF')">USD/CHF</div>
+              <div class="pop-item" onclick="pickPopularSym('USD/CAD')">USD/CAD</div>
+              <div class="pop-item" onclick="pickPopularSym('NZD/USD')">NZD/USD</div>
+              <div class="pop-item" onclick="pickPopularSym('EUR/AUD')">EUR/AUD</div>
+              <div class="pop-item" onclick="pickPopularSym('GBP/JPY')">GBP/JPY</div>
+              <div class="pop-item" onclick="pickPopularSym('EUR/GBP')">EUR/GBP</div>
+            </div>
+            <div class="pop-col">
+              <h4>Commodities</h4>
+              <div class="pop-item" onclick="pickPopularSym('XAU/USD')">Gold</div>
+              <div class="pop-item" onclick="pickPopularSym('XAG/USD')">Silver</div>
+              <div class="pop-item" onclick="pickPopularSym('PL=F')">Platinum</div>
+              <div class="pop-item" onclick="pickPopularSym('HG=F')">Copper</div>
+              <div class="pop-item" onclick="pickPopularSym('CL=F')">WTI Crude Oil</div>
+              <div class="pop-item" onclick="pickPopularSym('PA=F')">Palladium</div>
+              <div class="pop-item" onclick="pickPopularSym('NG=F')">Natural Gas</div>
+              <div class="pop-item" onclick="pickPopularSym('ZC=F')">Corn</div>
+              <div class="pop-item" onclick="pickPopularSym('ZS=F')">Soybeans</div>
+              <div class="pop-item" onclick="pickPopularSym('ZW=F')">Wheat</div>
+            </div>
+            <div class="pop-col">
+              <h4>Crypto (Top 10)</h4>
+              <div class="pop-item" onclick="pickPopularSym('BTC/USD')">Bitcoin (BTC)</div>
+              <div class="pop-item" onclick="pickPopularSym('ETH/USD')">Ethereum (ETH)</div>
+              <div class="pop-item" onclick="pickPopularSym('XRP/USD')">XRP (XRP)</div>
+              <div class="pop-item" onclick="pickPopularSym('BNB/USD')">BNB (BNB)</div>
+              <div class="pop-item" onclick="pickPopularSym('SOL/USD')">Solana (SOL)</div>
+              <div class="pop-item" onclick="pickPopularSym('DOGE/USD')">Dogecoin (DOGE)</div>
+              <div class="pop-item" onclick="pickPopularSym('ADA/USD')">Cardano (ADA)</div>
+              <div class="pop-item" onclick="pickPopularSym('TRX/USD')">TRON (TRX)</div>
+              <div class="pop-item" onclick="pickPopularSym('AVAX/USD')">Avalanche (AVAX)</div>
+              <div class="pop-item" onclick="pickPopularSym('LINK/USD')">Chainlink (LINK)</div>
+            </div>
+            <div class="pop-col">
+              <h4>Indices</h4>
+              <div class="pop-item" onclick="pickPopularSym('^GSPC')">S&amp;P 500</div>
+              <div class="pop-item" onclick="pickPopularSym('^DJI')">Dow Jones</div>
+              <div class="pop-item" onclick="pickPopularSym('^IXIC')">NASDAQ 100</div>
+              <div class="pop-item" onclick="pickPopularSym('^GDAXI')">DAX</div>
+              <div class="pop-item" onclick="pickPopularSym('^STOXX50E')">EuroStoxx 50</div>
+              <div class="pop-item" onclick="pickPopularSym('^FCHI')">CAC 40</div>
+              <div class="pop-item" onclick="pickPopularSym('^N225')">Nikkei 225</div>
+              <div class="pop-item" onclick="pickPopularSym('^VIX')">CBOE Volatility Index</div>
+              <div class="pop-item" onclick="pickPopularSym('DX-Y.NYB')">U.S. Dollar Index</div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-    <button class="nav-tab" id="tabChart" onclick="switchView('chart')">Seasonal Chart</button>
-    <button class="nav-tab active" id="tabScreener" onclick="switchView('screener')">Screener</button>
-    <div class="srch"><span>🔍</span>
-      <input id="customSym" list="globalSymList" placeholder="Search name or ticker (ex: Gold, DAX, BTC)" onfocus="if(typeof populateGlobalSearchDatalist==='function')populateGlobalSearchDatalist()" oninput="handleSearchDatalistPick(this.value)" onchange="handleSearchDatalistPick(this.value)" onkeydown="if(event.key==='Enter'&&this.value.trim()){resolveAndLoadSearch(this.value)}">
-      <datalist id="globalSymList"></datalist>
-      <button class="btn" style="padding:2px 7px" onclick="resolveAndLoadSearch(document.getElementById('customSym').value)">Go</button>
     </div>
   </div>
   <div id="statusBadge" class="badge">● Screener Pregătit</div>
@@ -299,7 +339,7 @@ document.getElementById("root").innerHTML = `
       <div class="card">
         <div class="ch">
           <span id="cSub">Seasonal trend (Real Daily Closes)</span>
-          <div style="display:flex;align-items:center;gap:12px">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
             <span><i class="dot" style="background:#009bb0"></i><b style="color:#009bb0">Seasonax (Arith.)</b></span>
             <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#4f46e5;font-weight:700"><input type="checkbox" id="chkShow4yCurve" onchange="calc()" style="accent-color:#4f46e5;cursor:pointer"> <i class="dot" style="background:#4f46e5;margin-right:0"></i>4Y Alpha (Quant)</label>
             <span id="wLbl" style="color:var(--teal);font-weight:700">01 Jan – 31 Dec</span>
@@ -398,6 +438,16 @@ document.getElementById("root").innerHTML = `
 <div id="screenerView" class="scr-view"></div>
 `;
 
+function toggleMobileMenu(){
+  const hdr = document.getElementById("topHeader");
+  if(hdr) hdr.classList.toggle("mob-open");
+}
+
+function closeMobileMenu(){
+  const hdr = document.getElementById("topHeader");
+  if(hdr) hdr.classList.remove("mob-open");
+}
+
 function togglePopularMenu(e){
   if(e) e.stopPropagation();
   const m = document.getElementById("popInstMenu");
@@ -419,6 +469,7 @@ function handleSearchDatalistPick(val){
   if(!dl || !dl.options) return;
   for(let i = 0; i < dl.options.length; i++){
     if(dl.options[i].value === q){
+      closeMobileMenu();
       if(typeof resolveAndLoadSearch === "function") resolveAndLoadSearch(q);
       return;
     }
@@ -428,6 +479,7 @@ function handleSearchDatalistPick(val){
 function pickPopularSym(sym){
   const menu = document.getElementById("popInstMenu");
   if(menu) menu.classList.remove("open");
+  closeMobileMenu();
   switchView("chart");
   const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
   const chartCyc = st.activeChartCycle || "all";
