@@ -598,6 +598,79 @@ function expPortfolioCSV(){
   a.click();
 }
 
+function buildDaysBatteryHtml(daysLeft, entryDate, endDate, fullWidth){
+  if(daysLeft === null || !endDate) return "—";
+  const todayIso = new Date().toISOString().slice(0, 10);
+  let totalDays = 45;
+  if(entryDate && endDate){
+    const diff = Math.round((new Date(endDate) - new Date(entryDate)) / 86400000);
+    if(diff > 0) totalDays = diff;
+  }
+  const elapsed = Math.max(0, totalDays - Math.max(0, daysLeft));
+  const fillPct = daysLeft <= 0 ? 100 : Math.min(100, Math.max(8, Math.round((elapsed / Math.max(1, totalDays)) * 100)));
+
+  let fillBg = "#a7f3d0";
+  let borderCol = "#10b981";
+  let txtCol = "#065f46";
+  if(daysLeft <= 2){
+    fillBg = "#fecaca";
+    borderCol = "#ef4444";
+    txtCol = "#991b1b";
+  } else if(daysLeft <= 5){
+    fillBg = "#fde68a";
+    borderCol = "#f59e0b";
+    txtCol = "#92400e";
+  }
+  const label = daysLeft < 0 ? `${daysLeft}d` : (daysLeft === 0 ? "AZI" : `${daysLeft}d`);
+  return `<div class="pf-bat-wrap ${fullWidth ? "pf-bat-full" : ""}" style="border-color:${borderCol}" title="Timp scurs: ${fillPct}% (${label} rămase până la ${endDate})">
+    <div class="pf-bat-fill" style="width:${fillPct}%;background:${fillBg}"></div>
+    <span class="pf-bat-lbl" style="color:${txtCol}">${label}</span>
+    <span class="pf-bat-cap" style="background:${borderCol}"></span>
+  </div>`;
+}
+
+function buildPriceTpBatteryHtml(entryEur, curEur, tpEur, dir, fullWidth){
+  if(!tpEur || tpEur <= 0) return "—";
+  const curStr = curEur > 0 ? curEur.toFixed(2) : "—";
+  const tpStr = tpEur.toFixed(2);
+  const label = `${curStr} € / ${tpStr} €`;
+
+  if(!entryEur || entryEur <= 0 || !curEur || curEur <= 0){
+    return `<div class="pf-bat-wrap pf-bat-tp ${fullWidth ? "pf-bat-full" : ""}" style="border-color:#94a3b8">
+      <div class="pf-bat-fill" style="width:0%;background:#e2e8f0"></div>
+      <span class="pf-bat-lbl" style="color:#334155">${label}</span>
+      <span class="pf-bat-cap" style="background:#94a3b8"></span>
+    </div>`;
+  }
+
+  const isBelowEntry = dir === "short" ? (curEur > entryEur) : (curEur < entryEur);
+  let fillPct = 0;
+  let fillBg = "#bbf7d0";
+  let borderCol = "#16a34a";
+  let txtCol = "#14532d";
+
+  if(isBelowEntry){
+    const lossPct = Math.abs((curEur - entryEur) / entryEur) * 100;
+    fillPct = Math.min(100, Math.max(15, Math.round(lossPct * 10)));
+    fillBg = "#fecaca";
+    borderCol = "#ef4444";
+    txtCol = "#991b1b";
+  } else {
+    const totalDist = Math.abs(tpEur - entryEur);
+    const curDist = Math.abs(curEur - entryEur);
+    fillPct = totalDist > 0 ? Math.min(100, Math.max(8, Math.round((curDist / totalDist) * 100))) : 100;
+    fillBg = fillPct >= 100 ? "#86efac" : "#bbf7d0";
+    borderCol = "#16a34a";
+    txtCol = "#14532d";
+  }
+
+  return `<div class="pf-bat-wrap pf-bat-tp ${fullWidth ? "pf-bat-full" : ""}" style="border-color:${borderCol}" title="Intrare: ${entryEur.toFixed(2)} € • Actual: ${curStr} € • Target TP: ${tpStr} €">
+    <div class="pf-bat-fill" style="width:${fillPct}%;background:${fillBg}"></div>
+    <span class="pf-bat-lbl" style="color:${txtCol}">${label}</span>
+    <span class="pf-bat-cap" style="background:${borderCol}"></span>
+  </div>`;
+}
+
 function renderPortfolioView(){
   const el = document.getElementById("portfolioView");
   if(!el) return;
@@ -655,10 +728,18 @@ function renderPortfolioView(){
     .pf-desk-tbl{display:block}
     .pf-mcard{background:#fff;border:1px solid #dfe4ec;border-radius:8px;padding:11px 12px;margin-bottom:9px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
     .pf-mcard-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
-    .pf-mcard-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:11.5px;background:#f8fafc;padding:8px;border-radius:6px;margin:7px 0}
+    .pf-mcard-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px;font-size:11.5px;background:#f8fafc;padding:8px;border-radius:6px;margin:7px 0;align-items:center}
     .pf-mcard-actions{display:flex;gap:6px;margin-top:8px}
     .pf-mcard-actions .btn{flex:1;padding:7px 8px;font-size:12px;text-align:center}
     .pf-foot-note{margin-top:12px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;color:#475569;text-align:center;line-height:1.4}
+
+    .pf-bat-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:22px;background:#f1f5f9;border:1.5px solid #10b981;border-radius:5px;overflow:visible;padding:0 7px;vertical-align:middle}
+    .pf-bat-tp{min-width:138px}
+    .pf-bat-full{width:100%;display:flex}
+    .pf-bat-fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px 0 0 3px;transition:width .35s ease;z-index:1}
+    .pf-bat-lbl{position:relative;z-index:2;font-size:11px;font-weight:800;white-space:nowrap}
+    .pf-bat-cap{position:absolute;right:-4px;top:5px;bottom:5px;width:3px;border-radius:0 2px 2px 0}
+
     @media(max-width:768px){
       .pf-wrap{padding:8px 8px}
       .pf-kpi-grid{grid-template-columns:1fr 1fr;gap:8px}
@@ -758,8 +839,10 @@ function renderPortfolioView(){
             ? `<span style="background:#dcfce7;color:#166534;padding:2px 7px;border-radius:4px;font-weight:800;font-size:11px">🎯 TP ATINS</span>`
             : (p.isExpired
               ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 7px;border-radius:4px;font-weight:800;font-size:11px">⏰ EXPIRAT</span>`
-              : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 7px;border-radius:4px;font-weight:700;font-size:11px">⏳ ${p.daysLeft !== null ? p.daysLeft + "d rămase" : "Activ"}</span>`);
+              : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 7px;border-radius:4px;font-weight:700;font-size:11px">⏳ În derulare</span>`);
           const chartUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
+          const daysBat = buildDaysBatteryHtml(p.daysLeft, p.entryDate, p.endDate, true);
+          const tpBat = buildPriceTpBatteryHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, true);
           return `<div class="pf-mcard">
             <div class="pf-mcard-top">
               <div>
@@ -774,10 +857,13 @@ function renderPortfolioView(){
             </div>
             <div class="pf-mcard-grid">
               <div>Sumă: <b>${p.investedEur.toFixed(0)} €</b></div>
-              <div>End Date: <b>${p.endDate}</b></div>
               <div>Intrare: <b>${p.entryPriceEur > 0 ? p.entryPriceEur.toFixed(2) + " €" : "—"}</b></div>
-              <div>Preț DB: <b>${p.curEur > 0 ? p.curEur.toFixed(2) + " €" : "—"}</b></div>
-              <div style="grid-column:1 / -1;color:#0f766e">Target TP: <b>${p.targetPriceEur > 0 ? p.targetPriceEur.toFixed(2) + " €" : "—"}</b></div>
+              <div>End Date: <b>${p.endDate}</b></div>
+              <div>Zile Rămase: ${daysBat}</div>
+              <div style="grid-column:1 / -1">
+                <div style="font-size:10.5px;color:#64748b;margin-bottom:3px">Preț Actual / Target TP:</div>
+                ${tpBat}
+              </div>
             </div>
             <div class="pf-mcard-actions">
               <button class="btn teal-solid" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button>
@@ -798,10 +884,10 @@ function renderPortfolioView(){
               <th>Sumă (€)</th>
               <th>Data Intrare</th>
               <th>End Date (Exit)</th>
-              <th>Zile Rămase</th>
+              <th style="text-align:center">Zile Rămase</th>
               <th>Intrare (€)</th>
               <th>Preț DB (€)</th>
-              <th>Target TP (€)</th>
+              <th style="text-align:center">Preț Actual / Target TP (€)</th>
               <th>P&amp;L Est.</th>
               <th>Status</th>
               <th>Acțiune</th>
@@ -815,7 +901,8 @@ function renderPortfolioView(){
                 : (p.isExpired
                   ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:4px;font-weight:800">⏰ EXPIRAT</span>`
                   : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 6px;border-radius:4px;font-weight:700">⏳ În derulare</span>`);
-              const daysTxt = p.daysLeft === null ? "—" : (p.daysLeft < 0 ? `<b style="color:#e0483e">${p.daysLeft}d</b>` : (p.daysLeft === 0 ? `<b style="color:#e0483e">AZI</b>` : `${p.daysLeft}d`));
+              const daysBat = buildDaysBatteryHtml(p.daysLeft, p.entryDate, p.endDate, false);
+              const tpBat = buildPriceTpBatteryHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, false);
               const chartUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
               return `<tr>
                 <td style="text-align:left"><a href="${chartUrl}" target="_blank" style="color:#009bb0;font-weight:800;text-decoration:none">${p.sym}</a></td>
@@ -824,10 +911,10 @@ function renderPortfolioView(){
                 <td><b>${p.investedEur.toFixed(0)} €</b></td>
                 <td>${p.entryDate}</td>
                 <td><b>${p.endDate}</b></td>
-                <td>${daysTxt}</td>
+                <td style="text-align:center">${daysBat}</td>
                 <td>${p.entryPriceEur > 0 ? p.entryPriceEur.toFixed(2) + " €" : "—"}</td>
                 <td>${p.curEur > 0 ? p.curEur.toFixed(2) + " €" : "—"}</td>
-                <td style="color:#0f766e;font-weight:700">${p.targetPriceEur > 0 ? p.targetPriceEur.toFixed(2) + " €" : "—"}</td>
+                <td style="text-align:center">${tpBat}</td>
                 <td class="${p.curPnl>=0?"pos":"neg"}">${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</td>
                 <td>${statusBadge}</td>
                 <td>
