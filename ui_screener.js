@@ -1,3 +1,61 @@
+const SCR_STICKY_LS_KEY = "seasonax_scr_sticky_filters_v1";
+
+function saveStickyScreenerFilters(){
+  try{
+    const data = {
+      market: document.getElementById("scrMarket")?.value,
+      years: document.getElementById("scrYears")?.value,
+      days: document.getElementById("scrDays")?.value,
+      winFilter: document.getElementById("scrWinFilter")?.value,
+      dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
+      maxResults: document.getElementById("scrMaxResults")?.value,
+      minMarketCap: document.getElementById("scrMinMarketCap")?.value,
+      maxDivPct: document.getElementById("scrMaxDivPct")?.value,
+      min4yHit: document.getElementById("scrMin4yHit")?.value,
+      dataSrc: document.getElementById("scrDataSrc")?.value,
+      acRec: document.getElementById("scrAcRec")?.value,
+      acVol: document.getElementById("scrAcVol")?.value,
+      minTargetAvg: document.getElementById("scrMinTargetAvg")?.value,
+      oddsFilter: document.getElementById("scrOddsFilter")?.value,
+      minCycles: document.getElementById("scrMinCycles")?.value,
+      pageSize: document.getElementById("scrPageSize")?.value
+    };
+    localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(data));
+  }catch(e){}
+}
+
+function restoreStickyScreenerFilters(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(SCR_STICKY_LS_KEY) || "null");
+    if(!saved || typeof saved !== "object") return;
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if(el && val !== undefined && val !== null) el.value = String(val);
+    };
+
+    setVal("scrMarket", saved.market);
+    setVal("scrYears", saved.years);
+    setVal("scrDays", saved.days);
+    setVal("scrWinFilter", saved.winFilter);
+    if(saved.dir){
+      const r = document.querySelector(`input[name='scrDir'][value='${saved.dir}']`);
+      if(r) r.checked = true;
+    }
+    setVal("scrMaxResults", saved.maxResults);
+    setVal("scrMinMarketCap", saved.minMarketCap);
+    setVal("scrMaxDivPct", saved.maxDivPct);
+    setVal("scrMin4yHit", saved.min4yHit);
+    setVal("scrDataSrc", saved.dataSrc);
+    setVal("scrAcRec", saved.acRec);
+    setVal("scrAcVol", saved.acVol);
+    setVal("scrMinTargetAvg", saved.minTargetAvg);
+    setVal("scrOddsFilter", saved.oddsFilter);
+    setVal("scrMinCycles", saved.minCycles);
+    setVal("scrPageSize", saved.pageSize);
+  }catch(e){}
+}
+
 (function(){
   const scrEl = document.getElementById("screenerView");
   if(!scrEl) return;
@@ -24,7 +82,7 @@
     <div class="scr-filters">
       <div class="sf-grp">
         <label>Market ⓘ</label>
-        <select id="scrMarket" onchange="runScreener(false)">
+        <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener(false)">
           <option value="sp_eu" selected>🇺🇸🇪🇺 S&amp;P 500 + STOXX Europe 600</option>
           <option value="sp500">🇺🇸 S&amp;P 500 (500 Companii)</option>
           <option value="eu600">🇪🇺 STOXX Europe 600 (~600 EU)</option>
@@ -45,7 +103,7 @@
       </div>
       <div class="sf-grp">
         <label>Examination period ⓘ</label>
-        <select id="scrYears" onchange="runScreener(false)">
+        <select id="scrYears" onchange="saveStickyScreenerFilters();runScreener(false)">
           <option value="10">10 years</option>
           <option value="15">15 years</option>
           <option value="20">20 years</option>
@@ -57,7 +115,7 @@
       </div>
       <div class="sf-grp">
         <label>Time period ⓘ</label>
-        <select id="scrDays" onchange="runScreener(false)">
+        <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener(false)">
           <option value="1-45" selected>1 - 45 days</option>
           <option value="15-45">15 - 45 days</option>
           <option value="15-30">15 - 30 days</option>
@@ -79,7 +137,7 @@
       </div>
       <div class="sf-grp">
         <label>Filter win % ⓘ</label>
-        <select id="scrWinFilter" onchange="renderScreenerTable()">
+        <select id="scrWinFilter" onchange="saveStickyScreenerFilters();renderScreenerTable()">
           <option value="0" selected>---</option>
           <option value="60">&gt;= 60%</option>
           <option value="70">&gt;= 70%</option>
@@ -93,8 +151,8 @@
       <div class="sf-grp">
         <label>Direction ⓘ</label>
         <div class="dir-radios">
-          <label><input type="radio" name="scrDir" value="long" checked onchange="runScreener(false)"> Long</label>
-          <label><input type="radio" name="scrDir" value="short" onchange="runScreener(false)"> Short</label>
+          <label><input type="radio" name="scrDir" value="long" checked onchange="saveStickyScreenerFilters();runScreener(false)"> Long</label>
+          <label><input type="radio" name="scrDir" value="short" onchange="saveStickyScreenerFilters();runScreener(false)"> Short</label>
           <button class="btn teal-solid" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button>
         </div>
       </div>
@@ -103,7 +161,7 @@
   <div class="scr-alpha-bar">
     <span class="tag-al">ALPHA 4Y FILTERS</span>
     <span><b>Max Results:</b>
-      <select id="scrMaxResults" onchange="st.scrPage=1;renderScreenerTable()">
+      <select id="scrMaxResults" onchange="saveStickyScreenerFilters();st.scrPage=1;renderScreenerTable()">
         <option value="10">Top 10</option>
         <option value="25">Top 25</option>
         <option value="50">Top 50</option>
@@ -112,7 +170,7 @@
       </select>
     </span>
     <span><b>Min. Market Cap:</b>
-      <select id="scrMinMarketCap" onchange="runScreener(false)">
+      <select id="scrMinMarketCap" onchange="saveStickyScreenerFilters();runScreener(false)">
         <option value="0">Toate</option>
         <option value="10">&gt;= 10 B$</option>
         <option value="25">&gt;= 25 B$</option>
@@ -122,7 +180,7 @@
       </select>
     </span>
     <span><b>Max Target Div %:</b>
-      <select id="scrMaxDivPct" onchange="renderScreenerTable()">
+      <select id="scrMaxDivPct" onchange="saveStickyScreenerFilters();renderScreenerTable()">
         <option value="999">---</option>
         <option value="10">&lt;= 10%</option>
         <option value="15">&lt;= 15%</option>
@@ -133,7 +191,7 @@
       </select>
     </span>
     <span><b>Min. [4Y] Hit %:</b>
-      <select id="scrMin4yHit" onchange="renderScreenerTable()">
+      <select id="scrMin4yHit" onchange="saveStickyScreenerFilters();renderScreenerTable()">
         <option value="0">---</option>
         <option value="60">&gt;= 60%</option>
         <option value="70">&gt;= 70%</option>
@@ -145,27 +203,27 @@
       </select>
     </span>
     <span><b>Data Source:</b>
-      <select id="scrDataSrc">
+      <select id="scrDataSrc" onchange="saveStickyScreenerFilters()">
         <option value="auto" selected>Stooq Only (Rapid • Nelimitat)</option>
       </select>
     </span>
     <span><b>Recency:</b>
-      <select id="scrAcRec" onchange="runScreener(false)">
+      <select id="scrAcRec" onchange="saveStickyScreenerFilters();runScreener(false)">
         <option value="auto" selected>Auto (Quant 35%)</option>
         <option value="off">Off (Equal Weight)</option>
       </select>
     </span>
     <span><b>Auto Vol:</b>
-      <select id="scrAcVol" onchange="runScreener(false)">
+      <select id="scrAcVol" onchange="saveStickyScreenerFilters();runScreener(false)">
         <option value="on" selected>ON (Decay)</option>
         <option value="off">OFF (1.00x)</option>
       </select>
     </span>
     <span><b>Min. Target Avg (%):</b>
-      <input type="number" id="scrMinTargetAvg" value="7" step="0.5" style="width:68px;padding:3px 6px;border:1px solid #c7d2fe;border-radius:4px;font-size:11.5px" oninput="renderScreenerTable()">
+      <input type="number" id="scrMinTargetAvg" value="7" step="0.5" style="width:68px;padding:3px 6px;border:1px solid #c7d2fe;border-radius:4px;font-size:11.5px" oninput="saveStickyScreenerFilters();renderScreenerTable()">
     </span>
     <span><b>Min. Real Odds:</b>
-      <select id="scrOddsFilter" onchange="renderScreenerTable()">
+      <select id="scrOddsFilter" onchange="saveStickyScreenerFilters();renderScreenerTable()">
         <option value="0" selected>---</option>
         <option value="55">&gt;= 55%</option>
         <option value="60">&gt;= 60%</option>
@@ -175,7 +233,7 @@
       </select>
     </span>
     <span><b>Min. Cycles:</b>
-      <select id="scrMinCycles" onchange="renderScreenerTable()">
+      <select id="scrMinCycles" onchange="saveStickyScreenerFilters();renderScreenerTable()">
         <option value="2">&gt;= 2 cyc</option>
         <option value="3">&gt;= 3 cyc</option>
         <option value="4">&gt;= 4 cyc</option>
@@ -193,7 +251,7 @@
         <button class="btn" onclick="changeScrPage(-1)">&lt;</button>
         <span id="scrPageLbl" style="font-weight:600;padding:0 6px">Page 1 of 1</span>
         <button class="btn" onclick="changeScrPage(1)">&gt;</button>
-        <select id="scrPageSize" onchange="st.scrPage=1;renderScreenerTable()" style="padding:4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px">
+        <select id="scrPageSize" onchange="saveStickyScreenerFilters();st.scrPage=1;renderScreenerTable()" style="padding:4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px">
           <option value="25">25</option><option value="50">50</option><option value="100" selected>100</option>
         </select>
         <button class="btn" onclick="resetScreenerColumns()" title="Resetează ordinea coloanelor la cea inițială">↺ Reset Cols</button>
@@ -211,6 +269,7 @@
   </div>
   `;
 
+  restoreStickyScreenerFilters();
   syncScreenerCycleWithDate(defDate);
 })();
 
