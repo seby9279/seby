@@ -600,38 +600,83 @@ function yieldFrame(){
   return new Promise(resolve => setTimeout(resolve, 0));
 }
 
-// Verifica in paralel doar candidatii afisati care au sub 35 de ani in baza locala
-async function verifyShortHistoryCandidatesLive(baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal){
-  if(typeof fetchFromFreeWeb !== "function" || typeof getFilteredScreenerRows !== "function") return;
-  const shown = getFilteredScreenerRows();
-  const candidates = shown.filter(r => (r.availYrsCount || 0) < 35 && !r._verifiedFull).slice(0, 15);
-  if(!candidates.length) return;
+function validateCandidateWithChartEngine(cand){
+  if(typeof extractSeasonaxWindow !== "function" || typeof compute4YAlphaFromSlice !== "function"){
+    return cand;
+  }
+  const pack = st.cache && st.cache[cand.sym];
+  if(!pack || !pack.byYr) return cand;
 
-  await Promise.all(candidates.map(async cand => {
-    try{
-      const fullPack = await fetchFromFreeWeb(cand.sym);
-      if(!fullPack || !fullPack.byYr) return;
-      const oldCnt = cand.availYrsCount || 0;
-      const newCnt = Object.keys(fullPack.byYr).length;
-      if(newCnt > oldCnt){
-        st.cache[cand.sym] = fullPack;
-        if(typeof saveSymbolToDB === "function") saveSymbolToDB(cand.sym, fullPack);
-        const updated = evaluateSymbol(
-          { s: cand.sym, n: cand.name, sec: cand.sec },
-          fullPack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal
-        );
-        if(updated){
-          updated._verifiedFull = true;
-          const idx = st.scrResults.findIndex(x => x.sym === cand.sym);
-          if(idx !== -1) st.scrResults[idx] = updated;
-        }
-      } else {
-        cand._verifiedFull = true;
-      }
-    }catch(e){}
-  }));
+  const prevByYear = st.byYear;
+  const prevDir = st.dir;
 
-  if(typeof renderScreenerTable === "function") renderScreenerTable();
+  try{
+    st.byYear = pack.byYr;
+    st.dir = cand.dir;
+
+    const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a, b) => a - b);
+    const sliceYrs = getSelectedYearsWindow(allAvailYrs, cand.yrsCount, cand.cycle);
+    const recMode = document.getElementById("scrAcRec")?.value || "auto";
+    const volMode = document.getElementById("scrAcVol")?.value || "on";
+    const totalYrs = sliceYrs.length;
+
+    const trades = [];
+    sliceYrs.forEach((baseYr, yrIdx) => {
+      const yr = baseYr + (cand.yrOffset || 0);
+      const win = extractSeasonaxWindow(yr, cand.sDoy, cand.eDoy);
+      if(!win) return;
+      const { sPt, ePt, sub } = win;
+      const sign = cand.dir === "short" ? -1 : 1;
+      const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100 * sign;
+      let mxR = 0, mxD = 0;
+      sub.forEach(p => {
+        const mv = ((p.c - sPt.c) / sPt.c) * 100 * sign;
+        if(mv > mxR) mxR = mv;
+        if(mv < mxD) mxD = mv;
+      });
+      const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
+      const wRec = (recMode !== "off") ? Math.exp(-decayRate * (totalYrs - 1 - yrIdx)) : 1.0;
+      trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD, wRec });
+    });
+
+    if(trades.length < 2) return cand;
+
+    let hitCountComb = 0, hitCount4y = 0, hitCountSx = 0, evalCount = 0;
+    trades.forEach((t, idx) => {
+      if(idx === 0) return;
+      const priorTrades = trades.slice(0, idx);
+      const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
+      const pastSxTargetLevel = pastSxAvgPct * 0.75;
+      const hitSx = pastSxTargetLevel >= 0 ? (t.rise >= pastSxTargetLevel || t.pct >= pastSxTargetLevel) : (t.pct >= pastSxTargetLevel);
+
+      const { qAvgPct: pastQAvgPct } = compute4YAlphaFromSlice(priorTrades, recMode, volMode);
+      const pastTargetLevel = pastQAvgPct * 0.75;
+      const hit4y = pastTargetLevel >= 0 ? (t.rise >= pastTargetLevel || t.pct >= pastTargetLevel) : (t.pct >= pastTargetLevel);
+
+      const pastCombAvgPct = (pastSxAvgPct + pastQAvgPct) / 2;
+      const pastCombTargetLevel = pastCombAvgPct * 0.75;
+      const hitComb = pastCombTargetLevel >= 0 ? (t.rise >= pastCombTargetLevel || t.pct >= pastCombTargetLevel) : (t.pct >= pastCombTargetLevel);
+
+      evalCount++;
+      if(hitSx) hitCountSx++;
+      if(hit4y) hitCount4y++;
+      if(hitComb) hitCountComb++;
+    });
+
+    cand.combHits = hitCountComb;
+    cand.qHitHits = hitCount4y;
+    cand.qHitTotal = evalCount;
+    cand.sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
+    cand.qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
+    cand.cnt = trades.length;
+    cand.wins = trades.filter(t => t.pct > 0).length;
+    cand.winPct = (cand.wins / trades.length) * 100;
+  } finally {
+    st.byYear = prevByYear;
+    st.dir = prevDir;
+  }
+
+  return cand;
 }
 
 async function runScreener(fetchMissing){
@@ -720,12 +765,12 @@ async function runScreener(fetchMissing){
     await yieldFrame();
   }
 
-  renderScreenerTable();
-
-  // Validam in paralel doar candidatii care trec de filtre si au sub 35 de ani in baza locala
-  if(!st.scrStopFlag){
-    await verifyShortHistoryCandidatesLive(baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
+  if(typeof getFilteredScreenerRows === "function"){
+    const preFiltered = getFilteredScreenerRows();
+    preFiltered.forEach(cand => validateCandidateWithChartEngine(cand));
   }
+
+  renderScreenerTable();
 
   const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
 
@@ -772,6 +817,7 @@ async function runScreener(fetchMissing){
       const pack = await fetchSymbolSeries(it.s, false);
       const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
       if(res){
+        validateCandidateWithChartEngine(res);
         st.scrResults.push(res);
         renderScreenerTable();
       }
