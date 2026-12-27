@@ -2,7 +2,12 @@
 <html lang="ro">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+<meta name="theme-color" content="#009bb0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Seasonality">
+<link rel="manifest" href="manifest.json">
 <title>Screener — Seasonax Live</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 <style>
@@ -52,15 +57,21 @@ if(localStorage.getItem(AUTH_KEY) === "1"){
 }
 
 window.DAILY_DB_VER = new Date().toISOString().slice(0, 10);
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("./sw.js").catch(function(){});
+  });
+}
 </script>
 
-<script src="profiles.js?v=56"></script>
-<script src="sp500_a.js?v=56"></script>
-<script src="sp500_b.js?v=56"></script>
-<script src="ftse_intl.js?v=56"></script>
-<script src="eu600.js?v=56"></script>
-<script src="sp500_db.js?v=56"></script>
-<script src="eu600_db.js?v=56"></script>
+<script src="profiles.js?v=57"></script>
+<script src="sp500_a.js?v=57"></script>
+<script src="sp500_b.js?v=57"></script>
+<script src="ftse_intl.js?v=57"></script>
+<script src="eu600.js?v=57"></script>
+<script src="sp500_db.js?v=57"></script>
+<script src="eu600_db.js?v=57"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
@@ -88,15 +99,15 @@ window.ensureIntlDbLoaded = function(){
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=56"></script>
-<script src="ui_screener.js?v=56"></script>
-<script src="chart_ui.js?v=56"></script>
-<script src="chart_calc.js?v=56"></script>
-<script src="chart_draw.js?v=56"></script>
-<script src="screener_tbl.js?v=56"></script>
-<script src="screener_io.js?v=56"></script>
-<script src="portfolio.js?v=56"></script>
-<script src="app.js?v=56"></script>
+<script src="ui_chart.js?v=57"></script>
+<script src="ui_screener.js?v=57"></script>
+<script src="chart_ui.js?v=57"></script>
+<script src="chart_calc.js?v=57"></script>
+<script src="chart_draw.js?v=57"></script>
+<script src="screener_tbl.js?v=57"></script>
+<script src="screener_io.js?v=57"></script>
+<script src="portfolio.js?v=57"></script>
+<script src="app.js?v=57"></script>
 <script>
 (function(){
   if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
