@@ -203,7 +203,7 @@ function runAutoCloseCheck(){
 
   ps.open.forEach(p => {
     const curEur = getLivePriceEurForSym(p.sym) || 0;
-    const isTpHit = p.targetPriceEur > 0 && curEur > 0 && (p.dir === "short" ? curEur <= p.targetPriceEur : curEur >= p.targetPriceEur);
+    const isTpHit = p.targetPriceEur > 0 && curEur > 0 && curEur >= p.targetPriceEur;
     const isExpired = p.endDate && p.endDate <= todayIso;
     const daysLeft = p.endDate ? Math.ceil((new Date(p.endDate) - new Date(todayIso)) / 86400000) : null;
 
@@ -213,8 +213,7 @@ function runAutoCloseCheck(){
 
     if(ps.autoClose && isTpHit){
       const exitPriceEur = Number(p.targetPriceEur);
-      const sign = p.dir === "short" ? -1 : 1;
-      const retPct = p.entryPriceEur > 0 ? (((exitPriceEur - p.entryPriceEur) / p.entryPriceEur) * 100 * sign) : 0;
+      const retPct = p.entryPriceEur > 0 ? (((exitPriceEur - p.entryPriceEur) / p.entryPriceEur) * 100) : 0;
       ps.closed.unshift({ ...p, exitDate: todayIso, exitPriceEur, retPct, pnlEur: (p.investedEur || 0) * (retPct / 100), reason: "⚡ Auto-TP atins" });
       autoClosedCount++;
     } else remainingOpen.push(p);
@@ -259,13 +258,12 @@ function quickAddToPortfolioFromScreener(sym, name, dir, sDoy, eDoy, entryEur, t
   const ps = getPortfolioState();
   const slotEur = Math.round((ps.budgetEur / Math.max(1, ps.maxSlots)) * 100) / 100;
   const curEur = entryEur > 0 ? entryEur : getLivePriceEurForSym(sym);
-  const mult = dir === "short" ? (1 - avgTargetPct / 100) : (1 + avgTargetPct / 100);
-  const tpEur = targetEur > 0 ? targetEur : (curEur > 0 ? curEur * mult : 0);
+  const tpEur = targetEur > 0 ? targetEur : (curEur > 0 ? curEur * (1 + avgTargetPct / 100) : 0);
   if(ps.open.some(p => p.sym === sym) && !confirm(`${sym} este deja în portofoliu. Adaugi încă o tranșă?`)) return;
 
   ps.open.unshift({
     id: "pos_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-    sym, name: name || sym, dir: dir || "long", investedEur: slotEur,
+    sym, name: name || sym, dir: "long", investedEur: slotEur,
     entryDate: new Date().toISOString().slice(0, 10), endDate: doyToNextIsoDate(eDoy, sDoy),
     entryPriceEur: Number(curEur.toFixed(4)), targetPriceEur: Number(tpEur.toFixed(4)),
     targetPct: Number((avgTargetPct || 0).toFixed(2)), hitPct: Math.round(hitPct || 0), comment: "", sDoy, eDoy
@@ -282,8 +280,8 @@ function quickAddCurrentChartToPortfolio(){
   const curEur = (typeof getChartLatestPriceUsd === "function" ? getChartLatestPriceUsd() : 0) * (typeof getChartUsdToEurRate === "function" ? getChartUsdToEurRate() : 0.92);
   const m = (document.getElementById("recAvgPct")?.textContent || "0").match(/([+-]?\d+(\.\d+)?)%/);
   const avgTargetPct = m ? parseFloat(m[1]) : 8;
-  const tpEur = curEur * (st.dir === "short" ? (1 - avgTargetPct / 100) : (1 + avgTargetPct / 100));
-  quickAddToPortfolioFromScreener(st.sym, name, st.dir, st.sDoy, st.eDoy, curEur, tpEur, avgTargetPct, 85);
+  const tpEur = curEur * (1 + avgTargetPct / 100);
+  quickAddToPortfolioFromScreener(st.sym, name, "long", st.sDoy, st.eDoy, curEur, tpEur, avgTargetPct, 85);
 }
 
 function updatePortfolioSettings(){
@@ -303,7 +301,6 @@ function updatePortfolioSettings(){
 function addManualPortfolioPos(){
   const sym = (document.getElementById("pfNewSym")?.value || "").trim().toUpperCase();
   if(!sym){ alert("Introdu simbolul (ex: AAPL, NVDA)"); return; }
-  const dir = document.getElementById("pfNewDir")?.value || "long";
   const ps = getPortfolioState();
   const defAmt = Math.round((ps.budgetEur / Math.max(1, ps.maxSlots)) * 100) / 100;
   const amt = parseFloat(document.getElementById("pfNewAmt")?.value || String(defAmt)) || defAmt;
@@ -312,10 +309,10 @@ function addManualPortfolioPos(){
   const endDt = document.getElementById("pfNewEndDt")?.value || new Date(Date.now() + 45*86400000).toISOString().slice(0,10);
 
   ps.open.unshift({
-    id: "pos_" + Date.now(), sym, name: sym, dir, investedEur: amt,
+    id: "pos_" + Date.now(), sym, name: sym, dir: "long", investedEur: amt,
     entryDate: new Date().toISOString().slice(0, 10), endDate: endDt,
     entryPriceEur: entryP, targetPriceEur: tpP,
-    targetPct: entryP > 0 && tpP > 0 ? (((tpP - entryP) / entryP) * 100 * (dir === "short" ? -1 : 1)) : 0,
+    targetPct: entryP > 0 && tpP > 0 ? (((tpP - entryP) / entryP) * 100) : 0,
     hitPct: 0, comment: ""
   });
   savePortfolioState(ps);
@@ -346,12 +343,11 @@ function savePortfolioComment(posId, kind, rawVal){
 }
 function recalcTargetFromEntry(pos, newEntryEur){
   const oldEntry = Number(pos.entryPriceEur) || 0, oldTp = Number(pos.targetPriceEur) || 0;
-  const sign = pos.dir === "short" ? -1 : 1;
-  let pct = (oldEntry > 0 && oldTp > 0) ? (((oldTp - oldEntry) / oldEntry) * 100 * sign) : (Number(pos.targetPct) || 0);
+  let pct = (oldEntry > 0 && oldTp > 0) ? (((oldTp - oldEntry) / oldEntry) * 100) : (Number(pos.targetPct) || 0);
   pos.entryPriceEur = Number(newEntryEur.toFixed(4));
   if(pct !== 0){
     pos.targetPct = Number(pct.toFixed(4));
-    pos.targetPriceEur = Number((newEntryEur * (pos.dir === "short" ? (1 - pct / 100) : (1 + pct / 100))).toFixed(4));
+    pos.targetPriceEur = Number((newEntryEur * (1 + pct / 100)).toFixed(4));
   }
 }
 
@@ -359,7 +355,7 @@ function editOpenEntryPriceOnly(posId){
   const ps = getPortfolioState();
   const pos = ps.open.find(p => p.id === posId);
   if(!pos) return;
-  const pctInfo = pos.targetPct ? ` (Target TP: ${pos.dir === "short" ? "-" : "+"}${Math.abs(pos.targetPct).toFixed(2)}%)` : "";
+  const pctInfo = pos.targetPct ? ` (Target TP: +${Math.abs(pos.targetPct).toFixed(2)}%)` : "";
   const entryStr = prompt(`Preț real de cumpărare în EUR pentru ${pos.sym}${pctInfo}\nTarget TP se va recalcula automat:`, pos.entryPriceEur > 0 ? pos.entryPriceEur.toFixed(2) : "");
   if(entryStr === null) return;
   const newEntry = parseFloat(entryStr.replace(",", "."));
@@ -380,8 +376,7 @@ function editClosedPosition(posId){
   const newEntry = parseFloat(entryStr.replace(",", ".")), newExit = parseFloat(exitStr.replace(",", "."));
   if(!isNaN(newEntry) && newEntry > 0) c.entryPriceEur = newEntry;
   if(!isNaN(newExit) && newExit > 0) c.exitPriceEur = newExit;
-  const sign = c.dir === "short" ? -1 : 1;
-  c.retPct = c.entryPriceEur > 0 ? (((c.exitPriceEur - c.entryPriceEur) / c.entryPriceEur) * 100 * sign) : 0;
+  c.retPct = c.entryPriceEur > 0 ? (((c.exitPriceEur - c.entryPriceEur) / c.entryPriceEur) * 100) : 0;
   c.pnlEur = c.investedEur * (c.retPct / 100);
   savePortfolioState(ps);
   renderPortfolioView();
@@ -397,9 +392,8 @@ function closePortfolioPosition(posId){
   if(exitStr === null) return;
   const exitPriceEur = parseFloat(exitStr.replace(",", "."));
   if(isNaN(exitPriceEur) || exitPriceEur <= 0){ alert("Preț invalid."); return; }
-  const reason = prompt("Motiv închidere:", exitPriceEur >= pos.targetPriceEur && pos.dir === "long" ? "TP atins" : "End date") || "Manual";
-  const sign = pos.dir === "short" ? -1 : 1;
-  const retPct = pos.entryPriceEur > 0 ? (((exitPriceEur - pos.entryPriceEur) / pos.entryPriceEur) * 100 * sign) : 0;
+  const reason = prompt("Motiv închidere:", exitPriceEur >= pos.targetPriceEur ? "TP atins" : "End date") || "Manual";
+  const retPct = pos.entryPriceEur > 0 ? (((exitPriceEur - pos.entryPriceEur) / pos.entryPriceEur) * 100) : 0;
   ps.closed.unshift({ ...pos, exitDate: new Date().toISOString().slice(0, 10), exitPriceEur, retPct, pnlEur: pos.investedEur * (retPct / 100), reason });
   ps.open.splice(idx, 1);
   savePortfolioState(ps);
@@ -424,9 +418,9 @@ function deleteClosedPosition(posId){
 function expPortfolioCSV(){
   const ps = getPortfolioState();
   const rows = [
-    ["Status","Symbol","Direction","Invested EUR","Entry Date","End/Exit Date","Entry EUR","Target/Exit EUR","P&L %","P&L EUR","Note","Comentarii"].join(","),
-    ...ps.open.map(p => ["OPEN", p.sym, p.dir.toUpperCase(), p.investedEur.toFixed(2), p.entryDate, p.endDate, p.entryPriceEur.toFixed(2), p.targetPriceEur.toFixed(2), p.targetPct.toFixed(2)+"%", "", "Activ", `"${(p.comment||"").replace(/"/g,'""')}"`].join(",")),
-    ...ps.closed.map(c => ["CLOSED", c.sym, c.dir.toUpperCase(), c.investedEur.toFixed(2), c.entryDate, c.exitDate, c.entryPriceEur.toFixed(2), c.exitPriceEur.toFixed(2), c.retPct.toFixed(2)+"%", c.pnlEur.toFixed(2), `"${c.reason}"`, `"${(c.comment||"").replace(/"/g,'""')}"`].join(","))
+    ["Status","Symbol","Invested EUR","Entry Date","End/Exit Date","Entry EUR","Target/Exit EUR","P&L %","P&L EUR","Note","Comentarii"].join(","),
+    ...ps.open.map(p => ["OPEN", p.sym, p.investedEur.toFixed(2), p.entryDate, p.endDate, p.entryPriceEur.toFixed(2), p.targetPriceEur.toFixed(2), p.targetPct.toFixed(2)+"%", "", "Activ", `"${(p.comment||"").replace(/"/g,'""')}"`].join(",")),
+    ...ps.closed.map(c => ["CLOSED", c.sym, c.investedEur.toFixed(2), c.entryDate, c.exitDate, c.entryPriceEur.toFixed(2), c.exitPriceEur.toFixed(2), c.retPct.toFixed(2)+"%", c.pnlEur.toFixed(2), `"${c.reason}"`, `"${(c.comment||"").replace(/"/g,'""')}"`].join(","))
   ];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
@@ -446,11 +440,11 @@ function buildDaysProgressBarHtml(daysLeft, entryDate, endDate, compactMob){
   return `<div class="pf-pbar ${compactMob ? "pf-pbar-mob" : ""}" style="border-color:${borderCol}"><div class="pf-pbar-fill" style="width:${fillPct}%;background:${fillBg}"></div><span class="pf-pbar-lbl" style="color:${txtCol}">${label}</span></div>`;
 }
 
-function buildPriceTpProgressBarHtml(entryEur, curEur, tpEur, dir, compactMob){
+function buildPriceTpProgressBarHtml(entryEur, curEur, tpEur, compactMob){
   if(!tpEur || tpEur <= 0) return "—";
   const curStr = curEur > 0 ? curEur.toFixed(2) : "—", label = `${curStr} / ${tpEur.toFixed(2)} €`;
   if(!entryEur || entryEur <= 0 || !curEur || curEur <= 0) return `<div class="pf-pbar pf-pbar-tp ${compactMob ? "pf-pbar-mob" : ""}" style="border-color:#94a3b8"><div class="pf-pbar-fill" style="width:0%"></div><span class="pf-pbar-lbl" style="color:#334155">${label}</span></div>`;
-  const isBelow = dir === "short" ? (curEur > entryEur) : (curEur < entryEur);
+  const isBelow = curEur < entryEur;
   let fillPct = 0, fillBg = "#bbf7d0", borderCol = "#16a34a", txtCol = "#14532d";
   if(isBelow){
     fillPct = Math.min(100, Math.max(15, Math.round(Math.abs((curEur - entryEur) / entryEur) * 1000)));
@@ -489,9 +483,15 @@ function buildSlotRotationCalendarHtml(enrichedOpen, todayIso){
     const eIso = wEnd.toISOString().slice(0, 10);
     const lblStart = wStart.getDate() + " " + mNames[wStart.getMonth()];
     const lblEnd = wEnd.getDate() + " " + mNames[wEnd.getMonth()];
-    const items = enrichedOpen.filter(p => p.endDate && (w === 0 ? p.endDate <= eIso : (p.endDate >= sIso && p.endDate <= eIso)));
+    const items = enrichedOpen.filter(p => {
+      if(!p.endDate) return false;
+      if(w === 0) return p.endDate <= eIso;
+      if(w === 3) return p.endDate >= sIso;
+      return p.endDate >= sIso && p.endDate <= eIso;
+    });
     const cashEur = items.reduce((a, b) => a + (Number(b.investedEur) || 0), 0);
-    weeks.push({ w, label: `${lblStart} – ${lblEnd}`, items, cashEur });
+    const title = w === 3 ? `Săpt. 4+ (După ${lblStart})` : `Săpt. ${w + 1} (${lblStart} – ${lblEnd})`;
+    weeks.push({ w, title, items, cashEur });
   }
 
   const cardsHtml = weeks.map(wk => {
@@ -500,8 +500,8 @@ function buildSlotRotationCalendarHtml(enrichedOpen, todayIso){
     const symsTxt = cnt > 0
       ? wk.items.slice(0, 4).map(x => `${x.sym} (${x.endDate.slice(8)}.${x.endDate.slice(5,7)})`).join(", ") + (cnt > 4 ? ` +${cnt - 4}` : "")
       : "Nicio eliberare";
-    return `<div class="pf-wcard ${isSel ? "sel" : ""}" onclick="togglePfWeekFilter(${wk.w})" title="Click pentru a filtra pozițiile din această săptămână">` +
-      `<div class="pf-wcard-top"><span>Săpt. ${wk.w + 1} (${wk.label})</span><span>${cnt > 0 ? "🟢" : "⚪"} <b>${cnt}</b> slot${cnt === 1 ? "" : "uri"}</span></div>` +
+    return `<div class="pf-wcard ${isSel ? "sel" : ""}" onclick="togglePfWeekFilter(${wk.w})" title="Click pentru a filtra pozițiile din această perioadă">` +
+      `<div class="pf-wcard-top"><span>${wk.title}</span><span>${cnt > 0 ? "🟢" : "⚪"} <b>${cnt}</b> slot${cnt === 1 ? "" : "uri"}</span></div>` +
       `<div class="pf-wcard-cash">${wk.cashEur > 0 ? ("+" + wk.cashEur.toFixed(0) + " € cash") : "0 € cash"}</div>` +
       `<div class="pf-wcard-syms">${symsTxt}</div>` +
     `</div>`;
@@ -526,7 +526,7 @@ function buildSlotRotationCalendarHtml(enrichedOpen, todayIso){
 
   return `<div class="card" style="margin-bottom:10px;padding:9px 11px">` +
     `<div class="ch" style="margin-bottom:7px">` +
-      `<b style="color:#0f172a;font-size:12px">📅 Eliberare Sloturi &amp; Cash (Următoarele 28 zile)${pfSelectedWeekFilter !== -1 ? ` • Filtrat Săpt. ${pfSelectedWeekFilter + 1} <a href="#" onclick="event.preventDefault();togglePfWeekFilter(-1)" style="color:#e0483e;margin-left:6px">[Arată toate]</a>` : ""}</b>` +
+      `<b style="color:#0f172a;font-size:12px">📅 Eliberare Sloturi &amp; Cash (Toate pozițiile active)${pfSelectedWeekFilter !== -1 ? ` • Filtrat Săpt. ${pfSelectedWeekFilter === 3 ? "4+" : (pfSelectedWeekFilter + 1)} <a href="#" onclick="event.preventDefault();togglePfWeekFilter(-1)" style="color:#e0483e;margin-left:6px">[Arată toate]</a>` : ""}</b>` +
       `<button class="btn" style="padding:2px 8px;font-size:11px" onclick="togglePfMonthCalendar()">${pfShowMonthCal ? "▲ Ascunde Lista pe Zile" : "📆 Lista pe Zile"}</button>` +
     `</div>` +
     `<div class="pf-wgrid">${cardsHtml}</div>` +
@@ -548,12 +548,11 @@ function renderPortfolioView(){
   let unrealizedPnl = 0, dueCount = 0, tpHitCount = 0;
   const enrichedOpen = ps.open.map(p => {
     const curEur = getLivePriceEurForSym(p.sym) || p.entryPriceEur || 0;
-    const sign = p.dir === "short" ? -1 : 1;
-    const curPct = (p.entryPriceEur > 0 && curEur > 0) ? (((curEur - p.entryPriceEur) / p.entryPriceEur) * 100 * sign) : 0;
+    const curPct = (p.entryPriceEur > 0 && curEur > 0) ? (((curEur - p.entryPriceEur) / p.entryPriceEur) * 100) : 0;
     const curPnl = (p.investedEur || 0) * (curPct / 100);
     unrealizedPnl += curPnl;
     const isExpired = p.endDate && p.endDate <= todayIso;
-    const isTpHit = p.targetPriceEur > 0 && curEur > 0 && (p.dir === "long" ? curEur >= p.targetPriceEur : curEur <= p.targetPriceEur);
+    const isTpHit = p.targetPriceEur > 0 && curEur > 0 && curEur >= p.targetPriceEur;
     if(isExpired) dueCount++;
     if(isTpHit) tpHitCount++;
     const daysLeft = p.endDate ? Math.ceil((new Date(p.endDate) - new Date(todayIso)) / 86400000) : null;
@@ -565,7 +564,7 @@ function renderPortfolioView(){
     const baseDate = new Date(todayIso + "T00:00:00");
     const sIso = new Date(baseDate.getTime() + pfSelectedWeekFilter * 7 * 86400000).toISOString().slice(0, 10);
     const eIso = new Date(baseDate.getTime() + (pfSelectedWeekFilter * 7 + 6) * 86400000).toISOString().slice(0, 10);
-    visibleOpen = enrichedOpen.filter(p => p.endDate && (pfSelectedWeekFilter === 0 ? p.endDate <= eIso : (p.endDate >= sIso && p.endDate <= eIso)));
+    visibleOpen = enrichedOpen.filter(p => p.endDate && (pfSelectedWeekFilter === 0 ? p.endDate <= eIso : (pfSelectedWeekFilter === 3 ? p.endDate >= sIso : (p.endDate >= sIso && p.endDate <= eIso))));
   }
 
   const realizedPnl = ps.closed.reduce((a, b) => a + (Number(b.pnlEur) || 0), 0);
@@ -578,29 +577,29 @@ function renderPortfolioView(){
     ? `<div style="text-align:center;padding:12px;color:#64748b;font-size:12px">Nicio poziție în acest interval.</div>`
     : visibleOpen.map(p => {
         const stDot = p.isTpHit ? `<span style="background:#dcfce7;color:#166534;padding:1px 5px;border-radius:3px;font-weight:800;font-size:10px">🎯 TP</span>` : (p.isExpired ? `<span style="background:#fee2e2;color:#991b1b;padding:1px 5px;border-radius:3px;font-weight:800;font-size:10px">⏰ EXP</span>` : "");
-        const cUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
-        return `<div class="pf-mcard"><div class="pf-mcard-top"><div style="display:flex;align-items:center;gap:5px"><a href="${cUrl}" target="_blank" style="font-size:13.5px;font-weight:800;color:#009bb0;text-decoration:none">${p.sym}</a><span style="font-size:10px;font-weight:800;color:${p.dir==="long"?"#009bb0":"#e0483e"}">${p.dir.toUpperCase()}</span>${stDot}</div><div class="${p.curPnl>=0?"pos":"neg"}" style="font-size:11.5px"><b>${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</b></div></div><div class="pf-mcard-bars" onclick="editOpenEntryPriceOnly('${p.id}')">${buildDaysProgressBarHtml(p.daysLeft, p.entryDate, p.endDate, true)}${buildPriceTpProgressBarHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, true)}</div><div style="margin-bottom:5px"><input class="pf-cmt-inp-mob" type="text" value="${escapeHtmlAttr(p.comment || "")}" placeholder="Adaugă comentariu..." onchange="savePortfolioComment('${p.id}','open',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></div><div class="pf-mcard-actions"><button class="btn teal-solid" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button><button class="btn" style="color:#e0483e;flex:0.35" onclick="deleteOpenPosition('${p.id}')">✕</button></div></div>`;
+        const cUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=long`:""}`;
+        return `<div class="pf-mcard"><div class="pf-mcard-top"><div style="display:flex;align-items:center;gap:5px"><a href="${cUrl}" target="_blank" style="font-size:13.5px;font-weight:800;color:#009bb0;text-decoration:none">${p.sym}</a>${stDot}</div><div class="${p.curPnl>=0?"pos":"neg"}" style="font-size:11.5px"><b>${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</b></div></div><div class="pf-mcard-bars" onclick="editOpenEntryPriceOnly('${p.id}')">${buildDaysProgressBarHtml(p.daysLeft, p.entryDate, p.endDate, true)}${buildPriceTpProgressBarHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, true)}</div><div style="margin-bottom:5px"><input class="pf-cmt-inp-mob" type="text" value="${escapeHtmlAttr(p.comment || "")}" placeholder="Adaugă comentariu..." onchange="savePortfolioComment('${p.id}','open',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></div><div class="pf-mcard-actions"><button class="btn teal-solid" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button><button class="btn" style="color:#e0483e;flex:0.35" onclick="deleteOpenPosition('${p.id}')">✕</button></div></div>`;
       }).join("");
 
   const deskOpenHtml = visibleOpen.length === 0
-    ? `<tr><td colspan="14" style="text-align:center;padding:18px;color:#64748b">Nicio poziție activă în acest interval.</td></tr>`
+    ? `<tr><td colspan="13" style="text-align:center;padding:18px;color:#64748b">Nicio poziție activă în acest interval.</td></tr>`
     : visibleOpen.map(p => {
         const stBadge = p.isTpHit ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-weight:800">🎯 TP ATINS</span>` : (p.isExpired ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:4px;font-weight:800">⏰ EXPIRAT</span>` : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 6px;border-radius:4px;font-weight:700">⏳ În derulare</span>`);
-        const cUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
+        const cUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=long`:""}`;
         const entCell = `<span class="pf-edit-price" onclick="editOpenEntryPriceOnly('${p.id}')" title="Click pentru a modifica prețul real">${p.entryPriceEur > 0 ? p.entryPriceEur.toFixed(2) + " €" : "—"}</span>`;
         const cmtCell = `<td class="pf-cmt-cell" onclick="event.stopPropagation()"><input class="pf-cmt-inp" type="text" value="${escapeHtmlAttr(p.comment || "")}" placeholder="Scrie comentariu..." oninput="onPortfolioCommentInput(this,'#pfOpenTbl')" onblur="savePortfolioComment('${p.id}','open',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></td>`;
-        return `<tr><td style="text-align:left"><a href="${cUrl}" target="_blank" style="color:#009bb0;font-weight:800;text-decoration:none">${p.sym}</a></td><td style="text-align:left">${p.name}</td><td><b style="color:${p.dir==="long"?"#009bb0":"#e0483e"}">${p.dir.toUpperCase()}</b></td><td><b>${p.investedEur.toFixed(0)} €</b></td><td>${p.entryDate}</td><td><b>${p.endDate}</b></td><td style="text-align:center">${buildDaysProgressBarHtml(p.daysLeft, p.entryDate, p.endDate, false)}</td><td>${entCell}</td><td>${p.curEur > 0 ? p.curEur.toFixed(2) + " €" : "—"}</td><td style="text-align:center">${buildPriceTpProgressBarHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, false)}</td><td class="${p.curPnl>=0?"pos":"neg"}">${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</td><td>${stBadge}</td><td><button class="btn teal-solid" style="padding:3px 7px;font-size:11px" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button> <button class="btn" style="padding:3px 6px;font-size:11px;color:#e0483e" onclick="deleteOpenPosition('${p.id}')">✕</button></td>${cmtCell}</tr>`;
+        return `<tr><td style="text-align:left"><a href="${cUrl}" target="_blank" style="color:#009bb0;font-weight:800;text-decoration:none">${p.sym}</a></td><td style="text-align:left">${p.name}</td><td><b>${p.investedEur.toFixed(0)} €</b></td><td>${p.entryDate}</td><td><b>${p.endDate}</b></td><td style="text-align:center">${buildDaysProgressBarHtml(p.daysLeft, p.entryDate, p.endDate, false)}</td><td>${entCell}</td><td>${p.curEur > 0 ? p.curEur.toFixed(2) + " €" : "—"}</td><td style="text-align:center">${buildPriceTpProgressBarHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, false)}</td><td class="${p.curPnl>=0?"pos":"neg"}">${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</td><td>${stBadge}</td><td><button class="btn teal-solid" style="padding:3px 7px;font-size:11px" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button> <button class="btn" style="padding:3px 6px;font-size:11px;color:#e0483e" onclick="deleteOpenPosition('${p.id}')">✕</button></td>${cmtCell}</tr>`;
       }).join("");
 
   const mobClosedHtml = ps.closed.length === 0
     ? `<div style="text-align:center;padding:10px;color:#64748b;font-size:11.5px">Nicio tranzacție închisă încă.</div>`
-    : ps.closed.map(c => `<div class="pf-mcard"><div class="pf-mcard-top"><div><b style="font-size:13px">${c.sym}</b> <span style="font-size:10px;color:#64748b">${c.dir.toUpperCase()} • ${c.exitDate}</span></div><div class="${c.pnlEur>=0?"pos":"neg"}" style="font-size:12px"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}% (${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €)</b></div></div><div style="margin-bottom:5px"><input class="pf-cmt-inp-mob" type="text" value="${escapeHtmlAttr(c.comment || "")}" placeholder="Comentariu..." onchange="savePortfolioComment('${c.id}','closed',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></div><div class="pf-mcard-actions"><button class="btn" onclick="editClosedPosition('${c.id}')">✎ Preț</button><button class="btn" style="color:#94a3b8;flex:0.35" onclick="deleteClosedPosition('${c.id}')">🗑</button></div></div>`).join("");
+    : ps.closed.map(c => `<div class="pf-mcard"><div class="pf-mcard-top"><div><b style="font-size:13px">${c.sym}</b> <span style="font-size:10px;color:#64748b">${c.exitDate}</span></div><div class="${c.pnlEur>=0?"pos":"neg"}" style="font-size:12px"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}% (${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €)</b></div></div><div style="margin-bottom:5px"><input class="pf-cmt-inp-mob" type="text" value="${escapeHtmlAttr(c.comment || "")}" placeholder="Comentariu..." onchange="savePortfolioComment('${c.id}','closed',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></div><div class="pf-mcard-actions"><button class="btn" onclick="editClosedPosition('${c.id}')">✎ Preț</button><button class="btn" style="color:#94a3b8;flex:0.35" onclick="deleteClosedPosition('${c.id}')">🗑</button></div></div>`).join("");
 
   const deskClosedHtml = ps.closed.length === 0
-    ? `<tr><td colspan="12" style="text-align:center;padding:14px;color:#64748b">Nicio tranzacție închisă încă.</td></tr>`
+    ? `<tr><td colspan="11" style="text-align:center;padding:14px;color:#64748b">Nicio tranzacție închisă încă.</td></tr>`
     : ps.closed.map(c => {
         const cmtCell = `<td class="pf-cmt-cell" onclick="event.stopPropagation()"><input class="pf-cmt-inp" type="text" value="${escapeHtmlAttr(c.comment || "")}" placeholder="Scrie comentariu..." oninput="onPortfolioCommentInput(this,'#pfClosedTbl')" onblur="savePortfolioComment('${c.id}','closed',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></td>`;
-        return `<tr><td style="text-align:left"><b>${c.sym}</b></td><td>${c.dir.toUpperCase()}</td><td>${c.investedEur.toFixed(0)} €</td><td>${c.entryDate}</td><td>${c.exitDate}</td><td>${c.entryPriceEur.toFixed(2)} €</td><td>${c.exitPriceEur.toFixed(2)} €</td><td class="${c.retPct>=0?"pos":"neg"}"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}%</b></td><td class="${c.pnlEur>=0?"pos":"neg"}"><b>${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €</b></td><td>${c.reason}</td><td><button class="btn" style="padding:2px 5px;font-size:10px" onclick="editClosedPosition('${c.id}')">✎</button> <button class="btn" style="padding:2px 5px;font-size:10px;color:#94a3b8" onclick="deleteClosedPosition('${c.id}')">🗑</button></td>${cmtCell}</tr>`;
+        return `<tr><td style="text-align:left"><b>${c.sym}</b></td><td>${c.investedEur.toFixed(0)} €</td><td>${c.entryDate}</td><td>${c.exitDate}</td><td>${c.entryPriceEur.toFixed(2)} €</td><td>${c.exitPriceEur.toFixed(2)} €</td><td class="${c.retPct>=0?"pos":"neg"}"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}%</b></td><td class="${c.pnlEur>=0?"pos":"neg"}"><b>${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €</b></td><td>${c.reason}</td><td><button class="btn" style="padding:2px 5px;font-size:10px" onclick="editClosedPosition('${c.id}')">✎</button> <button class="btn" style="padding:2px 5px;font-size:10px;color:#94a3b8" onclick="deleteClosedPosition('${c.id}')">🗑</button></td>${cmtCell}</tr>`;
       }).join("");
 
   el.innerHTML = `
@@ -671,7 +670,6 @@ function renderPortfolioView(){
       </div>
       <div class="pf-add-box">
         <div class="sf-grp" style="width:85px"><label>Symbol</label><input id="pfNewSym" placeholder="NVDA"></div>
-        <div class="sf-grp" style="width:76px"><label>Dir</label><select id="pfNewDir"><option value="long">LONG</option><option value="short">SHORT</option></select></div>
         <div class="sf-grp" style="width:80px"><label>Sumă (€)</label><input type="number" id="pfNewAmt" value="${slotSizeEur.toFixed(0)}"></div>
         <div class="sf-grp" style="width:82px"><label>Intrare (€)</label><input type="number" id="pfNewEntryP" step="0.01" placeholder="Auto"></div>
         <div class="sf-grp" style="width:82px"><label>Target (€)</label><input type="number" id="pfNewTpP" step="0.01" placeholder="TP €"></div>
@@ -695,12 +693,12 @@ function renderPortfolioView(){
         <div class="pf-mob-sync-bar"><button class="btn ${hasGh ? "act" : ""}" style="padding:2px 7px;font-size:10.5px" onclick="${hasGh ? "manualSyncPortfolioNow(true)" : "setupPortfolioCloudSync()"}">${hasGh ? "🔄 Sync" : "☁️ Cloud"}</button><button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="setupPortfolioCloudSync()">⚙️</button></div>
       </div>
       <div class="pf-mob-cards">${mobOpenHtml}</div>
-      <div class="twrap pf-desk-tbl"><table id="pfOpenTbl"><thead><tr><th style="text-align:left">Symbol</th><th style="text-align:left">Companie</th><th>Dir</th><th>Sumă (€)</th><th>Data Intrare</th><th>End Date (Exit)</th><th style="text-align:center">Zile Rămase</th><th>Intrare (€)</th><th>Preț DB (€)</th><th style="text-align:center">Preț Actual / Target TP (€)</th><th>P&amp;L Est.</th><th>Status</th><th>Acțiune</th><th style="text-align:left">Comentarii</th></tr></thead><tbody>${deskOpenHtml}</tbody></table></div>
+      <div class="twrap pf-desk-tbl"><table id="pfOpenTbl"><thead><tr><th style="text-align:left">Symbol</th><th style="text-align:left">Companie</th><th>Sumă (€)</th><th>Data Intrare</th><th>End Date (Exit)</th><th style="text-align:center">Zile Rămase</th><th>Intrare (€)</th><th>Preț DB (€)</th><th style="text-align:center">Preț Actual / Target TP (€)</th><th>P&amp;L Est.</th><th>Status</th><th>Acțiune</th><th style="text-align:left">Comentarii</th></tr></thead><tbody>${deskOpenHtml}</tbody></table></div>
     </div>
     <div class="card">
       <div class="ch"><b style="color:#0f172a;font-size:12.5px">📜 Jurnal Închise (${ps.closed.length})</b><span>Apasă ✎ pentru prețul real</span></div>
       <div class="pf-mob-cards">${mobClosedHtml}</div>
-      <div class="twrap pf-desk-tbl"><table id="pfClosedTbl"><thead><tr><th style="text-align:left">Symbol</th><th>Dir</th><th>Sumă (€)</th><th>Intrare</th><th>Ieșire</th><th>Preț Intrare</th><th>Preț Ieșire</th><th>Randament %</th><th>Profit / Pierdere (€)</th><th>Motiv</th><th></th><th style="text-align:left">Comentarii</th></tr></thead><tbody>${deskClosedHtml}</tbody></table></div>
+      <div class="twrap pf-desk-tbl"><table id="pfClosedTbl"><thead><tr><th style="text-align:left">Symbol</th><th>Sumă (€)</th><th>Intrare</th><th>Ieșire</th><th>Preț Intrare</th><th>Preț Ieșire</th><th>Randament %</th><th>Profit / Pierdere (€)</th><th>Motiv</th><th></th><th style="text-align:left">Comentarii</th></tr></thead><tbody>${deskClosedHtml}</tbody></table></div>
     </div>
   </div>`;
 
