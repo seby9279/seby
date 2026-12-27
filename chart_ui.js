@@ -190,6 +190,9 @@ function setAllYrs(all){
   st.scrYrOffset = 0;
   st.selectedYrs = all ? new Set(st.availYrs) : new Set();
   st.activeChartCycle = all ? "all" : "custom";
+  st.chartExamYears = 99;
+  const sel = document.getElementById("chartExamYears");
+  if(sel) sel.value = "99";
   st.activeYearsSpan = st.availYrs.length;
   document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
   renderYearCheckboxes();
@@ -197,8 +200,10 @@ function setAllYrs(all){
 }
 function filterCycle(type){
   st.scrYrOffset = 0;
-  st.activeYearsSpan = st.availYrs.length;
-  const filtered = st.availYrs.filter(y=>{
+  const examYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+  const baseYrs = examYrs >= 99 ? [...st.availYrs] : st.availYrs.slice(-examYrs);
+  st.activeYearsSpan = baseYrs.length;
+  const filtered = baseYrs.filter(y=>{
     if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
     if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
     if(type==="mid")return y%4===2;if(type==="pre")return y%4===3;
