@@ -14,6 +14,7 @@ function saveStickyScreenerFilters(){
       maxDivPct: document.getElementById("scrMaxDivPct")?.value,
       combHitStrict: document.getElementById("scrCombHitStrict")?.value,
       minTargetAvg: document.getElementById("scrMinTargetAvg")?.value,
+      maxDropLimit: document.getElementById("scrMaxDropLimit")?.value,
       dataSrc: document.getElementById("scrDataSrc")?.value,
       acRec: document.getElementById("scrAcRec")?.value,
       acVol: document.getElementById("scrAcVol")?.value,
@@ -49,6 +50,7 @@ function restoreStickyScreenerFilters(){
     setVal("scrMaxDivPct", saved.maxDivPct);
     setVal("scrCombHitStrict", saved.combHitStrict);
     setVal("scrMinTargetAvg", saved.minTargetAvg);
+    setVal("scrMaxDropLimit", saved.maxDropLimit);
     setVal("scrDataSrc", saved.dataSrc);
     setVal("scrAcRec", saved.acRec);
     setVal("scrAcVol", saved.acVol);
@@ -223,7 +225,10 @@ function setupGithubToken(){
       </select>
     </span>
     <span><b>Min. Comb. Target (%):</b>
-      <input type="number" id="scrMinTargetAvg" value="7" step="0.5" placeholder="ex: 8" style="width:68px;padding:3px 6px;border:1px solid #0f766e;border-radius:4px;font-size:11.5px;font-weight:700;color:#0f766e" oninput="saveStickyScreenerFilters();renderScreenerTable()">
+      <input type="number" id="scrMinTargetAvg" value="7" step="0.5" placeholder="ex: 8" style="width:64px;padding:3px 6px;border:1px solid #0f766e;border-radius:4px;font-size:11.5px;font-weight:700;color:#0f766e" oninput="saveStickyScreenerFilters();renderScreenerTable()">
+    </span>
+    <span><b>Max Drop &lt;= (%):</b>
+      <input type="number" id="scrMaxDropLimit" value="" step="0.5" min="0" placeholder="ex: 8" style="width:64px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:700;color:#991b1b" oninput="saveStickyScreenerFilters();renderScreenerTable()">
     </span>
     <span><b>Max Results:</b>
       <select id="scrMaxResults" onchange="saveStickyScreenerFilters();st.scrPage=1;renderScreenerTable()">
