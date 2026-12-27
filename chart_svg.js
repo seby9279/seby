@@ -11,7 +11,8 @@ function buildSmoothPath(pts){
 }
 
 function show4YCurveEnabled(){
-  return !!document.getElementById("chkShow4yCurve")?.checked;
+  const chk = document.getElementById("chkShow4yCurve");
+  return !!(chk && chk.checked === true);
 }
 
 function renderHighlightSegment(ptsSx, kA, kB, xOf, pad, ph){
@@ -27,7 +28,12 @@ function renderHighlightSegment(ptsSx, kA, kB, xOf, pad, ph){
 
 function drawMain(sxArr, alArr, viewAnchor){
   const box=document.getElementById("mC"),tip=document.getElementById("tip");
-  const W=box.clientWidth||950,H=330,pad={l:42,r:16,t:16,b:28},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
+  if(!box) return;
+  const W=box.clientWidth||950;
+  const isMob = W < 540;
+  const H = isMob ? 300 : 330;
+  const pad = isMob ? {l:34,r:10,t:12,b:24} : {l:42,r:16,t:16,b:28};
+  const pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
   const anchor = (viewAnchor !== undefined && viewAnchor !== null) ? viewAnchor : 0;
   const show4Y = show4YCurveEnabled();
 
@@ -38,29 +44,29 @@ function drawMain(sxArr, alArr, viewAnchor){
 
   let g="",step=Math.max(1,Math.round((mx-mn)/6));
   for(let v=Math.ceil(mn/step)*step;v<=mx;v+=step){
-    const y=yOf(v);g+='<line x1="'+pad.l+'" y1="'+y+'" x2="'+(W-pad.r)+'" y2="'+y+'" stroke="#eef2f6"/><text x="'+(pad.l-6)+'" y="'+(y+3.5)+'" text-anchor="end" fill="#94a3b8" font-size="10">'+v.toFixed(0)+'</text>';
+    const y=yOf(v);g+='<line x1="'+pad.l+'" y1="'+y+'" x2="'+(W-pad.r)+'" y2="'+y+'" stroke="#eef2f6"/><text x="'+(pad.l-5)+'" y="'+(y+3.5)+'" text-anchor="end" fill="#94a3b8" font-size="'+(isMob?"9.5":"10")+'">'+v.toFixed(0)+'</text>';
   }
 
   let mTicks = "";
+  const mFontSize = isMob ? "8.8" : "10";
   for(let k=0; k<365; k++){
     const calDoy = (anchor + k) % 365;
     let rem = calDoy, mIdx = 0;
     while(mIdx < 11 && rem >= mDays[mIdx]){ rem -= mDays[mIdx]; mIdx++; }
-    if(rem === 0 && k < 350){
+    if(rem === 0 && k < 352){
       const x = xOf(k + 14);
-      mTicks += '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="middle" fill="#64748b" font-size="10">' + mNames[mIdx] + '</text>';
+      mTicks += '<text x="' + x + '" y="' + (H - 7) + '" text-anchor="middle" fill="#64748b" font-size="' + mFontSize + '">' + mNames[mIdx] + '</text>';
     }
   }
 
   const ptsSx=sxArr.map((v,i)=>[xOf(i),yOf(v)]);
-  const ptsAl=alArr.map((v,i)=>[xOf(i),yOf(v)]);
   const lineSx=buildSmoothPath(ptsSx);
-  const lineAl=show4Y ? buildSmoothPath(ptsAl) : "";
 
   const kStart = (st.sDoy - anchor + 365) % 365;
   const kEnd   = (st.eDoy - anchor + 365) % 365;
   const winLen = (st.eDoy - st.sDoy + 365) % 365;
   const hasSelection = !st.noSelection && (st.sDoy !== st.eDoy) && (winLen > 0);
+  const hasPendingStart = (st.touchStartDoy !== undefined && st.touchStartDoy !== null);
 
   const defsSvg = '<defs>' +
     '<linearGradient id="fullGradSx" x1="0" y1="0" x2="0" y2="1">' +
@@ -76,6 +82,15 @@ function drawMain(sxArr, alArr, viewAnchor){
     const fullAreaSx = lineSx + " L" + ptsSx[ptsSx.length - 1][0].toFixed(1) + "," + (pad.t + ph) + " L" + ptsSx[0][0].toFixed(1) + "," + (pad.t + ph) + " Z";
     baseCurveSvg = '<path d="' + fullAreaSx + '" fill="url(#fullGradSx)"/>' +
       '<path d="' + lineSx + '" fill="none" stroke="#009bb0" stroke-width="1.8"/>';
+    if(hasPendingStart){
+      const kPend = (st.touchStartDoy - anchor + 365) % 365;
+      const xp = xOf(kPend);
+      const yp = ptsSx[kPend] ? ptsSx[kPend][1] : (pad.t + ph / 2);
+      hi = '<line x1="'+xp+'" y1="'+pad.t+'" x2="'+xp+'" y2="'+(pad.t+ph)+'" stroke="#009bb0" stroke-width="2" stroke-dasharray="4,3"/>' +
+        '<circle cx="'+xp+'" cy="'+yp.toFixed(1)+'" r="5" fill="#009bb0" stroke="#fff" stroke-width="1.5"/>' +
+        '<rect x="'+Math.max(pad.l, Math.min(W - pad.r - 92, xp - 46)).toFixed(1)+'" y="'+(pad.t + 2)+'" width="92" height="17" rx="4" fill="#009bb0"/>' +
+        '<text x="'+Math.max(pad.l + 46, Math.min(W - pad.r - 46, xp)).toFixed(1)+'" y="'+(pad.t + 13.5)+'" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">Start: '+doyToStr(st.touchStartDoy)+'</text>';
+    }
   } else {
     baseCurveSvg = '<path d="' + lineSx + '" fill="none" stroke="#8ad2dc" stroke-width="1.5"/>';
     if(kEnd >= kStart){
@@ -90,53 +105,152 @@ function drawMain(sxArr, alArr, viewAnchor){
     }
   }
 
-  const alPathSvg = show4Y
-    ? '<path d="'+lineAl+'" fill="none" stroke="#4f46e5" stroke-width="1.4" stroke-opacity="0.82"/>'
-    : '';
+  let alPathSvg = "";
+  if(show4Y){
+    const ptsAl = alArr.map((v,i)=>[xOf(i),yOf(v)]);
+    const lineAl = buildSmoothPath(ptsAl);
+    alPathSvg = '<path d="'+lineAl+'" fill="none" stroke="#4f46e5" stroke-width="1.5" stroke-opacity="0.88"/>';
+  }
 
   box.innerHTML='<svg id="mSvg" width="'+W+'" height="'+H+'">'+defsSvg+g+mTicks+
     baseCurveSvg+
     alPathSvg+
     hi+'<line id="cL" x1="0" y1="'+pad.t+'" x2="0" y2="'+(pad.t+ph)+'" stroke="#64748b" stroke-dasharray="3,3" visibility="hidden"/></svg>';
-  box.appendChild(tip);
+  if(tip) box.appendChild(tip);
 
   const svg=document.getElementById("mSvg"),cL=document.getElementById("cL");
-  svg.onmousedown=e=>{
+
+  function clientXToDoy(clientX){
     const r=svg.getBoundingClientRect();
-    const k=Math.max(0,Math.min(364,Math.round(((e.clientX-r.left-pad.l)/pw)*364)));
-    const clickedDoy=(anchor + k) % 365;
+    const mxP=clientX-r.left;
+    const k=Math.max(0,Math.min(364,Math.round(((mxP-pad.l)/pw)*364)));
+    return { k, mxP, doy:(anchor + k) % 365 };
+  }
+
+  function showFloatingTip(k, mxP, labelText, isTouchLoupe){
+    cL.setAttribute("x1",xOf(k));cL.setAttribute("x2",xOf(k));cL.setAttribute("visibility","visible");
+    if(!tip) return;
+    tip.style.display="block";
+    if(isTouchLoupe){
+      tip.style.left=Math.min(W-185,Math.max(8,mxP-85))+"px";
+      tip.style.top="-14px";
+      tip.style.fontSize="12px";
+      tip.style.padding="5px 10px";
+      tip.style.background="#0f172a";
+      tip.style.boxShadow="0 4px 12px rgba(15,23,42,.35)";
+    } else {
+      tip.style.left=Math.min(W-170,Math.max(8,mxP+10))+"px";
+      tip.style.top="12px";
+      tip.style.fontSize="10.5px";
+      tip.style.padding="4px 8px";
+      tip.style.boxShadow="none";
+    }
+    tip.textContent=labelText;
+  }
+
+  function assignOrderedWindow(doyA, doyB){
+    if(doyB >= doyA){
+      st.sDoy = doyA;
+      st.eDoy = doyB;
+    } else if((doyA - doyB) > 180){
+      st.sDoy = doyA;
+      st.eDoy = doyB;
+    } else {
+      st.sDoy = doyB;
+      st.eDoy = doyA;
+    }
+  }
+
+  svg.onmousedown=e=>{
+    const { doy } = clientXToDoy(e.clientX);
+    st.touchStartDoy=null;
     st.drag=true;
     st.dragMoved=false;
-    st.anc=clickedDoy;
-    st.sDoy=clickedDoy;
-    st.eDoy=clickedDoy;
+    st.anc=doy;
+    st.sDoy=doy;
+    st.eDoy=doy;
     st.noSelection=true;
     drawMain(sxArr, alArr, anchor);
   };
   svg.onmousemove=e=>{
-    const r=svg.getBoundingClientRect(),mxP=e.clientX-r.left;
-    const k=Math.max(0,Math.min(364,Math.round(((mxP-pad.l)/pw)*364)));
-    const hoverDoy=(anchor + k) % 365;
-    cL.setAttribute("x1",xOf(k));cL.setAttribute("x2",xOf(k));cL.setAttribute("visibility","visible");
-    tip.style.display="block";tip.style.left=Math.min(W-180,Math.max(8,mxP+10))+"px";tip.style.top="14px";
-    tip.textContent=doyToStr(hoverDoy)+" | SX: "+sxArr[k].toFixed(2)+(show4Y ? (" | 4Y: "+alArr[k].toFixed(2)) : "");
+    const { k, mxP, doy: hoverDoy } = clientXToDoy(e.clientX);
+    showFloatingTip(k, mxP, doyToStr(hoverDoy)+" | SX: "+sxArr[k].toFixed(2)+(show4Y ? (" | 4Y: "+alArr[k].toFixed(2)) : ""), false);
     if(st.drag && hoverDoy !== st.anc){
       st.dragMoved=true;
       st.noSelection=false;
-      if(hoverDoy >= st.anc){
-        st.sDoy = st.anc;
-        st.eDoy = hoverDoy;
-      } else if((st.anc - hoverDoy) > 180){
-        st.sDoy = st.anc;
-        st.eDoy = hoverDoy;
+      assignOrderedWindow(st.anc, hoverDoy);
+      calc();
+    }
+  };
+  svg.onmouseleave=()=>{cL.setAttribute("visibility","hidden");if(tip)tip.style.display="none"};
+
+  // Mobil: Pas 1 = alegi si fixezi Start Date (cu lupa deasupra degetului); Pas 2 = alegi si fixezi End Date
+  let touchStep = 0; // 1 = ajustam start date, 2 = ajustam end date
+  let touchLiveDoy = 0;
+
+  svg.ontouchstart=e=>{
+    if(!e.touches || e.touches.length !== 1) return;
+    const { k, mxP, doy } = clientXToDoy(e.touches[0].clientX);
+    touchLiveDoy = doy;
+
+    if(st.touchStartDoy === undefined || st.touchStartDoy === null){
+      touchStep = 1;
+      st.noSelection = true;
+      showFloatingTip(k, mxP, "📍 Start: " + doyToStr(doy) + " (ridică pt. fixare)", true);
+    } else {
+      touchStep = 2;
+      if(doy !== st.touchStartDoy){
+        st.noSelection = false;
+        assignOrderedWindow(st.touchStartDoy, doy);
+        drawMain(sxArr, alArr, anchor);
+      }
+      const dLen = ((doy - st.touchStartDoy + 365) % 365) + 1;
+      showFloatingTip(k, mxP, doyToStr(st.touchStartDoy) + " → " + doyToStr(doy) + " (" + dLen + "d)", true);
+    }
+  };
+
+  svg.ontouchmove=e=>{
+    if(!e.touches || e.touches.length !== 1 || !touchStep) return;
+    if(e.cancelable) e.preventDefault();
+    const { k, mxP, doy } = clientXToDoy(e.touches[0].clientX);
+    touchLiveDoy = doy;
+
+    if(touchStep === 1){
+      showFloatingTip(k, mxP, "📍 Start: " + doyToStr(doy) + " (ridică pt. fixare)", true);
+    } else if(touchStep === 2){
+      if(doy !== st.touchStartDoy){
+        st.noSelection = false;
+        assignOrderedWindow(st.touchStartDoy, doy);
+        drawMain(sxArr, alArr, anchor);
+      }
+      const dLen = ((doy - st.touchStartDoy + 365) % 365) + 1;
+      showFloatingTip(k, mxP, doyToStr(st.touchStartDoy) + " → " + doyToStr(doy) + " (" + dLen + "d)", true);
+    }
+  };
+
+  svg.ontouchend=()=>{
+    cL.setAttribute("visibility","hidden");
+    if(tip) tip.style.display="none";
+    if(touchStep === 1){
+      st.touchStartDoy = touchLiveDoy;
+      st.noSelection = true;
+      touchStep = 0;
+      drawMain(sxArr, alArr, anchor);
+    } else if(touchStep === 2){
+      const startD = st.touchStartDoy;
+      st.touchStartDoy = null;
+      touchStep = 0;
+      if(touchLiveDoy !== startD){
+        st.noSelection = false;
+        assignOrderedWindow(startD, touchLiveDoy);
       } else {
-        st.sDoy = hoverDoy;
-        st.eDoy = st.anc;
+        st.noSelection = true;
+        st.sDoy = 0;
+        st.eDoy = 364;
       }
       calc();
     }
   };
-  svg.onmouseleave=()=>{cL.setAttribute("visibility","hidden");tip.style.display="none"};
 }
 
 window.onmouseup=()=>{
@@ -154,7 +268,7 @@ window.onmouseup=()=>{
 function renderLabeledBarChart(container, items, decimals, clickableMonths){
   if(!container) return;
   const W = container.clientWidth || 450;
-  const H = 155;
+  const H = 165;
   const pad = { l: 38, r: 10, t: 18, b: 22 };
   const pw = W - pad.l - pad.r;
   const ph = H - pad.t - pad.b;
@@ -196,7 +310,7 @@ function renderLabeledBarChart(container, items, decimals, clickableMonths){
 
     return '<g' + clickAttr + '>' +
       '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yRect.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hRect.toFixed(1) + '" fill="' + col + '" rx="1"/>' +
-      '<text x="' + cx.toFixed(1) + '" y="' + yTxt.toFixed(1) + '" text-anchor="middle" fill="' + (isPos ? "#0e7490" : "#b91c1c") + '" font-size="' + (items.length > 8 ? "8.8" : "9.5") + '" font-weight="700">' + pctTxt + '</text>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + yTxt.toFixed(1) + '" text-anchor="middle" fill="' + (isPos ? "#0e7490" : "#b91c1c") + '" font-size="' + (items.length > 8 ? "8.5" : "9.5") + '" font-weight="700">' + pctTxt + '</text>' +
       '<text x="' + cx.toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#64748b" font-size="9.5">' + it.label + '</text>' +
     '</g>';
   }).join("");
@@ -220,12 +334,13 @@ function drawOverviewBars(stats){
 
 function drawSub(trades){
   const cB=document.getElementById("cumC"),bB=document.getElementById("barC");
-  const cTitle = cB?.previousElementSibling;
-  const bTitle = bB?.previousElementSibling;
+  if(!cB || !bB) return;
+  const cTitle = cB.previousElementSibling;
+  const bTitle = bB.previousElementSibling;
   if(cTitle) cTitle.textContent = "Cumulative profit";
   if(bTitle) bTitle.textContent = "Individual returns";
 
-  const W=cB.clientWidth||450,H=155,pad={l:42,r:14,t:12,b:22},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
+  const W=cB.clientWidth||450,H=165,pad={l:42,r:14,t:16,b:22},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
   if(!trades.length){cB.innerHTML="";bB.innerHTML="";return}
   const show4Y = show4YCurveEnabled();
 
@@ -243,12 +358,14 @@ function drawSub(trades){
         yr: j === 1 ? String(t.yr).slice(2) : null,
         isStart: j === 1
       });
-      rawPtsAl.push({
-        v: baseAl * (1 + (dayPct * vf) / 100)
-      });
+      if(show4Y){
+        rawPtsAl.push({
+          v: baseAl * (1 + (dayPct * vf) / 100)
+        });
+      }
     }
     baseSx *= (1 + t.pct / 100);
-    baseAl *= (1 + (t.pct * vf) / 100);
+    if(show4Y) baseAl *= (1 + (t.pct * vf) / 100);
   });
 
   const totalPts = Math.max(1, rawPtsSx.length - 1);
@@ -258,10 +375,10 @@ function drawSub(trades){
     yr: p.yr,
     isStart: p.isStart
   }));
-  const ptsAl = rawPtsAl.map((p, idx) => ({
+  const ptsAl = show4Y ? rawPtsAl.map((p, idx) => ({
     x: pad.l + (idx / totalPts) * pw,
     v: p.v
-  }));
+  })) : [];
 
   const allV = show4Y ? [...ptsSx.map(p=>p.v), ...ptsAl.map(p=>p.v)] : ptsSx.map(p=>p.v);
   let mn=Math.min(...allV),mx=Math.max(...allV);
@@ -282,11 +399,11 @@ function drawSub(trades){
   ).join("");
 
   const pStrSx=ptsSx.map(p=>p.x.toFixed(1)+","+yC(p.v).toFixed(1)).join(" ");
-  const pStrAl=ptsAl.map(p=>p.x.toFixed(1)+","+yC(p.v).toFixed(1)).join(" ");
-
-  const cumAlSvg = show4Y
-    ? '<polyline fill="none" stroke="#4f46e5" stroke-width="1.35" stroke-opacity="0.88" points="'+pStrAl+'"/>'
-    : '';
+  let cumAlSvg = "";
+  if(show4Y && ptsAl.length){
+    const pStrAl=ptsAl.map(p=>p.x.toFixed(1)+","+yC(p.v).toFixed(1)).join(" ");
+    cumAlSvg = '<polyline fill="none" stroke="#4f46e5" stroke-width="1.35" stroke-opacity="0.88" points="'+pStrAl+'"/>';
+  }
 
   cB.innerHTML='<svg width="'+W+'" height="'+H+'">'+gC+zeroLineC+xLbl+
     '<polyline fill="none" stroke="#009bb0" stroke-width="1.65" points="'+pStrSx+'"/>'+
@@ -310,13 +427,32 @@ function drawSub(trades){
 
   const slotW=bPw/trades.length;
   const bw=Math.max(6,Math.min(72,slotW*0.72));
+  const pctFontSize = trades.length > 26 ? "7.2" : (trades.length > 16 ? "8.2" : "9.2");
+  const showAllPcts = slotW >= 22;
+
   const bars=trades.map((t,i)=>{
     const cx=pad.l+(i+0.5)*slotW;
+    const isPos = t.pct >= 0;
     const yVal=yB(t.pct);
-    const y0=t.pct>=0?yVal:zY;
+    const y0=isPos?yVal:zY;
     const h=Math.max(1.5,Math.abs(yVal-zY));
-    const lbl=i%stepLblB===0?'<text x="'+cx.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
-    return '<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+y0.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+(t.pct>=0?"#00a5bb":"#e0483e")+'" rx="0.5"/>'+lbl;
+    const lbl=i%stepLblB===0?'<text x="'+cx.toFixed(1)+'" y="'+(H-5)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
+
+    const pctTxt = (isPos ? "+" : "") + t.pct.toFixed(1) + "%";
+    const yPct = isPos
+      ? Math.max(11, y0 - 3)
+      : Math.min(H - 16, zY + h + 9);
+    const pctLbl = (showAllPcts || i % stepLblB === 0)
+      ? '<text x="'+cx.toFixed(1)+'" y="'+yPct.toFixed(1)+'" text-anchor="middle" fill="'+(isPos?"#0e7490":"#b91c1c")+'" font-size="'+pctFontSize+'" font-weight="700">'+pctTxt+'</text>'
+      : "";
+
+    return '<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+y0.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+(isPos?"#00a5bb":"#e0483e")+'" rx="0.5"/>'+pctLbl+lbl;
   }).join("");
   bB.innerHTML='<svg width="'+bW+'" height="'+H+'">'+gB+bars+'</svg>';
 }
+
+window.addEventListener("resize", function(){
+  if(typeof calc === "function" && typeof st !== "undefined" && st.availYrs && st.availYrs.length){
+    calc();
+  }
+});
