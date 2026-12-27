@@ -69,13 +69,13 @@ if("serviceWorker" in navigator){
 }
 </script>
 
-<script src="profiles.js?v=62"></script>
-<script src="sp500_a.js?v=62"></script>
-<script src="sp500_b.js?v=62"></script>
-<script src="ftse_intl.js?v=62"></script>
-<script src="eu600.js?v=62"></script>
-<script src="sp500_db.js?v=62"></script>
-<script src="eu600_db.js?v=62"></script>
+<script src="profiles.js?v=64"></script>
+<script src="sp500_a.js?v=64"></script>
+<script src="sp500_b.js?v=64"></script>
+<script src="ftse_intl.js?v=64"></script>
+<script src="eu600.js?v=64"></script>
+<script src="sp500_db.js?v=64"></script>
+<script src="eu600_db.js?v=64"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
@@ -103,23 +103,23 @@ window.ensureIntlDbLoaded = function(){
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=62"></script>
-<script src="ui_screener.js?v=62"></script>
-<script src="chart_ui.js?v=62"></script>
-<script src="chart_calc.js?v=62"></script>
-<script src="chart_draw.js?v=62"></script>
-<script src="screener_tbl.js?v=62"></script>
-<script src="screener_io.js?v=62"></script>
-<script src="portfolio_data.js?v=62"></script>
-<script src="portfolio.js?v=62"></script>
-<script src="app.js?v=62"></script>
+<script src="ui_chart.js?v=64"></script>
+<script src="ui_screener.js?v=64"></script>
+<script src="chart_ui.js?v=64"></script>
+<script src="chart_calc.js?v=64"></script>
+<script src="chart_draw.js?v=64"></script>
+<script src="screener_tbl.js?v=64"></script>
+<script src="screener_io.js?v=64"></script>
+<script src="portfolio_data.js?v=64"></script>
+<script src="portfolio.js?v=64"></script>
+<script src="app.js?v=64"></script>
 <script>
 (function(){
   if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
   if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
   const qp = new URLSearchParams(window.location.search);
-  const initView = qp.get("view") || "portfolio";
+  const initView = qp.get("view") || localStorage.getItem("seasonax_last_view_v1") || "portfolio";
   const initSym = qp.get("sym");
 
   if(initSym && typeof hydrateSymbolOnDemand === "function"){
