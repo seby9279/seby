@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seasonality">
 <link rel="manifest" href="manifest.json">
-<title>Screener — Seasonax Live</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+<title>Portfolio — Seasonax Live</title>
+<link rel="icon" href="icon-512.png">
 <style>
   #authGate{position:fixed;inset:0;background:#0f172a;display:flex;align-items:center;justify-content:center;z-index:9999;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
   .auth-card{background:#fff;padding:28px 24px;border-radius:8px;width:90%;max-width:340px;text-align:center;box-shadow:0 20px 40px rgba(0,0,0,.4)}
@@ -48,6 +48,9 @@ function checkAuth(){
   if(val === APP_SECRET){
     localStorage.setItem(AUTH_KEY, "1");
     unlockApp();
+    if(typeof window.scrollPortfolioToBottom === "function"){
+      setTimeout(window.scrollPortfolioToBottom, 200);
+    }
   } else {
     document.getElementById("authErr").style.display = "block";
   }
@@ -66,13 +69,13 @@ if("serviceWorker" in navigator){
 }
 </script>
 
-<script src="profiles.js?v=60"></script>
-<script src="sp500_a.js?v=60"></script>
-<script src="sp500_b.js?v=60"></script>
-<script src="ftse_intl.js?v=60"></script>
-<script src="eu600.js?v=60"></script>
-<script src="sp500_db.js?v=60"></script>
-<script src="eu600_db.js?v=60"></script>
+<script src="profiles.js?v=62"></script>
+<script src="sp500_a.js?v=62"></script>
+<script src="sp500_b.js?v=62"></script>
+<script src="ftse_intl.js?v=62"></script>
+<script src="eu600.js?v=62"></script>
+<script src="sp500_db.js?v=62"></script>
+<script src="eu600_db.js?v=62"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
@@ -100,23 +103,23 @@ window.ensureIntlDbLoaded = function(){
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=60"></script>
-<script src="ui_screener.js?v=60"></script>
-<script src="chart_ui.js?v=60"></script>
-<script src="chart_calc.js?v=60"></script>
-<script src="chart_draw.js?v=60"></script>
-<script src="screener_tbl.js?v=60"></script>
-<script src="screener_io.js?v=60"></script>
-<script src="portfolio_data.js?v=60"></script>
-<script src="portfolio.js?v=60"></script>
-<script src="app.js?v=60"></script>
+<script src="ui_chart.js?v=62"></script>
+<script src="ui_screener.js?v=62"></script>
+<script src="chart_ui.js?v=62"></script>
+<script src="chart_calc.js?v=62"></script>
+<script src="chart_draw.js?v=62"></script>
+<script src="screener_tbl.js?v=62"></script>
+<script src="screener_io.js?v=62"></script>
+<script src="portfolio_data.js?v=62"></script>
+<script src="portfolio.js?v=62"></script>
+<script src="app.js?v=62"></script>
 <script>
 (function(){
   if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
   if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
   const qp = new URLSearchParams(window.location.search);
-  const initView = qp.get("view") || localStorage.getItem("seasonax_last_view_v1") || "";
+  const initView = qp.get("view") || "portfolio";
   const initSym = qp.get("sym");
 
   if(initSym && typeof hydrateSymbolOnDemand === "function"){
@@ -124,8 +127,18 @@ window.ensureIntlDbLoaded = function(){
     hydrateSymbolOnDemand(initSym);
   }
 
+  window.scrollPortfolioToBottom = function(){
+    const pv = document.getElementById("portfolioView");
+    if(pv && pv.style.display !== "none"){
+      const targetY = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+      window.scrollTo({ top: targetY, behavior: "smooth" });
+    }
+  };
+
   if(!initSym && initView === "portfolio" && typeof switchView === "function"){
     switchView("portfolio");
+    setTimeout(window.scrollPortfolioToBottom, 250);
+    setTimeout(window.scrollPortfolioToBottom, 1300);
   }
 
   setTimeout(function(){
@@ -133,6 +146,7 @@ window.ensureIntlDbLoaded = function(){
       window.ensureIntlDbLoaded().then(function(){
         if(document.getElementById("portfolioView")?.style.display !== "none" && typeof renderPortfolioView === "function"){
           renderPortfolioView();
+          setTimeout(window.scrollPortfolioToBottom, 150);
         }
       });
     }
