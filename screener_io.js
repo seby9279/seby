@@ -205,19 +205,33 @@ function saveCacheLocal(){
 }
 
 function switchView(v){
-  document.getElementById("chartView").style.display=v==="chart"?"block":"none";
-  document.getElementById("screenerView").style.display=v==="screener"?"block":"none";
-  document.getElementById("tabChart").className="nav-tab"+(v==="chart"?" active":"");
-  document.getElementById("tabScreener").className="nav-tab"+(v==="screener"?" active":"");
+  const cv = document.getElementById("chartView");
+  const sv = document.getElementById("screenerView");
+  const pv = document.getElementById("portfolioView");
+  if(cv) cv.style.display = v === "chart" ? "block" : "none";
+  if(sv) sv.style.display = v === "screener" ? "block" : "none";
+  if(pv) pv.style.display = v === "portfolio" ? "block" : "none";
 
-  if(v==="screener"){
+  document.getElementById("tabChart").className = "nav-tab" + (v === "chart" ? " active" : "");
+  document.getElementById("tabScreener").className = "nav-tab" + (v === "screener" ? " active" : "");
+  const tp = document.getElementById("tabPortfolio");
+  if(tp) tp.className = "nav-tab" + (v === "portfolio" ? " active" : "");
+
+  if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
+
+  if(v === "portfolio" && typeof renderPortfolioView === "function"){
+    renderPortfolioView();
+    return;
+  }
+
+  if(v === "screener"){
     try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
     if((!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
       runScreener(false);
     }
   }
 
-  if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
+  if(v === "chart" && (!st.availYrs || !st.availYrs.length)){
     const chartCyc = st.activeChartCycle || "all";
     const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
     const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
