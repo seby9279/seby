@@ -344,7 +344,6 @@ function savePortfolioComment(posId, kind, rawVal){
   item.comment = String(rawVal || "");
   savePortfolioState(ps);
 }
-
 function recalcTargetFromEntry(pos, newEntryEur){
   const oldEntry = Number(pos.entryPriceEur) || 0, oldTp = Number(pos.targetPriceEur) || 0;
   const sign = pos.dir === "short" ? -1 : 1;
@@ -467,6 +466,73 @@ function buildPriceTpProgressBarHtml(entryEur, curEur, tpEur, dir, compactMob){
 function escapeHtmlAttr(str){
   return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+let pfSelectedWeekFilter = -1;
+let pfShowMonthCal = false;
+
+function togglePfWeekFilter(wIdx){
+  pfSelectedWeekFilter = (pfSelectedWeekFilter === wIdx) ? -1 : wIdx;
+  renderPortfolioView();
+}
+
+function togglePfMonthCalendar(){
+  pfShowMonthCal = !pfShowMonthCal;
+  renderPortfolioView();
+}
+
+function buildSlotRotationCalendarHtml(enrichedOpen, todayIso){
+  const baseDate = new Date(todayIso + "T00:00:00");
+  const weeks = [];
+  for(let w = 0; w < 4; w++){
+    const wStart = new Date(baseDate.getTime() + w * 7 * 86400000);
+    const wEnd = new Date(baseDate.getTime() + (w * 7 + 6) * 86400000);
+    const sIso = wStart.toISOString().slice(0, 10);
+    const eIso = wEnd.toISOString().slice(0, 10);
+    const lblStart = wStart.getDate() + " " + mNames[wStart.getMonth()];
+    const lblEnd = wEnd.getDate() + " " + mNames[wEnd.getMonth()];
+    const items = enrichedOpen.filter(p => p.endDate && (w === 0 ? p.endDate <= eIso : (p.endDate >= sIso && p.endDate <= eIso)));
+    const cashEur = items.reduce((a, b) => a + (Number(b.investedEur) || 0), 0);
+    weeks.push({ w, label: `${lblStart} – ${lblEnd}`, items, cashEur });
+  }
+
+  const cardsHtml = weeks.map(wk => {
+    const isSel = pfSelectedWeekFilter === wk.w;
+    const cnt = wk.items.length;
+    const symsTxt = cnt > 0
+      ? wk.items.slice(0, 4).map(x => `${x.sym} (${x.endDate.slice(8)}.${x.endDate.slice(5,7)})`).join(", ") + (cnt > 4 ? ` +${cnt - 4}` : "")
+      : "Nicio eliberare";
+    return `<div class="pf-wcard ${isSel ? "sel" : ""}" onclick="togglePfWeekFilter(${wk.w})" title="Click pentru a filtra pozițiile din această săptămână">` +
+      `<div class="pf-wcard-top"><span>Săpt. ${wk.w + 1} (${wk.label})</span><span>${cnt > 0 ? "🟢" : "⚪"} <b>${cnt}</b> slot${cnt === 1 ? "" : "uri"}</span></div>` +
+      `<div class="pf-wcard-cash">${wk.cashEur > 0 ? ("+" + wk.cashEur.toFixed(0) + " € cash") : "0 € cash"}</div>` +
+      `<div class="pf-wcard-syms">${symsTxt}</div>` +
+    `</div>`;
+  }).join("");
+
+  let monthCalHtml = "";
+  if(pfShowMonthCal){
+    const byDate = {};
+    enrichedOpen.forEach(p => { if(p.endDate){ if(!byDate[p.endDate]) byDate[p.endDate] = []; byDate[p.endDate].push(p); } });
+    const sortedDates = Object.keys(byDate).sort();
+    monthCalHtml = `<div class="pf-mcal-box">` +
+      (sortedDates.length === 0
+        ? `<div style="font-size:11px;color:#64748b">Nu există poziții active cu End Date setat.</div>`
+        : sortedDates.map(dt => {
+            const list = byDate[dt];
+            const sum = list.reduce((a, b) => a + (Number(b.investedEur) || 0), 0);
+            const badges = list.map(x => `<span style="background:#e6f7f9;color:#0e7490;border:1px solid #bae6fd;padding:1px 6px;border-radius:4px;font-weight:700;font-size:11px">${x.sym} (${(x.investedEur||0).toFixed(0)} €)</span>`).join(" ");
+            return `<div class="pf-mcal-row"><b style="color:#0f172a;min-width:85px">${dt}</b><div style="display:flex;gap:4px;flex-wrap:wrap;flex:1">${badges}</div><b style="color:#166534">+${sum.toFixed(0)} €</b></div>`;
+          }).join("")) +
+    `</div>`;
+  }
+
+  return `<div class="card" style="margin-bottom:10px;padding:9px 11px">` +
+    `<div class="ch" style="margin-bottom:7px">` +
+      `<b style="color:#0f172a;font-size:12px">📅 Eliberare Sloturi &amp; Cash (Următoarele 28 zile)${pfSelectedWeekFilter !== -1 ? ` • Filtrat Săpt. ${pfSelectedWeekFilter + 1} <a href="#" onclick="event.preventDefault();togglePfWeekFilter(-1)" style="color:#e0483e;margin-left:6px">[Arată toate]</a>` : ""}</b>` +
+      `<button class="btn" style="padding:2px 8px;font-size:11px" onclick="togglePfMonthCalendar()">${pfShowMonthCal ? "▲ Ascunde Lista pe Zile" : "📆 Lista pe Zile"}</button>` +
+    `</div>` +
+    `<div class="pf-wgrid">${cardsHtml}</div>` +
+    monthCalHtml +
+  `</div>`;
+}
 
 function renderPortfolioView(){
   const el = document.getElementById("portfolioView");
@@ -494,23 +560,31 @@ function renderPortfolioView(){
     return { ...p, curEur, curPct, curPnl, isExpired, isTpHit, daysLeft };
   });
 
+  let visibleOpen = enrichedOpen;
+  if(pfSelectedWeekFilter >= 0 && pfSelectedWeekFilter < 4){
+    const baseDate = new Date(todayIso + "T00:00:00");
+    const sIso = new Date(baseDate.getTime() + pfSelectedWeekFilter * 7 * 86400000).toISOString().slice(0, 10);
+    const eIso = new Date(baseDate.getTime() + (pfSelectedWeekFilter * 7 + 6) * 86400000).toISOString().slice(0, 10);
+    visibleOpen = enrichedOpen.filter(p => p.endDate && (pfSelectedWeekFilter === 0 ? p.endDate <= eIso : (p.endDate >= sIso && p.endDate <= eIso)));
+  }
+
   const realizedPnl = ps.closed.reduce((a, b) => a + (Number(b.pnlEur) || 0), 0);
   const netRealizedPnl = realizedPnl - (Math.max(0, realizedPnl - ps.taxFreeEur) * 0.26375);
   const closedWinRate = ps.closed.length ? Math.round((ps.closed.filter(c => c.pnlEur > 0).length / ps.closed.length) * 100) : 0;
   const ghCfg = getGithubSyncConfig();
   const hasGh = !!(ghCfg && ghCfg.repo && ghCfg.token);
 
-  const mobOpenHtml = enrichedOpen.length === 0
-    ? `<div style="text-align:center;padding:12px;color:#64748b;font-size:12px">Nu ai poziții active. Apasă <b>🔄 Sync</b> sau <b>+ Buy</b>!</div>`
-    : enrichedOpen.map(p => {
+  const mobOpenHtml = visibleOpen.length === 0
+    ? `<div style="text-align:center;padding:12px;color:#64748b;font-size:12px">Nicio poziție în acest interval.</div>`
+    : visibleOpen.map(p => {
         const stDot = p.isTpHit ? `<span style="background:#dcfce7;color:#166534;padding:1px 5px;border-radius:3px;font-weight:800;font-size:10px">🎯 TP</span>` : (p.isExpired ? `<span style="background:#fee2e2;color:#991b1b;padding:1px 5px;border-radius:3px;font-weight:800;font-size:10px">⏰ EXP</span>` : "");
         const cUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
         return `<div class="pf-mcard"><div class="pf-mcard-top"><div style="display:flex;align-items:center;gap:5px"><a href="${cUrl}" target="_blank" style="font-size:13.5px;font-weight:800;color:#009bb0;text-decoration:none">${p.sym}</a><span style="font-size:10px;font-weight:800;color:${p.dir==="long"?"#009bb0":"#e0483e"}">${p.dir.toUpperCase()}</span>${stDot}</div><div class="${p.curPnl>=0?"pos":"neg"}" style="font-size:11.5px"><b>${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</b></div></div><div class="pf-mcard-bars" onclick="editOpenEntryPriceOnly('${p.id}')">${buildDaysProgressBarHtml(p.daysLeft, p.entryDate, p.endDate, true)}${buildPriceTpProgressBarHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, true)}</div><div style="margin-bottom:5px"><input class="pf-cmt-inp-mob" type="text" value="${escapeHtmlAttr(p.comment || "")}" placeholder="Adaugă comentariu..." onchange="savePortfolioComment('${p.id}','open',this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"></div><div class="pf-mcard-actions"><button class="btn teal-solid" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button><button class="btn" style="color:#e0483e;flex:0.35" onclick="deleteOpenPosition('${p.id}')">✕</button></div></div>`;
       }).join("");
 
-  const deskOpenHtml = enrichedOpen.length === 0
-    ? `<tr><td colspan="14" style="text-align:center;padding:18px;color:#64748b">Nu ai poziții active. Apasă <b>+ Buy</b> pe orice companie din Screener sau din Seasonal Chart!</td></tr>`
-    : enrichedOpen.map(p => {
+  const deskOpenHtml = visibleOpen.length === 0
+    ? `<tr><td colspan="14" style="text-align:center;padding:18px;color:#64748b">Nicio poziție activă în acest interval.</td></tr>`
+    : visibleOpen.map(p => {
         const stBadge = p.isTpHit ? `<span style="background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-weight:800">🎯 TP ATINS</span>` : (p.isExpired ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:4px;font-weight:800">⏰ EXPIRAT</span>` : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 6px;border-radius:4px;font-weight:700">⏳ În derulare</span>`);
         const cUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
         const entCell = `<span class="pf-edit-price" onclick="editOpenEntryPriceOnly('${p.id}')" title="Click pentru a modifica prețul real">${p.entryPriceEur > 0 ? p.entryPriceEur.toFixed(2) + " €" : "—"}</span>`;
@@ -532,7 +606,16 @@ function renderPortfolioView(){
   el.innerHTML = `
   <style>
     .pf-wrap{max-width:1400px;margin:0 auto;padding:10px 12px}
-    .pf-kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+    .pf-kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px}
+    .pf-wgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+    .pf-wcard{background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:7px 9px;cursor:pointer;transition:all .15s}
+    .pf-wcard:hover{border-color:#009bb0;background:#f0fdfa}
+    .pf-wcard.sel{border:2px solid #009bb0;background:#e6f7f9}
+    .pf-wcard-top{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#475569;margin-bottom:2px}
+    .pf-wcard-cash{font-size:13.5px;font-weight:800;color:#0f766e;margin-bottom:2px}
+    .pf-wcard-syms{font-size:10.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .pf-mcal-box{margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;display:flex;flex-direction:column;gap:5px}
+    .pf-mcal-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;background:#f8fafc;border-radius:4px;font-size:11.5px}
     .pf-cfg-bar{background:#fff;border-bottom:1px solid #e2e8f0;padding:10px 16px;border-left:4px solid #0f766e}
     .pf-cfg-row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;justify-content:space-between}
     .pf-cfg-inputs{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
@@ -562,7 +645,7 @@ function renderPortfolioView(){
       .pf-desk-only,.pf-desk-tbl{display:none !important}
       .pf-mob-sync-bar{display:inline-flex !important;gap:4px;align-items:center}
       .pf-wrap{padding:6px 6px}
-      .pf-kpi-grid{grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+      .pf-kpi-grid,.pf-wgrid{grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
       .pf-kpi-grid .card{padding:7px 9px}
       .pf-mob-cards{display:block !important}
     }
@@ -604,9 +687,10 @@ function renderPortfolioView(){
       <div class="card"><div style="font-size:10px;color:#64748b;font-weight:700">PROFIT NET DE</div><div style="font-size:16px;font-weight:800;color:${realizedPnl>=0?"#0f766e":"#e0483e"};margin:1px 0">${(netRealizedPnl>=0?"+":"")+netRealizedPnl.toFixed(2)} €</div><div style="font-size:10.5px;color:#475569">Scutire: <b>${Math.max(0, ps.taxFreeEur - Math.max(0, realizedPnl)).toFixed(0)} €</b></div></div>
       <div class="card"><div style="font-size:10px;color:#64748b;font-weight:700">ÎNCHISE</div><div style="font-size:16px;font-weight:800;color:#4f46e5;margin:1px 0">${ps.closed.length} <span style="font-size:11px">(${closedWinRate}%)</span></div><div style="font-size:10.5px"><button class="btn" style="padding:1px 6px;font-size:10px" onclick="expPortfolioCSV()">⬇ CSV</button></div></div>
     </div>
+    ${buildSlotRotationCalendarHtml(enrichedOpen, todayIso)}
     <div class="card" style="margin-bottom:10px">
       <div class="ch">
-        <b style="color:#0f172a;font-size:12.5px">🟢 Active (${ps.open.length}/${ps.maxSlots})</b>
+        <b style="color:#0f172a;font-size:12.5px">🟢 Active (${visibleOpen.length}/${ps.maxSlots})</b>
         <span class="pf-desk-only">Click pe prețul de <b>Intrare (€)</b> pentru preț real • Cloud: ${hasGh ? "✅ " + ghCfg.repo : "⚠️ Local"}</span>
         <div class="pf-mob-sync-bar"><button class="btn ${hasGh ? "act" : ""}" style="padding:2px 7px;font-size:10.5px" onclick="${hasGh ? "manualSyncPortfolioNow(true)" : "setupPortfolioCloudSync()"}">${hasGh ? "🔄 Sync" : "☁️ Cloud"}</button><button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="setupPortfolioCloudSync()">⚙️</button></div>
       </div>
