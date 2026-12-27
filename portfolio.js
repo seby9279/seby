@@ -34,7 +34,7 @@ function savePortfolioState(ps){
 
 async function requestPhoneAlarmsPermission(){
   if(!("Notification" in window)){
-    alert("Browserul acestui telefon nu suportă notificări web directe. Folosește câmpul 'Canal Push (ntfy.sh)' de mai jos pentru alarme garantate pe telefon!");
+    alert("Browserul acestui telefon nu suportă notificări web directe. Folosește câmpul 'Push Telefon (ntfy.sh)' de mai jos pentru alarme garantate pe telefon!");
     return;
   }
   const perm = await Notification.requestPermission();
@@ -480,6 +480,7 @@ function renderPortfolioView(){
     .pf-mcard-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:11.5px;background:#f8fafc;padding:8px;border-radius:6px;margin:7px 0}
     .pf-mcard-actions{display:flex;gap:6px;margin-top:8px}
     .pf-mcard-actions .btn{flex:1;padding:7px 8px;font-size:12px;text-align:center}
+    .pf-foot-note{margin-top:12px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;color:#475569;text-align:center;line-height:1.4}
     @media(max-width:768px){
       .pf-wrap{padding:8px 8px}
       .pf-kpi-grid{grid-template-columns:1fr 1fr;gap:8px}
@@ -713,6 +714,10 @@ function renderPortfolioView(){
           </tbody>
         </table>
       </div>
+    </div>
+
+    <div class="pf-foot-note">
+      🔔 <b>Alarme push pe telefon:</b> Instalează aplicația gratuită <b>ntfy</b>, abonează-te la un topic unic (ex. <code>seby-alerts-92</code>), scrie-l sus în <b>Push Telefon (ntfy.sh)</b> și apasă <b>Activează Alarme</b>.
     </div>
   </div>
   `;
