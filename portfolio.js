@@ -617,7 +617,7 @@ function expPortfolioCSV(){
   a.click();
 }
 
-function buildDaysBatteryHtml(daysLeft, entryDate, endDate, fullWidth){
+function buildDaysProgressBarHtml(daysLeft, entryDate, endDate, compactMob){
   if(daysLeft === null || !endDate) return "—";
   let totalDays = 45;
   if(entryDate && endDate){
@@ -639,25 +639,27 @@ function buildDaysBatteryHtml(daysLeft, entryDate, endDate, fullWidth){
     borderCol = "#f59e0b";
     txtCol = "#92400e";
   }
-  const label = daysLeft < 0 ? `${daysLeft}d` : (daysLeft === 0 ? "AZI" : `${daysLeft}d`);
-  return `<div class="pf-bat-wrap ${fullWidth ? "pf-bat-full" : ""}" style="border-color:${borderCol}" title="Timp scurs: ${fillPct}% (${label} rămase până la ${endDate})">
-    <div class="pf-bat-fill" style="width:${fillPct}%;background:${fillBg}"></div>
-    <span class="pf-bat-lbl" style="color:${txtCol}">${label}</span>
-    <span class="pf-bat-cap" style="background:${borderCol}"></span>
+  const shortEnd = endDate.slice(5);
+  const label = compactMob
+    ? (daysLeft < 0 ? `${daysLeft}d` : (daysLeft === 0 ? "AZI" : `${daysLeft}d (${shortEnd})`))
+    : (daysLeft < 0 ? `${daysLeft}d` : (daysLeft === 0 ? "AZI" : `${daysLeft}d`));
+
+  return `<div class="pf-pbar ${compactMob ? "pf-pbar-mob" : ""}" style="border-color:${borderCol}" title="Timp scurs: ${fillPct}% • End Date: ${endDate}">
+    <div class="pf-pbar-fill" style="width:${fillPct}%;background:${fillBg}"></div>
+    <span class="pf-pbar-lbl" style="color:${txtCol}">${label}</span>
   </div>`;
 }
 
-function buildPriceTpBatteryHtml(entryEur, curEur, tpEur, dir, fullWidth){
+function buildPriceTpProgressBarHtml(entryEur, curEur, tpEur, dir, compactMob){
   if(!tpEur || tpEur <= 0) return "—";
   const curStr = curEur > 0 ? curEur.toFixed(2) : "—";
   const tpStr = tpEur.toFixed(2);
-  const label = `${curStr} € / ${tpStr} €`;
+  const label = `${curStr} / ${tpStr} €`;
 
   if(!entryEur || entryEur <= 0 || !curEur || curEur <= 0){
-    return `<div class="pf-bat-wrap pf-bat-tp ${fullWidth ? "pf-bat-full" : ""}" style="border-color:#94a3b8">
-      <div class="pf-bat-fill" style="width:0%;background:#e2e8f0"></div>
-      <span class="pf-bat-lbl" style="color:#334155">${label}</span>
-      <span class="pf-bat-cap" style="background:#94a3b8"></span>
+    return `<div class="pf-pbar pf-pbar-tp ${compactMob ? "pf-pbar-mob" : ""}" style="border-color:#94a3b8">
+      <div class="pf-pbar-fill" style="width:0%;background:#e2e8f0"></div>
+      <span class="pf-pbar-lbl" style="color:#334155">${label}</span>
     </div>`;
   }
 
@@ -682,10 +684,9 @@ function buildPriceTpBatteryHtml(entryEur, curEur, tpEur, dir, fullWidth){
     txtCol = "#14532d";
   }
 
-  return `<div class="pf-bat-wrap pf-bat-tp ${fullWidth ? "pf-bat-full" : ""}" style="border-color:${borderCol}" title="Intrare: ${entryEur.toFixed(2)} € • Actual: ${curStr} € • Target TP: ${tpStr} €">
-    <div class="pf-bat-fill" style="width:${fillPct}%;background:${fillBg}"></div>
-    <span class="pf-bat-lbl" style="color:${txtCol}">${label}</span>
-    <span class="pf-bat-cap" style="background:${borderCol}"></span>
+  return `<div class="pf-pbar pf-pbar-tp ${compactMob ? "pf-pbar-mob" : ""}" style="border-color:${borderCol}" title="Intrare: ${entryEur.toFixed(2)} € • Actual: ${curStr} € • Target TP: ${tpStr} €">
+    <div class="pf-pbar-fill" style="width:${fillPct}%;background:${fillBg}"></div>
+    <span class="pf-pbar-lbl" style="color:${txtCol}">${label}</span>
   </div>`;
 }
 
@@ -744,37 +745,37 @@ function renderPortfolioView(){
     .pf-add-box{display:flex;gap:6px;flex-wrap:wrap;align-items:end;background:#f8fafc;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px}
     .pf-mob-cards{display:none}
     .pf-desk-tbl{display:block}
-    .pf-mcard{background:#fff;border:1px solid #dfe4ec;border-radius:8px;padding:11px 12px;margin-bottom:9px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
-    .pf-mcard-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
-    .pf-mcard-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px;font-size:11.5px;background:#f8fafc;padding:8px;border-radius:6px;margin:7px 0;align-items:center}
-    .pf-mcard-actions{display:flex;gap:6px;margin-top:8px}
-    .pf-mcard-actions .btn{flex:1;padding:7px 8px;font-size:12px;text-align:center}
+    .pf-mcard{background:#fff;border:1px solid #dfe4ec;border-radius:6px;padding:7px 9px;margin-bottom:6px;box-shadow:0 1px 2px rgba(15,23,42,.03)}
+    .pf-mcard-top{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px}
+    .pf-mcard-bars{display:grid;grid-template-columns:0.85fr 1.15fr;gap:5px;margin-bottom:5px}
+    .pf-mcard-actions{display:flex;gap:5px}
+    .pf-mcard-actions .btn{flex:1;padding:4px 6px;font-size:11px;text-align:center}
     .pf-foot-note{margin-top:12px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;color:#475569;text-align:center;line-height:1.4}
 
-    .pf-bat-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:22px;background:#f1f5f9;border:1.5px solid #10b981;border-radius:5px;overflow:visible;padding:0 7px;vertical-align:middle}
-    .pf-bat-tp{min-width:138px}
-    .pf-bat-full{width:100%;display:flex}
-    .pf-bat-fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px 0 0 3px;transition:width .35s ease;z-index:1}
-    .pf-bat-lbl{position:relative;z-index:2;font-size:11px;font-weight:800;white-space:nowrap}
-    .pf-bat-cap{position:absolute;right:-4px;top:5px;bottom:5px;width:3px;border-radius:0 2px 2px 0}
+    .pf-pbar{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:56px;height:18px;background:#f1f5f9;border:1px solid #10b981;border-radius:4px;overflow:hidden;padding:0 6px;vertical-align:middle}
+    .pf-pbar-tp{min-width:126px}
+    .pf-pbar-mob{width:100%;min-width:0;height:16px;display:flex;border-radius:3px}
+    .pf-pbar-fill{position:absolute;left:0;top:0;bottom:0;transition:width .35s ease;z-index:1}
+    .pf-pbar-lbl{position:relative;z-index:2;font-size:10.5px;font-weight:800;white-space:nowrap;line-height:1}
 
     @media(max-width:768px){
-      .pf-wrap{padding:8px 8px}
-      .pf-kpi-grid{grid-template-columns:1fr 1fr;gap:8px}
-      .pf-cfg-bar{padding:10px 10px}
-      .pf-cfg-inputs{width:100%}
-      .pf-cfg-inputs .sf-grp{flex:1 1 30%;min-width:90px}
-      .pf-add-box{width:100%}
-      .pf-add-box .sf-grp{flex:1 1 45%;min-width:110px}
-      .pf-add-box .btn{width:100%;height:34px;font-size:13px}
+      .pf-wrap{padding:6px 6px}
+      .pf-kpi-grid{grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+      .pf-kpi-grid .card{padding:7px 9px}
+      .pf-cfg-bar{padding:8px 8px}
+      .pf-cfg-inputs{width:100%;gap:6px}
+      .pf-cfg-inputs .sf-grp{flex:1 1 30%;min-width:85px}
+      .pf-add-box{width:100%;padding:6px 8px}
+      .pf-add-box .sf-grp{flex:1 1 45%;min-width:105px}
+      .pf-add-box .btn{width:100%;height:30px;font-size:12px}
       .pf-desk-tbl{display:none !important}
       .pf-mob-cards{display:block !important}
     }
   </style>
 
-  <div class="scr-banner" style="background:linear-gradient(90deg,#0f766e,#009bb0);padding:14px 16px">
-    <h2 style="font-size:17px">💼 Portfolio &amp; Alarme (${ps.maxSlots} Slots × ${(100/Math.max(1,ps.maxSlots)).toFixed(1)}%)</h2>
-    <p style="font-size:11.5px">Sincronizat automat PC ↔ Telefon • Auto-Close la TP / End Date • Scutire DE: ${ps.taxFreeEur.toFixed(0)} €/an</p>
+  <div class="scr-banner" style="background:linear-gradient(90deg,#0f766e,#009bb0);padding:11px 14px">
+    <h2 style="font-size:16px">💼 Portfolio &amp; Alarme (${ps.maxSlots} Slots × ${(100/Math.max(1,ps.maxSlots)).toFixed(1)}%)</h2>
+    <p style="font-size:11px">Sincronizat PC ↔ Telefon • Auto-Close la TP / End Date • Scutire DE: ${ps.taxFreeEur.toFixed(0)} €/an</p>
   </div>
 
   <div class="pf-cfg-bar">
@@ -796,19 +797,19 @@ function renderPortfolioView(){
           <label>Push Telefon (ntfy.sh)</label>
           <input type="text" id="pfNtfyInp" value="${(ps.ntfyTopic||"").replace(/"/g,"&quot;")}" placeholder="ex: seby-alerts-92" onchange="updatePortfolioSettings()">
         </div>
-        <label style="display:inline-flex;align-items:center;gap:5px;background:#eef2ff;border:1px solid #c7d2fe;padding:6px 9px;border-radius:5px;font-size:11.5px;color:#3730a3;font-weight:700;cursor:pointer">
+        <label style="display:inline-flex;align-items:center;gap:5px;background:#eef2ff;border:1px solid #c7d2fe;padding:5px 8px;border-radius:5px;font-size:11px;color:#3730a3;font-weight:700;cursor:pointer">
           <input type="checkbox" id="pfAutoCloseChk" ${ps.autoClose ? "checked" : ""} onchange="updatePortfolioSettings()" style="accent-color:#4f46e5">
-          ⚡ Auto-Close TP/End
+          ⚡ Auto-Close
         </label>
-        <button class="btn ${notifGranted ? "act" : "teal-solid"}" style="padding:6px 10px;font-size:11.5px" onclick="${notifGranted ? "testPhoneAlarm()" : "requestPhoneAlarmsPermission()"}">
-          ${notifGranted ? "🔔 Test Alarmă" : "🔔 Activează Alarme"}
+        <button class="btn ${notifGranted ? "act" : "teal-solid"}" style="padding:5px 9px;font-size:11px" onclick="${notifGranted ? "testPhoneAlarm()" : "requestPhoneAlarmsPermission()"}">
+          ${notifGranted ? "🔔 Test Alarmă" : "🔔 Alarme"}
         </button>
         <div style="display:inline-flex;gap:4px;flex-wrap:wrap">
-          <button class="btn ${hasGh ? "act" : ""}" style="padding:6px 10px;font-size:11.5px" onclick="${hasGh ? "manualSyncPortfolioNow(false)" : "setupPortfolioCloudSync()"}" title="Sincronizează pozițiile între PC și Telefon">
-            ${hasGh ? "🔄 Sync PC↔Telefon" : "☁️ Conectează Cloud"}
+          <button class="btn ${hasGh ? "act" : ""}" style="padding:5px 9px;font-size:11px" onclick="${hasGh ? "manualSyncPortfolioNow(false)" : "setupPortfolioCloudSync()"}" title="Sincronizează pozițiile între PC și Telefon">
+            ${hasGh ? "🔄 Sync" : "☁️ Cloud"}
           </button>
-          ${hasGh ? `<button class="btn" style="padding:6px 8px;font-size:11.5px" onclick="manualSyncPortfolioNow(true)" title="Forțează încărcarea pozițiilor de pe PC/Cloud">⬇ Trage din Cloud</button>` : ""}
-          <button class="btn" style="padding:6px 8px;font-size:11.5px" onclick="setupPortfolioCloudSync()" title="Setează repo/token GitHub">⚙️</button>
+          ${hasGh ? `<button class="btn" style="padding:5px 7px;font-size:11px" onclick="manualSyncPortfolioNow(true)" title="Trage datele din Cloud">⬇ Pull</button>` : ""}
+          <button class="btn" style="padding:5px 7px;font-size:11px" onclick="setupPortfolioCloudSync()" title="Setează repo/token GitHub">⚙️</button>
         </div>
       </div>
 
@@ -827,67 +828,60 @@ function renderPortfolioView(){
   <div class="pf-wrap">
     <div class="pf-kpi-grid">
       <div class="card">
-        <div style="font-size:10.5px;color:#64748b;font-weight:700">SLOTURI (${slotSizeEur.toFixed(0)} € / buc)</div>
-        <div style="font-size:18px;font-weight:800;color:#0f172a;margin:2px 0">${ps.open.length} / ${ps.maxSlots} <span style="font-size:11.5px;color:#009bb0">(${freeSlots} libere)</span></div>
-        <div style="font-size:11px;color:#475569">Cash liber: <b style="color:#166534">${freeCash.toFixed(0)} €</b></div>
+        <div style="font-size:10px;color:#64748b;font-weight:700">SLOTURI (${slotSizeEur.toFixed(0)} €)</div>
+        <div style="font-size:16px;font-weight:800;color:#0f172a;margin:1px 0">${ps.open.length}/${ps.maxSlots} <span style="font-size:11px;color:#009bb0">(${freeSlots} lib.)</span></div>
+        <div style="font-size:10.5px;color:#475569">Cash: <b style="color:#166534">${freeCash.toFixed(0)} €</b></div>
       </div>
       <div class="card">
-        <div style="font-size:10.5px;color:#64748b;font-weight:700">P&amp;L DESCHIS</div>
-        <div style="font-size:18px;font-weight:800;color:${unrealizedPnl>=0?"#009bb0":"#e0483e"};margin:2px 0">${(unrealizedPnl>=0?"+":"")+unrealizedPnl.toFixed(2)} €</div>
-        <div style="font-size:11px;color:#475569">TP: <b style="color:#166534">${tpHitCount}</b> • Expirate: <b style="color:#e0483e">${dueCount}</b></div>
+        <div style="font-size:10px;color:#64748b;font-weight:700">P&amp;L DESCHIS</div>
+        <div style="font-size:16px;font-weight:800;color:${unrealizedPnl>=0?"#009bb0":"#e0483e"};margin:1px 0">${(unrealizedPnl>=0?"+":"")+unrealizedPnl.toFixed(2)} €</div>
+        <div style="font-size:10.5px;color:#475569">TP: <b style="color:#166534">${tpHitCount}</b> • Exp: <b style="color:#e0483e">${dueCount}</b></div>
       </div>
       <div class="card">
-        <div style="font-size:10.5px;color:#64748b;font-weight:700">PROFIT REALIZAT (NET DE)</div>
-        <div style="font-size:18px;font-weight:800;color:${realizedPnl>=0?"#0f766e":"#e0483e"};margin:2px 0">${(netRealizedPnl>=0?"+":"")+netRealizedPnl.toFixed(2)} €</div>
-        <div style="font-size:11px;color:#475569">Scutire rămasă: <b>${Math.max(0, ps.taxFreeEur - Math.max(0, realizedPnl)).toFixed(0)} €</b></div>
+        <div style="font-size:10px;color:#64748b;font-weight:700">PROFIT NET DE</div>
+        <div style="font-size:16px;font-weight:800;color:${realizedPnl>=0?"#0f766e":"#e0483e"};margin:1px 0">${(netRealizedPnl>=0?"+":"")+netRealizedPnl.toFixed(2)} €</div>
+        <div style="font-size:10.5px;color:#475569">Scutire: <b>${Math.max(0, ps.taxFreeEur - Math.max(0, realizedPnl)).toFixed(0)} €</b></div>
       </div>
       <div class="card">
-        <div style="font-size:10.5px;color:#64748b;font-weight:700">TRADES ÎNCHISE</div>
-        <div style="font-size:18px;font-weight:800;color:#4f46e5;margin:2px 0">${ps.closed.length} <span style="font-size:11.5px">(${closedWinRate}% Win)</span></div>
-        <div style="font-size:11px"><button class="btn" style="padding:2px 7px;font-size:10.5px" onclick="expPortfolioCSV()">⬇ Export CSV</button></div>
+        <div style="font-size:10px;color:#64748b;font-weight:700">ÎNCHISE</div>
+        <div style="font-size:16px;font-weight:800;color:#4f46e5;margin:1px 0">${ps.closed.length} <span style="font-size:11px">(${closedWinRate}%)</span></div>
+        <div style="font-size:10.5px"><button class="btn" style="padding:1px 6px;font-size:10px" onclick="expPortfolioCSV()">⬇ CSV</button></div>
       </div>
     </div>
 
-    <div class="card" style="margin-bottom:12px">
-      <div class="ch"><b style="color:#0f172a;font-size:13px">🟢 Poziții Active (${ps.open.length} / ${ps.maxSlots})</b><span>Cloud: ${hasGh ? "✅ Conectat (" + ghCfg.repo + ")" : "⚠️ Doar local"}</span></div>
+    <div class="card" style="margin-bottom:10px">
+      <div class="ch"><b style="color:#0f172a;font-size:12.5px">🟢 Active (${ps.open.length}/${ps.maxSlots})</b><span>Cloud: ${hasGh ? "✅ " + ghCfg.repo : "⚠️ Local"}</span></div>
 
       <div class="pf-mob-cards">
-        ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:16px;color:#64748b">Nu ai poziții active. Apasă <b>⬇ Trage din Cloud</b> sau <b>+ Buy</b>!</div>` :
+        ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:12px;color:#64748b;font-size:12px">Nu ai poziții active. Apasă <b>⬇ Pull</b> sau <b>+ Buy</b>!</div>` :
         enrichedOpen.map(p => {
-          const statusBadge = p.isTpHit
-            ? `<span style="background:#dcfce7;color:#166534;padding:2px 7px;border-radius:4px;font-weight:800;font-size:11px">🎯 TP ATINS</span>`
+          const statusDot = p.isTpHit
+            ? `<span style="background:#dcfce7;color:#166534;padding:1px 5px;border-radius:3px;font-weight:800;font-size:10px">🎯 TP</span>`
             : (p.isExpired
-              ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 7px;border-radius:4px;font-weight:800;font-size:11px">⏰ EXPIRAT</span>`
-              : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 7px;border-radius:4px;font-weight:700;font-size:11px">⏳ În derulare</span>`);
+              ? `<span style="background:#fee2e2;color:#991b1b;padding:1px 5px;border-radius:3px;font-weight:800;font-size:10px">⏰ EXP</span>`
+              : ``);
           const chartUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
-          const daysBat = buildDaysBatteryHtml(p.daysLeft, p.entryDate, p.endDate, true);
-          const tpBat = buildPriceTpBatteryHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, true);
+          const daysBar = buildDaysProgressBarHtml(p.daysLeft, p.entryDate, p.endDate, true);
+          const tpBar = buildPriceTpProgressBarHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, true);
           return `<div class="pf-mcard">
             <div class="pf-mcard-top">
-              <div>
-                <a href="${chartUrl}" target="_blank" style="font-size:16px;font-weight:800;color:#009bb0;text-decoration:none">${p.sym}</a>
-                <span style="font-size:11px;font-weight:800;margin-left:5px;color:${p.dir==="long"?"#009bb0":"#e0483e"}">${p.dir.toUpperCase()}</span>
-                <div style="font-size:11px;color:#64748b">${p.name}</div>
+              <div style="display:flex;align-items:center;gap:5px;min-width:0">
+                <a href="${chartUrl}" target="_blank" style="font-size:13.5px;font-weight:800;color:#009bb0;text-decoration:none">${p.sym}</a>
+                <span style="font-size:10px;font-weight:800;color:${p.dir==="long"?"#009bb0":"#e0483e"}">${p.dir.toUpperCase()}</span>
+                ${statusDot}
               </div>
-              <div style="text-align:right">
-                ${statusBadge}
-                <div class="${p.curPnl>=0?"pos":"neg"}" style="font-size:13px;margin-top:3px"><b>${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</b></div>
+              <div class="${p.curPnl>=0?"pos":"neg"}" style="font-size:11.5px;white-space:nowrap">
+                <b>${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</b>
               </div>
             </div>
-            <div class="pf-mcard-grid">
-              <div>Sumă: <b>${p.investedEur.toFixed(0)} €</b></div>
-              <div>Intrare: <b>${p.entryPriceEur > 0 ? p.entryPriceEur.toFixed(2) + " €" : "—"}</b></div>
-              <div>End Date: <b>${p.endDate}</b></div>
-              <div>Zile Rămase: ${daysBat}</div>
-              <div style="grid-column:1 / -1">
-                <div style="font-size:10.5px;color:#64748b;margin-bottom:3px">Preț Actual / Target TP:</div>
-                ${tpBat}
-              </div>
+            <div class="pf-mcard-bars">
+              ${daysBar}
+              ${tpBar}
             </div>
             <div class="pf-mcard-actions">
               <button class="btn teal-solid" onclick="closePortfolioPosition('${p.id}')">✔ Vinde</button>
-              <button class="btn" onclick="editOpenPosition('${p.id}')">✎ Edit</button>
-              <button class="btn" style="color:#e0483e;flex:0.4" onclick="deleteOpenPosition('${p.id}')">✕</button>
+              <button class="btn" style="flex:0.45" onclick="editOpenPosition('${p.id}')">✎</button>
+              <button class="btn" style="color:#e0483e;flex:0.35" onclick="deleteOpenPosition('${p.id}')">✕</button>
             </div>
           </div>`;
         }).join("")}
@@ -920,8 +914,8 @@ function renderPortfolioView(){
                 : (p.isExpired
                   ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:4px;font-weight:800">⏰ EXPIRAT</span>`
                   : `<span style="background:#e0f2fe;color:#0369a1;padding:2px 6px;border-radius:4px;font-weight:700">⏳ În derulare</span>`);
-              const daysBat = buildDaysBatteryHtml(p.daysLeft, p.entryDate, p.endDate, false);
-              const tpBat = buildPriceTpBatteryHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, false);
+              const daysBar = buildDaysProgressBarHtml(p.daysLeft, p.entryDate, p.endDate, false);
+              const tpBar = buildPriceTpProgressBarHtml(p.entryPriceEur, p.curEur, p.targetPriceEur, p.dir, false);
               const chartUrl = `?sym=${encodeURIComponent(p.sym)}${p.sDoy!==undefined?`&s=${p.sDoy}&e=${p.eDoy}&dir=${p.dir}`:""}`;
               return `<tr>
                 <td style="text-align:left"><a href="${chartUrl}" target="_blank" style="color:#009bb0;font-weight:800;text-decoration:none">${p.sym}</a></td>
@@ -930,10 +924,10 @@ function renderPortfolioView(){
                 <td><b>${p.investedEur.toFixed(0)} €</b></td>
                 <td>${p.entryDate}</td>
                 <td><b>${p.endDate}</b></td>
-                <td style="text-align:center">${daysBat}</td>
+                <td style="text-align:center">${daysBar}</td>
                 <td>${p.entryPriceEur > 0 ? p.entryPriceEur.toFixed(2) + " €" : "—"}</td>
                 <td>${p.curEur > 0 ? p.curEur.toFixed(2) + " €" : "—"}</td>
-                <td style="text-align:center">${tpBat}</td>
+                <td style="text-align:center">${tpBar}</td>
                 <td class="${p.curPnl>=0?"pos":"neg"}">${(p.curPct>=0?"+":"")+p.curPct.toFixed(2)}% (${(p.curPnl>=0?"+":"")+p.curPnl.toFixed(1)} €)</td>
                 <td>${statusBadge}</td>
                 <td>
@@ -949,19 +943,18 @@ function renderPortfolioView(){
     </div>
 
     <div class="card">
-      <div class="ch"><b style="color:#0f172a;font-size:13px">📜 Jurnal Tranzacții Închise (${ps.closed.length})</b><span>Apasă ✎ pentru a corecta prețul real de pe finanzen.net zero</span></div>
+      <div class="ch"><b style="color:#0f172a;font-size:12.5px">📜 Jurnal Închise (${ps.closed.length})</b><span>Apasă ✎ pentru prețul real</span></div>
 
       <div class="pf-mob-cards">
-        ${ps.closed.length === 0 ? `<div style="text-align:center;padding:12px;color:#64748b">Nicio tranzacție închisă încă.</div>` :
+        ${ps.closed.length === 0 ? `<div style="text-align:center;padding:10px;color:#64748b;font-size:11.5px">Nicio tranzacție închisă încă.</div>` :
         ps.closed.map(c => `<div class="pf-mcard">
           <div class="pf-mcard-top">
-            <div><b style="font-size:15px">${c.sym}</b> <span style="font-size:11px;color:#64748b">(${c.dir.toUpperCase()} • ${c.investedEur.toFixed(0)} €)</span></div>
-            <div class="${c.pnlEur>=0?"pos":"neg"}" style="font-size:13.5px"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}% (${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €)</b></div>
+            <div><b style="font-size:13px">${c.sym}</b> <span style="font-size:10px;color:#64748b">${c.dir.toUpperCase()} • ${c.exitDate}</span></div>
+            <div class="${c.pnlEur>=0?"pos":"neg"}" style="font-size:12px"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}% (${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €)</b></div>
           </div>
-          <div style="font-size:11px;color:#475569">${c.entryDate} → ${c.exitDate} • ${c.entryPriceEur.toFixed(2)} € → ${c.exitPriceEur.toFixed(2)} € • <b>${c.reason}</b></div>
           <div class="pf-mcard-actions">
-            <button class="btn" onclick="editClosedPosition('${c.id}')">✎ Corectează Preț</button>
-            <button class="btn" style="color:#94a3b8;flex:0.4" onclick="deleteClosedPosition('${c.id}')">🗑</button>
+            <button class="btn" onclick="editClosedPosition('${c.id}')">✎ Preț</button>
+            <button class="btn" style="color:#94a3b8;flex:0.35" onclick="deleteClosedPosition('${c.id}')">🗑</button>
           </div>
         </div>`).join("")}
       </div>
@@ -994,27 +987,4 @@ function renderPortfolioView(){
               <td>${c.entryPriceEur.toFixed(2)} €</td>
               <td>${c.exitPriceEur.toFixed(2)} €</td>
               <td class="${c.retPct>=0?"pos":"neg"}"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}%</b></td>
-              <td class="${c.pnlEur>=0?"pos":"neg"}"><b>${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €</b></td>
-              <td>${c.reason}</td>
-              <td>
-                <button class="btn" style="padding:2px 5px;font-size:10px" onclick="editClosedPosition('${c.id}')" title="Editează">✎</button>
-                <button class="btn" style="padding:2px 5px;font-size:10px;color:#94a3b8" onclick="deleteClosedPosition('${c.id}')" title="Șterge">🗑</button>
-              </td>
-            </tr>`).join("")}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="pf-foot-note">
-      🔔 <b>Alarme push pe telefon:</b> Instalează aplicația gratuită <b>ntfy</b>, abonează-te la un topic unic (ex. <code>seby-alerts-92</code>), scrie-l sus în <b>Push Telefon (ntfy.sh)</b> și apasă <b>Activează Alarme</b>.
-    </div>
-  </div>
-  `;
-}
-
-setTimeout(async () => {
-  await pullPortfolioFromGithub(false);
-  runAutoCloseCheck();
-  updatePortfolioTabBadge();
-}, 900);
+              <td class="${c.pnlEur>=0?"pos":"neg"}"><b>${(c.pnlEur>=0?"
