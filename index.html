@@ -54,13 +54,13 @@ if(localStorage.getItem(AUTH_KEY) === "1"){
 window.DAILY_DB_VER = new Date().toISOString().slice(0, 10);
 </script>
 
-<script src="profiles.js?v=55"></script>
-<script src="sp500_a.js?v=55"></script>
-<script src="sp500_b.js?v=55"></script>
-<script src="ftse_intl.js?v=55"></script>
-<script src="eu600.js?v=55"></script>
-<script src="sp500_db.js?v=55"></script>
-<script src="eu600_db.js?v=55"></script>
+<script src="profiles.js?v=56"></script>
+<script src="sp500_a.js?v=56"></script>
+<script src="sp500_b.js?v=56"></script>
+<script src="ftse_intl.js?v=56"></script>
+<script src="eu600.js?v=56"></script>
+<script src="sp500_db.js?v=56"></script>
+<script src="eu600_db.js?v=56"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
@@ -88,17 +88,19 @@ window.ensureIntlDbLoaded = function(){
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=55"></script>
-<script src="ui_screener.js?v=55"></script>
-<script src="chart_ui.js?v=55"></script>
-<script src="chart_calc.js?v=55"></script>
-<script src="chart_draw.js?v=55"></script>
-<script src="screener_tbl.js?v=55"></script>
-<script src="screener_io.js?v=55"></script>
-<script src="app.js?v=55"></script>
+<script src="ui_chart.js?v=56"></script>
+<script src="ui_screener.js?v=56"></script>
+<script src="chart_ui.js?v=56"></script>
+<script src="chart_calc.js?v=56"></script>
+<script src="chart_draw.js?v=56"></script>
+<script src="screener_tbl.js?v=56"></script>
+<script src="screener_io.js?v=56"></script>
+<script src="portfolio.js?v=56"></script>
+<script src="app.js?v=56"></script>
 <script>
 (function(){
   if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
+  if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
   const qp = new URLSearchParams(window.location.search);
   const initSym = qp.get("sym");
@@ -147,20 +149,26 @@ window.ensureIntlDbLoaded = function(){
 
   function syncBrowserTitle(){
     const cv = document.getElementById("chartView");
+    const pv = document.getElementById("portfolioView");
     const isChart = cv && cv.style.display !== "none";
+    const isPortf = pv && pv.style.display !== "none";
     if(isChart){
       const name = document.getElementById("tN")?.textContent?.trim();
       const sym = document.getElementById("tSym")?.textContent?.trim();
       if(name && sym && name !== sym) document.title = name + " (" + sym + ") — Seasonax Live";
       else if(sym) document.title = sym + " — Seasonax Live";
+    } else if(isPortf){
+      document.title = "Portfolio (20 Slots) — Seasonax Live";
     } else {
       document.title = "Screener — Seasonax Live";
     }
   }
   const obs = new MutationObserver(syncBrowserTitle);
   const cvEl = document.getElementById("chartView");
+  const pvEl = document.getElementById("portfolioView");
   const tNEl = document.getElementById("tN");
   if(cvEl) obs.observe(cvEl, { attributes: true, attributeFilter: ["style"] });
+  if(pvEl) obs.observe(pvEl, { attributes: true, attributeFilter: ["style"] });
   if(tNEl) obs.observe(tNEl, { childList: true, characterData: true, subtree: true });
   syncBrowserTitle();
 })();
