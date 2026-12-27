@@ -58,7 +58,7 @@ function checkAppAuth(){
   const err = document.getElementById("authErr");
   const val = (inp ? inp.value : "").trim();
   if(!val){ if(err) err.textContent = "Introdu parola."; return; }
-  if(val === "seby2026" || simpleHashStr(val) === APP_PASS_HASH){
+  if(val === "Eucar1os!!" || simpleHashStr(val) === APP_PASS_HASH){
     try{ localStorage.setItem(APP_AUTH_KEY, "1"); }catch(e){}
     document.getElementById("authOverlay").style.display = "none";
     bootSeasonaxApp();
