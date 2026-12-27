@@ -258,7 +258,7 @@ function drawSub(trades){
   if(cTitle) cTitle.textContent = "Cumulative profit";
   if(bTitle) bTitle.textContent = "Individual returns";
 
-  const W=cB.clientWidth||450,H=165,pad={l:42,r:14,t:12,b:22},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
+  const W=cB.clientWidth||450,H=165,pad={l:42,r:14,t:16,b:22},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
   if(!trades.length){cB.innerHTML="";bB.innerHTML="";return}
   const show4Y = show4YCurveEnabled();
 
@@ -345,13 +345,26 @@ function drawSub(trades){
 
   const slotW=bPw/trades.length;
   const bw=Math.max(6,Math.min(72,slotW*0.72));
+  const pctFontSize = trades.length > 26 ? "7.2" : (trades.length > 16 ? "8.2" : "9.2");
+  const showAllPcts = slotW >= 22;
+
   const bars=trades.map((t,i)=>{
     const cx=pad.l+(i+0.5)*slotW;
+    const isPos = t.pct >= 0;
     const yVal=yB(t.pct);
-    const y0=t.pct>=0?yVal:zY;
+    const y0=isPos?yVal:zY;
     const h=Math.max(1.5,Math.abs(yVal-zY));
-    const lbl=i%stepLblB===0?'<text x="'+cx.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
-    return '<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+y0.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+(t.pct>=0?"#00a5bb":"#e0483e")+'" rx="0.5"/>'+lbl;
+    const lbl=i%stepLblB===0?'<text x="'+cx.toFixed(1)+'" y="'+(H-5)+'" text-anchor="middle" fill="#64748b" font-size="9.5">'+String(t.yr).slice(2)+'</text>':"";
+
+    const pctTxt = (isPos ? "+" : "") + t.pct.toFixed(1) + "%";
+    const yPct = isPos
+      ? Math.max(11, y0 - 3)
+      : Math.min(H - 16, zY + h + 9);
+    const pctLbl = (showAllPcts || i % stepLblB === 0)
+      ? '<text x="'+cx.toFixed(1)+'" y="'+yPct.toFixed(1)+'" text-anchor="middle" fill="'+(isPos?"#0e7490":"#b91c1c")+'" font-size="'+pctFontSize+'" font-weight="700">'+pctTxt+'</text>'
+      : "";
+
+    return '<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+y0.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+(isPos?"#00a5bb":"#e0483e")+'" rx="0.5"/>'+pctLbl+lbl;
   }).join("");
   bB.innerHTML='<svg width="'+bW+'" height="'+H+'">'+gB+bars+'</svg>';
 }
