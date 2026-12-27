@@ -212,9 +212,11 @@ function switchView(v){
   if(sv) sv.style.display = v === "screener" ? "block" : "none";
   if(pv) pv.style.display = v === "portfolio" ? "block" : "none";
 
-  document.getElementById("tabChart").className = "nav-tab" + (v === "chart" ? " active" : "");
-  document.getElementById("tabScreener").className = "nav-tab" + (v === "screener" ? " active" : "");
+  const tc = document.getElementById("tabChart");
+  const ts = document.getElementById("tabScreener");
   const tp = document.getElementById("tabPortfolio");
+  if(tc) tc.className = "nav-tab" + (v === "chart" ? " active" : "");
+  if(ts) ts.className = "nav-tab" + (v === "screener" ? " active" : "");
   if(tp) tp.className = "nav-tab" + (v === "portfolio" ? " active" : "");
 
   try{ localStorage.setItem("seasonax_last_view_v1", v); }catch(e){}
@@ -228,17 +230,25 @@ function switchView(v){
   }
 
   if(v === "screener"){
-    try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
+    try{ window.history.replaceState({}, "", window.location.pathname + "?view=screener"); }catch(e){}
     if((!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
       runScreener(false);
     }
+    return;
   }
 
-  if(v === "chart" && (!st.availYrs || !st.availYrs.length)){
-    const chartCyc = st.activeChartCycle || "all";
-    const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
-    const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
-    loadLive(firstSym, undefined, undefined, "long", chartYrs, chartCyc);
+  if(v === "chart"){
+    try{
+      if(!new URLSearchParams(window.location.search).get("sym")){
+        window.history.replaceState({}, "", window.location.pathname + "?view=chart");
+      }
+    }catch(e){}
+    if(!st.availYrs || !st.availYrs.length){
+      const chartCyc = st.activeChartCycle || "all";
+      const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+      const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
+      loadLive(firstSym, undefined, undefined, "long", chartYrs, chartCyc);
+    }
   }
 }
 
@@ -342,7 +352,7 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
 
   if(customDir !== undefined){
     st.dir = customDir;
-    updB();
+    if(typeof updB === "function") updB();
   } else if(customSDoy === undefined){
     st.dir = "long";
     if(typeof updB === "function") updB();
@@ -356,9 +366,11 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
   const chartExamSel = document.getElementById("chartExamYears");
   if(chartExamSel) chartExamSel.value = String(activeYrsCnt);
 
-  badge.style.background = "#fef3c7";
-  badge.style.color = "#92400e";
-  badge.textContent = "⚡ Se încarcă " + sym + "...";
+  if(badge){
+    badge.style.background = "#fef3c7";
+    badge.style.color = "#92400e";
+    badge.textContent = "⚡ Se încarcă " + sym + "...";
+  }
 
   try{
     const pack = await fetchSymbolSeries(sym);
@@ -378,20 +390,26 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     st.drStart = { y: sliceYrs[0] || validYrs[0], m: 0, d: 1 };
     st.drEnd   = { y: sliceYrs[sliceYrs.length - 1] || validYrs[validYrs.length - 1], m: 11, d: 31 };
 
-    document.getElementById("bY").textContent = sliceYrs.length + " years" + (activeCycle && activeCycle !== "all" ? " (" + activeCycle + ")" : "") + " ▾";
-    document.getElementById("availCntLbl").textContent = validYrs.length + " (" + validYrs[0] + "–" + validYrs[validYrs.length - 1] + ")";
+    const bYEl = document.getElementById("bY");
+    if(bYEl) bYEl.textContent = sliceYrs.length + " years" + (activeCycle && activeCycle !== "all" ? " (" + activeCycle + ")" : "") + " ▾";
+    const avEl = document.getElementById("availCntLbl");
+    if(avEl) avEl.textContent = validYrs.length + " (" + validYrs[0] + "–" + validYrs[validYrs.length - 1] + ")";
 
-    initCalControls();
-    renderYearCheckboxes();
+    if(typeof initCalControls === "function") initCalControls();
+    if(typeof renderYearCheckboxes === "function") renderYearCheckboxes();
 
-    badge.style.background = "#dcfce7";
-    badge.style.color = "#166534";
-    badge.textContent = "● DB Online: " + sym + " (" + sliceYrs.length + " ani selectați)";
+    if(badge){
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = "● DB Online: " + sym + " (" + sliceYrs.length + " ani selectați)";
+    }
     if(typeof calc === "function") calc();
   }catch(err){
-    badge.style.background = "#fef3c7";
-    badge.style.color = "#92400e";
-    badge.textContent = "⚠️ " + err.message;
+    if(badge){
+      badge.style.background = "#fef3c7";
+      badge.style.color = "#92400e";
+      badge.textContent = "⚠️ " + err.message;
+    }
   }
 }
 
