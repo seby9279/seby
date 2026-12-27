@@ -74,11 +74,11 @@ document.getElementById("root").innerHTML = `
   .card{background:var(--card);border:1px solid var(--bdr);border-radius:5px;padding:10px 12px;min-width:0;max-width:100%}
   .ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11.5px;color:var(--mut);font-weight:500;flex-wrap:wrap;gap:6px}
   .lcol{display:flex;flex-direction:column;gap:10px;min-width:0;width:100%}
-  .mchart{width:100%;max-width:100%;height:330px;position:relative;cursor:crosshair;touch-action:pan-y;overflow:hidden}
-  .mchart svg,.schart svg{display:block;width:100%!important;max-width:100%!important}
+  .mchart{width:100%;max-width:100%;height:335px;position:relative;cursor:crosshair;touch-action:pan-y;overflow:visible}
+  .mchart svg,.schart svg{display:block;width:100%!important;max-width:100%!important;height:100%!important}
   .tip{position:absolute;pointer-events:none;display:none;background:#1e293b;color:#fff;padding:4px 8px;border-radius:3px;font-size:10.5px;font-weight:700;z-index:15;white-space:nowrap}
   .sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;width:100%}
-  .schart{width:100%;max-width:100%;height:155px;overflow:hidden}
+  .schart{width:100%;max-width:100%;height:175px;overflow:visible}
   .twrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;max-height:460px;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;border:1px solid #e2e8f0;border-radius:4px}
   table{width:100%;border-collapse:collapse;text-align:right;font-size:11.5px}
   th{background:#f8fafc;color:#475569;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--bdr);position:sticky;top:0;white-space:nowrap}
@@ -176,11 +176,11 @@ document.getElementById("root").innerHTML = `
     .pat-cols{grid-template-columns:1fr}
 
     .grid{grid-template-columns:minmax(0,1fr);padding:6px 6px;gap:8px}
-    .card{padding:8px 8px;border-radius:8px;width:100%;overflow:hidden}
+    .card{padding:8px 8px;border-radius:8px;width:100%;overflow:visible}
     .ch{font-size:11px;gap:4px}
-    .mchart{height:270px;width:100%}
+    .mchart{height:285px;width:100%}
     .sgrid{grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
-    .schart{height:165px;width:100%}
+    .schart{height:185px;width:100%}
     .twrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
     .rec-big{font-size:15.5px}
     .pat4y-list{max-height:380px}
