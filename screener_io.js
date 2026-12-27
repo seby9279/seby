@@ -346,6 +346,8 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
   st.sym = sym;
   st.scrYrOffset = 0;
   st.viewStartDoy = 0;
+  st.dir = "long";
+  if(typeof updB === "function") updB();
 
   if(customSDoy !== undefined && customEDoy !== undefined){
     st.sDoy = customSDoy;
@@ -355,14 +357,6 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     st.sDoy = 0;
     st.eDoy = 364;
     st.noSelection = true;
-  }
-
-  if(customDir !== undefined){
-    st.dir = customDir;
-    if(typeof updB === "function") updB();
-  } else if(customSDoy === undefined){
-    st.dir = "long";
-    if(typeof updB === "function") updB();
   }
 
   const syncDef = getScreenerSyncParams();
@@ -716,7 +710,6 @@ function getFastDayTables(pack){
 }
 
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
-  const sign = dir === "long" ? 1 : -1;
   const off = yrOffset || 0;
   const trades = [];
   const fast = getFastDayTables(pack);
@@ -733,11 +726,11 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       const eIdx = tCur.nextIdx[eDoy];
       if(eIdx <= sIdx) continue;
       const eP = tCur.arr[eIdx].c;
-      const rawPct = ((eP - sP) / sP) * 100 * sign;
+      const rawPct = ((eP - sP) / sP) * 100;
       let mxR = 0, mxD = 0;
       const arr = tCur.arr;
       for(let j = sIdx; j <= eIdx; j++){
-        const mv = ((arr[j].c - sP) / sP) * 100 * sign;
+        const mv = ((arr[j].c - sP) / sP) * 100;
         if(mv > mxR) mxR = mv;
         if(mv < mxD) mxD = mv;
       }
@@ -751,11 +744,11 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       if(sDoy > tCur.lastDoy){
         if(sDoy < 350) continue;
         const sP = tNext.arr[0].c;
-        const rawPct = ((eP - sP) / sP) * 100 * sign;
+        const rawPct = ((eP - sP) / sP) * 100;
         let mxR = 0, mxD = 0;
         const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
-          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          const mv = ((arr2[j].c - sP) / sP) * 100;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
@@ -763,17 +756,17 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       } else {
         const sIdx = tCur.nextIdx[sDoy];
         const sP = tCur.arr[sIdx].c;
-        const rawPct = ((eP - sP) / sP) * 100 * sign;
+        const rawPct = ((eP - sP) / sP) * 100;
         let mxR = 0, mxD = 0;
         const arr1 = tCur.arr;
         for(let j = sIdx; j < arr1.length; j++){
-          const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
+          const mv = ((arr1[j].c - sP) / sP) * 100;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
         const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
-          const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
+          const mv = ((arr2[j].c - sP) / sP) * 100;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
@@ -784,7 +777,6 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
 
   return trades;
 }
-
 function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
   const m = sliceTrades.length;
   if(m === 0) return { quantRet: 0, volFactor: 1.0 };
@@ -876,7 +868,6 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   if(sliceYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
-  const sign = dir === "long" ? 1 : -1;
 
   let best = null;
   for(let shift = -3; shift <= 3; shift++){
@@ -910,7 +901,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
           }
         }
 
-        const pct = ((eP - sP) / sP) * 100 * sign;
+        const pct = ((eP - sP) / sP) * 100;
         sum += pct;
         if(pct > 0) wins++;
         cnt++;
@@ -927,7 +918,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   }
   if(!best) return null;
 
-  const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
+  const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, "long", best.yrOffset);
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
   const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
@@ -948,11 +939,10 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   const lastPriceUsd = getLatestCloseFromPack(pack);
   hydrateSymbolOnDemand("EUR/USD");
   const tp = (typeof computeUnifiedTargetPrices === "function")
-    ? computeUnifiedTargetPrices(lastPriceUsd, avgTarget, dir)
+    ? computeUnifiedTargetPrices(lastPriceUsd, avgTarget, "long")
     : (() => {
         const rate = getUsdToEurRate();
-        const mult = dir === "long" ? (1 + avgTarget / 100) : (1 - avgTarget / 100);
-        const targetUsd = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * mult) : 0;
+        const targetUsd = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * (1 + avgTarget / 100)) : 0;
         return { curUsd: lastPriceUsd, curEur: lastPriceUsd * rate, targetUsd, targetEur: targetUsd * rate };
       })();
 
@@ -974,7 +964,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     winPct: best.winPct,
     wins: best.wins,
     cnt: best.cnt,
-    dir,
+    dir: "long",
     yrsCount,
     cycle,
     yrOffset: best.yrOffset || 0,
@@ -1041,7 +1031,6 @@ async function runScreener(fetchMissing){
   const [minD, maxD] = (daysEl.value || "1-45").split("-").map(Number);
   const yrsCount = parseInt(yrsEl.value || "30", 10);
   const cycle = cycEl.value || "mid";
-  const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
 
   const universe = getScreenerUniverse();
@@ -1079,7 +1068,7 @@ async function runScreener(fetchMissing){
       }
       if(!pack || !pack.byYr) continue;
 
-      const ev = evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
+      const ev = evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal);
       if(ev) results.push(ev);
     }
 
