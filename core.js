@@ -310,13 +310,26 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
 async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, customCycle){
   const badge = document.getElementById("statusBadge");
   st.sym = sym;
-  if(customSDoy !== undefined) st.sDoy = customSDoy;
-  if(customEDoy !== undefined) st.eDoy = customEDoy;
+  if(customSDoy !== undefined){ st.sDoy = customSDoy; st.noSelection = false; }
+  if(customEDoy !== undefined){ st.eDoy = customEDoy; st.noSelection = false; }
   if(customDir !== undefined){ st.dir = customDir; updB(); }
   st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
 
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
   const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
+
+  st.chartExamYears = activeYrsCnt;
+  const examSel = document.getElementById("chartExamYears");
+  if(examSel){
+    const targetVal = String(activeYrsCnt);
+    if(!Array.from(examSel.options).some(o => o.value === targetVal) && activeYrsCnt < 90){
+      const opt = document.createElement("option");
+      opt.value = targetVal;
+      opt.textContent = activeYrsCnt + " years";
+      examSel.insertBefore(opt, examSel.firstChild);
+    }
+    examSel.value = targetVal;
+  }
 
   badge.style.background = "#fef3c7";
   badge.style.color = "#92400e";
@@ -324,14 +337,20 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
 
   try{
     const pack = await fetchSymbolSeries(sym);
-    const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a, b) => a - b);
+    const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 100).sort((a, b) => a - b);
     st.exch = (pack.meta.exchange || "Global") + " • " + (pack.meta.currency || "USD");
     st.byYear = pack.byYr;
     st.availYrs = validYrs;
     st.activeYearsSpan = activeYrsCnt;
     st.activeChartCycle = activeCycle;
 
-    let sliceYrs = validYrs.slice(-activeYrsCnt);
+    // Exact aceeasi logica de selectie a anilor ca in screener.js (getSelectedYearsWindow)
+    let sliceYrs = [...validYrs];
+    if(activeYrsCnt && activeYrsCnt < 90 && validYrs.length > 0){
+      const maxYr = validYrs[validYrs.length - 1];
+      const minYr = maxYr - activeYrsCnt + 1;
+      sliceYrs = validYrs.filter(y => y >= minYr);
+    }
     if(activeCycle && activeCycle !== "all"){
       sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, activeCycle));
     }
