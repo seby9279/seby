@@ -23,17 +23,44 @@
   .auth-btn:hover{background:#008294}
   .auth-err{color:#e0483e;font-size:12px;font-weight:600;margin-top:8px;min-height:16px}
 
-  /* Portfolio Full-Width Responsive pe orice monitor */
-  #portfolioView{width:100% !important;max-width:100% !important;box-sizing:border-box !important}
+  /* Portfolio 100% Full-Width pe orice monitor */
+  #portfolioView,
   #portfolioView > div,
-  #portfolioView .port-wrap,
-  #portfolioView .port-container,
-  #portfolioView [style*="max-width"]{
-    max-width: 100% !important;
+  #portfolioView > div > div,
+  #portfolioView section,
+  #portfolioView table {
+    max-width: none !important;
     width: 100% !important;
     box-sizing: border-box !important;
   }
-  #portfolioView table{width:100% !important}
+  #portfolioView > div {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+
+  /* Compactare coloane în stânga și lărgire maximă pentru Comentarii */
+  #portfolioView table {
+    table-layout: auto !important;
+    width: 100% !important;
+  }
+  #portfolioView table th:not(:last-child),
+  #portfolioView table td:not(:last-child) {
+    width: 1% !important;
+    white-space: nowrap !important;
+    padding-left: 7px !important;
+    padding-right: 7px !important;
+  }
+  #portfolioView table th:last-child,
+  #portfolioView table td:last-child {
+    width: auto !important;
+    min-width: 260px !important;
+  }
+  #portfolioView table td:last-child input,
+  #portfolioView table td:last-child textarea {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
 </style>
 </head>
 <body>
@@ -85,7 +112,7 @@ window.ensureIntlDbLoaded = function(){
   window._intlDbPromise = new Promise(resolve => {
     let left = 2;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=87", "intl_db.js?v=87"].forEach(src => {
+    ["sp500_db.js?v=89", "intl_db.js?v=89"].forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -97,25 +124,25 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=87"></script>
-<script src="sp500_b.js?v=87"></script>
-<script src="eu600.js?v=87"></script>
-<script src="ftse_intl.js?v=87"></script>
-<script src="eu600_db.js?v=87"></script>
-<script src="profiles.js?v=87"></script>
-<script src="portfolio_data.js?v=87"></script>
+<script src="sp500_a.js?v=89"></script>
+<script src="sp500_b.js?v=89"></script>
+<script src="eu600.js?v=89"></script>
+<script src="ftse_intl.js?v=89"></script>
+<script src="eu600_db.js?v=89"></script>
+<script src="profiles.js?v=89"></script>
+<script src="portfolio_data.js?v=89"></script>
 
-<script src="ui_chart.js?v=87"></script>
-<script src="ui_screener.js?v=87"></script>
-<script src="core.js?v=87"></script>
-<script src="chart_calc.js?v=87"></script>
-<script src="chart_svg.js?v=87"></script>
-<script src="chart_ui.js?v=87"></script>
-<script src="screener.js?v=87"></script>
-<script src="screener_tbl.js?v=87"></script>
-<script src="screener_io.js?v=87"></script>
-<script src="portfolio.js?v=87"></script>
-<script src="app.js?v=87"></script>
+<script src="ui_chart.js?v=89"></script>
+<script src="ui_screener.js?v=89"></script>
+<script src="core.js?v=89"></script>
+<script src="chart_calc.js?v=89"></script>
+<script src="chart_svg.js?v=89"></script>
+<script src="chart_ui.js?v=89"></script>
+<script src="screener.js?v=89"></script>
+<script src="screener_tbl.js?v=89"></script>
+<script src="screener_io.js?v=89"></script>
+<script src="portfolio.js?v=89"></script>
+<script src="app.js?v=89"></script>
 
 <script>
 function bootSeasonaxApp(){
@@ -159,7 +186,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=87").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=89").catch(() => {});
   });
 }
 </script>
