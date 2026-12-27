@@ -73,7 +73,7 @@ window.ensureIntlDbLoaded = function(){
   window._intlDbPromise = new Promise(resolve => {
     let left = 2;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=68", "intl_db.js?v=68"].forEach(src => {
+    ["sp500_db.js?v=69", "intl_db.js?v=69"].forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -85,23 +85,24 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=68"></script>
-<script src="sp500_b.js?v=68"></script>
-<script src="eu600.js?v=68"></script>
-<script src="ftse_intl.js?v=68"></script>
-<script src="eu600_db.js?v=68"></script>
-<script src="profiles.js?v=68"></script>
-<script src="portfolio_data.js?v=68"></script>
+<script src="sp500_a.js?v=69"></script>
+<script src="sp500_b.js?v=69"></script>
+<script src="eu600.js?v=69"></script>
+<script src="ftse_intl.js?v=69"></script>
+<script src="eu600_db.js?v=69"></script>
+<script src="profiles.js?v=69"></script>
+<script src="portfolio_data.js?v=69"></script>
 
-<script src="ui_chart.js?v=68"></script>
-<script src="ui_screener.js?v=68"></script>
-<script src="core.js?v=68"></script>
-<script src="chart_calc.js?v=68"></script>
-<script src="chart_svg.js?v=68"></script>
-<script src="chart_ui.js?v=68"></script>
-<script src="screener_tbl.js?v=68"></script>
-<script src="portfolio.js?v=68"></script>
-<script src="app.js?v=68"></script>
+<script src="ui_chart.js?v=69"></script>
+<script src="ui_screener.js?v=69"></script>
+<script src="core.js?v=69"></script>
+<script src="chart_calc.js?v=69"></script>
+<script src="chart_svg.js?v=69"></script>
+<script src="chart_ui.js?v=69"></script>
+<script src="screener_tbl.js?v=69"></script>
+<script src="screener_io.js?v=69"></script>
+<script src="portfolio.js?v=69"></script>
+<script src="app.js?v=69"></script>
 
 <script>
 function bootSeasonaxApp(){
@@ -145,7 +146,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=68").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=69").catch(() => {});
   });
 }
 </script>
