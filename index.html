@@ -65,13 +65,13 @@ if("serviceWorker" in navigator){
 }
 </script>
 
-<script src="profiles.js?v=57"></script>
-<script src="sp500_a.js?v=57"></script>
-<script src="sp500_b.js?v=57"></script>
-<script src="ftse_intl.js?v=57"></script>
-<script src="eu600.js?v=57"></script>
-<script src="sp500_db.js?v=57"></script>
-<script src="eu600_db.js?v=57"></script>
+<script src="profiles.js?v=58"></script>
+<script src="sp500_a.js?v=58"></script>
+<script src="sp500_b.js?v=58"></script>
+<script src="ftse_intl.js?v=58"></script>
+<script src="eu600.js?v=58"></script>
+<script src="sp500_db.js?v=58"></script>
+<script src="eu600_db.js?v=58"></script>
 <script>
 if(typeof SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
 if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
@@ -99,15 +99,16 @@ window.ensureIntlDbLoaded = function(){
   return window._intlDbPromise;
 };
 </script>
-<script src="ui_chart.js?v=57"></script>
-<script src="ui_screener.js?v=57"></script>
-<script src="chart_ui.js?v=57"></script>
-<script src="chart_calc.js?v=57"></script>
-<script src="chart_draw.js?v=57"></script>
-<script src="screener_tbl.js?v=57"></script>
-<script src="screener_io.js?v=57"></script>
-<script src="portfolio.js?v=57"></script>
-<script src="app.js?v=57"></script>
+<script src="ui_chart.js?v=58"></script>
+<script src="ui_screener.js?v=58"></script>
+<script src="chart_ui.js?v=58"></script>
+<script src="chart_calc.js?v=58"></script>
+<script src="chart_draw.js?v=58"></script>
+<script src="screener_tbl.js?v=58"></script>
+<script src="screener_io.js?v=58"></script>
+<script src="portfolio_data.js?v=58"></script>
+<script src="portfolio.js?v=58"></script>
+<script src="app.js?v=58"></script>
 <script>
 (function(){
   if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(SP500_PRELOADED_DB, EU600_PRELOADED_DB);
