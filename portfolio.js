@@ -276,25 +276,39 @@ function sendPhoneAlarmNotification(title, body, uniqueKey){
   }
 
   const ps = getPortfolioState();
-  if(ps.ntfyTopic && ps.ntfyTopic.trim()){
-    const topic = ps.ntfyTopic.trim().replace(/[^a-zA-Z0-9_-]/g, "");
-    if(topic){
-      fetch(NTFY_BASE + encodeURIComponent(topic), {
-        method: "POST",
-        headers: { "Title": title, "Priority": "high", "Tags": "chart_with_upwards_trend,bell" },
-        body
-      }).catch(() => {});
-    }
+  const topicInput = document.getElementById("pfNtfyInp")?.value || ps.ntfyTopic || "";
+  const topic = topicInput.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  if(topic){
+    const safeTitle = title
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\x20-\x7E]/g, "")
+      .trim() || "Seasonax Alert";
+
+    fetch(NTFY_BASE + encodeURIComponent(topic), {
+      method: "POST",
+      headers: {
+        "Title": safeTitle,
+        "Priority": "high",
+        "Tags": "chart_with_upwards_trend,bell"
+      },
+      body: body
+    }).catch(err => console.warn("ntfy error:", err));
   }
 }
 
 function testPhoneAlarm(){
+  const ps = getPortfolioState();
+  const topicInput = document.getElementById("pfNtfyInp")?.value || ps.ntfyTopic || "";
+  if(!topicInput.trim()){
+    alert("Scrie mai întâi numele topicului în căsuța 'Push Telefon (ntfy.sh)' (ex: seby-alerts-92)!");
+    return;
+  }
   sendPhoneAlarmNotification(
     "📈 Test Alarmă Portfolio",
     "Sistemul de alarme funcționează! Vei fi alertat la TP și la End Date.",
     "test_ok"
   );
-  alert("Alarmă de test trimisă!");
+  alert("Alarmă de test trimisă către topicul: " + topicInput.trim());
 }
 
 function runAutoCloseCheck(){
