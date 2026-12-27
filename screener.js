@@ -393,6 +393,7 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
 
+  // Evaluare Point-in-Time (PIT) 100% identica cu tabelul din Seasonal Chart (chart_calc.js)
   let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, evalCount = 0;
   for(let idx = 1; idx < totalYrs; idx++){
     const priorTrades = allTrades.slice(0, idx);
@@ -401,19 +402,19 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
     const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
     const pastSxTargetLevel = pastSxAvgPct * 0.75;
     const hitSx = pastSxTargetLevel >= 0
-      ? (cur.rise >= pastSxTargetLevel || cur.pct >= pastSxTargetLevel)
+      ? (cur.rise >= pastSxTargetLevel)
       : (cur.pct >= pastSxTargetLevel);
 
     const { quantRet: pastQAvgPct } = compute4YAlphaSliceScr(priorTrades, recMode, volMode);
     const pastTargetLevel = pastQAvgPct * 0.75;
     const hit4y = pastTargetLevel >= 0
-      ? (cur.rise >= pastTargetLevel || cur.pct >= pastTargetLevel)
+      ? (cur.rise >= pastTargetLevel)
       : (cur.pct >= pastTargetLevel);
 
     const pastCombAvgPct = (pastSxAvgPct + pastQAvgPct) / 2;
     const pastCombTargetLevel = pastCombAvgPct * 0.75;
     const hitComb = pastCombTargetLevel >= 0
-      ? (cur.rise >= pastCombTargetLevel || cur.pct >= pastCombTargetLevel)
+      ? (cur.rise >= pastCombTargetLevel)
       : (cur.pct >= pastCombTargetLevel);
 
     evalCount++;
@@ -438,74 +439,25 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   };
 }
 
-function computeWachstumTrend(pack){
-  if(!pack || !pack.byYr) return null;
-  if(pack._wTrendCache) return pack._wTrendCache;
-
-  const yrs = Object.keys(pack.byYr).map(Number).sort((a, b) => a - b);
-  const closes = [];
-  for(let i = 0; i < yrs.length; i++){
-    const arr = pack.byYr[yrs[i]];
-    if(!arr) continue;
-    for(let j = 0; j < arr.length; j++){
-      if(arr[j].c > 0) closes.push(arr[j].c);
-    }
+function getSelectedYearsWindow(allYrs, yrsCount, cycle){
+  const sorted = [...allYrs].sort((a, b) => a - b);
+  let sliceYrs = sorted;
+  // Daca nu este "Max available (All)" (99), luam exact ultimii N ani calendaristici ca in Chart
+  if(yrsCount && yrsCount < 90 && sorted.length > 0){
+    const maxYr = sorted[sorted.length - 1];
+    const minYr = maxYr - yrsCount + 1;
+    sliceYrs = sorted.filter(y => y >= minYr);
   }
-  const n = closes.length;
-  if(n < 210) return null;
-
-  const last = closes[n - 1];
-  const p3m = closes[Math.max(0, n - 64)];
-  const p12m = closes[Math.max(0, n - 253)];
-
-  const perf3m = p3m > 0 ? ((last - p3m) / p3m) * 100 : 0;
-  const perf12m = p12m > 0 ? ((last - p12m) / p12m) * 100 : 0;
-
-  let high52w = 0;
-  const start52w = Math.max(0, n - 252);
-  for(let k = start52w; k < n; k++){
-    if(closes[k] > high52w) high52w = closes[k];
+  if(cycle && cycle !== "all"){
+    sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle));
   }
-  const distHigh52w = high52w > 0 ? ((last - high52w) / high52w) * 100 : -100;
-
-  let sum200 = 0;
-  for(let k = n - 200; k < n; k++) sum200 += closes[k];
-  const gd200 = sum200 / 200;
-  const distGd200 = gd200 > 0 ? ((last - gd200) / gd200) * 100 : 0;
-
-  const len1y = n - start52w;
-  let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
-  for(let i = 0; i < len1y; i++){
-    const yVal = Math.log(closes[start52w + i]);
-    sumX += i;
-    sumY += yVal;
-    sumXY += i * yVal;
-    sumX2 += i * i;
-    sumY2 += yVal * yVal;
-  }
-  const num = (len1y * sumXY) - (sumX * sumY);
-  const denX = (len1y * sumX2) - (sumX * sumX);
-  const denY = (len1y * sumY2) - (sumY * sumY);
-  const r2 = (denX > 0 && denY > 0 && num > 0) ? ((num * num) / (denX * denY)) : 0;
-  const stab1y = r2 * 100;
-
-  const c1 = perf3m > 0 ? 1 : 0;
-  const c2 = perf12m > 0 ? 1 : 0;
-  const c3 = distHigh52w >= -15 ? 1 : 0;
-  const c4 = distGd200 > 0 ? 1 : 0;
-  const c5 = stab1y >= 55 ? 1 : 0;
-  const trendScore = c1 + c2 + c3 + c4 + c5;
-
-  const res = { trendScore, perf3m, perf12m, distHigh52w, distGd200, stab1y };
-  pack._wTrendCache = res;
-  return res;
+  return sliceYrs;
 }
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
   if(!pack || !pack.byYr) return null;
-  const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 140).sort((a,b)=>a-b);
-  let sliceYrs = validYrs.slice(-yrsCount);
-  if(cycle && cycle !== "all") sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle));
+  const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length >= 100).sort((a,b)=>a-b);
+  const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
   if(sliceYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
@@ -590,7 +542,6 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
       })();
 
   const marketCapB = getSymbolMarketCap(item.s);
-  const wt = computeWachstumTrend(pack);
 
   return {
     sym: item.s,
@@ -629,9 +580,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     combHits: alpha.combHits,
     qHitTotal: alpha.hitTotal,
     cyWins: alpha.cyWins,
-    cyCnt: alpha.cyCnt,
-    wTrendScore: wt ? wt.trendScore : -1,
-    wTrendMeta: wt
+    cyCnt: alpha.cyCnt
   };
 }
 
@@ -673,7 +622,7 @@ async function runScreener(fetchMissing){
   const parts = sdVal.split("-").map(Number);
   const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||26);
   const [minD, maxD] = (daysEl.value || "1-45").split("-").map(Number);
-  const yrsCount = parseInt(yrsEl.value || "30", 10);
+  const yrsCount = parseInt(yrsEl.value || "40", 10);
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
