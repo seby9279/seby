@@ -155,7 +155,6 @@ function drawMain(sxArr, alArr, viewAnchor){
     }
   }
 
-  // Desktop mouse: trage interval sau trage de margini
   svg.onmousedown=e=>{
     const { mxP, doy } = clientXToDoy(e.clientX);
     st.drag=true;
@@ -200,12 +199,9 @@ function drawMain(sxArr, alArr, viewAnchor){
   };
   svg.onmouseleave=()=>{cL.setAttribute("visibility","hidden");if(tip)tip.style.display="none"};
 
-  // Mobil touch:
-  // - Daca exista deja selectie: tragi de linia stanga/dreapta (raza 28px) ca sa o muti, SAU tap scurt oriunde ca sa stergi selectia
-  // - Daca nu exista selectie: tragi normal cu degetul un interval nou
   let tActive = false;
   let tMoved = false;
-  let tMode = "new"; // "new" | "moveStart" | "moveEnd"
+  let tMode = "new";
   let tStartX = 0;
   let tAnchorDoy = 0;
 
@@ -259,13 +255,11 @@ function drawMain(sxArr, alArr, viewAnchor){
     tActive = false;
 
     if(!tMoved){
-      // Tap scurt (in interior sau in afara selectiei) -> sterge selectia
       st.noSelection = true;
       st.sDoy = 0;
       st.eDoy = 364;
       calc();
     } else {
-      // S-a tras un interval nou sau s-a mutat o margine -> recalculeaza statisticile
       if(st.sDoy === st.eDoy){
         st.noSelection = true;
         st.sDoy = 0;
