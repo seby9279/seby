@@ -276,7 +276,6 @@ function getFastDayTables(pack){
   return tables;
 }
 
-// 100% identic cu extractSeasonaxWindow din chart_calc.js
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   const sign = dir === "long" ? 1 : -1;
   const off = yrOffset || 0;
@@ -560,6 +559,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     name: item.n || item.s,
     sec: item.sec || "",
     marketCapB,
+    availYrsCount: allAvailYrs.length,
     sDoy: best.sDoy,
     eDoy: best.eDoy,
     sStr: doyToStr(best.sDoy),
@@ -598,6 +598,40 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
 
 function yieldFrame(){
   return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+// Verifica in paralel doar candidatii afisati care au sub 35 de ani in baza locala
+async function verifyShortHistoryCandidatesLive(baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal){
+  if(typeof fetchFromFreeWeb !== "function" || typeof getFilteredScreenerRows !== "function") return;
+  const shown = getFilteredScreenerRows();
+  const candidates = shown.filter(r => (r.availYrsCount || 0) < 35 && !r._verifiedFull).slice(0, 15);
+  if(!candidates.length) return;
+
+  await Promise.all(candidates.map(async cand => {
+    try{
+      const fullPack = await fetchFromFreeWeb(cand.sym);
+      if(!fullPack || !fullPack.byYr) return;
+      const oldCnt = cand.availYrsCount || 0;
+      const newCnt = Object.keys(fullPack.byYr).length;
+      if(newCnt > oldCnt){
+        st.cache[cand.sym] = fullPack;
+        if(typeof saveSymbolToDB === "function") saveSymbolToDB(cand.sym, fullPack);
+        const updated = evaluateSymbol(
+          { s: cand.sym, n: cand.name, sec: cand.sec },
+          fullPack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal
+        );
+        if(updated){
+          updated._verifiedFull = true;
+          const idx = st.scrResults.findIndex(x => x.sym === cand.sym);
+          if(idx !== -1) st.scrResults[idx] = updated;
+        }
+      } else {
+        cand._verifiedFull = true;
+      }
+    }catch(e){}
+  }));
+
+  if(typeof renderScreenerTable === "function") renderScreenerTable();
 }
 
 async function runScreener(fetchMissing){
@@ -687,6 +721,11 @@ async function runScreener(fetchMissing){
   }
 
   renderScreenerTable();
+
+  // Validam in paralel doar candidatii care trec de filtre si au sub 35 de ani in baza locala
+  if(!st.scrStopFlag){
+    await verifyShortHistoryCandidatesLive(baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
+  }
 
   const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
 
