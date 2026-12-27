@@ -987,4 +987,27 @@ function renderPortfolioView(){
               <td>${c.entryPriceEur.toFixed(2)} €</td>
               <td>${c.exitPriceEur.toFixed(2)} €</td>
               <td class="${c.retPct>=0?"pos":"neg"}"><b>${(c.retPct>=0?"+":"")+c.retPct.toFixed(2)}%</b></td>
-              <td class="${c.pnlEur>=0?"pos":"neg"}"><b>${(c.pnlEur>=0?"
+              <td class="${c.pnlEur>=0?"pos":"neg"}"><b>${(c.pnlEur>=0?"+":"")+c.pnlEur.toFixed(2)} €</b></td>
+              <td>${c.reason}</td>
+              <td>
+                <button class="btn" style="padding:2px 5px;font-size:10px" onclick="editClosedPosition('${c.id}')" title="Editează">✎</button>
+                <button class="btn" style="padding:2px 5px;font-size:10px;color:#94a3b8" onclick="deleteClosedPosition('${c.id}')" title="Șterge">🗑</button>
+              </td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="pf-foot-note">
+      🔔 <b>Alarme push:</b> Instalează <b>ntfy</b> pe telefon, abonează-te la un topic unic (ex. <code>seby-alerts-92</code>), scrie-l sus în <b>Push Telefon (ntfy.sh)</b> și apasă <b>Alarme</b>.
+    </div>
+  </div>
+  `;
+}
+
+setTimeout(async () => {
+  await pullPortfolioFromGithub(false);
+  runAutoCloseCheck();
+  updatePortfolioTabBadge();
+}, 900);
