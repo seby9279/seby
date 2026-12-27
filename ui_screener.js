@@ -145,6 +145,7 @@ function restoreStickyScreenerFilters(){
           <option value="80">&gt;= 80%</option>
           <option value="85">&gt;= 85%</option>
           <option value="90">&gt;= 90%</option>
+          <option value="95">&gt;= 95%</option>
           <option value="100">100% (Toate pozitive)</option>
         </select>
       </div>
@@ -193,12 +194,15 @@ function restoreStickyScreenerFilters(){
     <span><b>Min. [4Y] Hit %:</b>
       <select id="scrMin4yHit" onchange="saveStickyScreenerFilters();renderScreenerTable()">
         <option value="0">---</option>
+        <option value="50">&gt;= 50%</option>
         <option value="60">&gt;= 60%</option>
+        <option value="65">&gt;= 65%</option>
         <option value="70">&gt;= 70%</option>
         <option value="75">&gt;= 75%</option>
         <option value="80" selected>&gt;= 80%</option>
         <option value="85">&gt;= 85%</option>
         <option value="90">&gt;= 90%</option>
+        <option value="95">&gt;= 95%</option>
         <option value="100">100%</option>
       </select>
     </span>
@@ -230,6 +234,11 @@ function restoreStickyScreenerFilters(){
         <option value="65">&gt;= 65%</option>
         <option value="70">&gt;= 70%</option>
         <option value="75">&gt;= 75%</option>
+        <option value="80">&gt;= 80%</option>
+        <option value="85">&gt;= 85%</option>
+        <option value="90">&gt;= 90%</option>
+        <option value="95">&gt;= 95%</option>
+        <option value="100">100%</option>
       </select>
     </span>
     <span><b>Min. Cycles:</b>
