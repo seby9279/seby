@@ -1,225 +1,331 @@
-if(typeof st !== "undefined"){
-  st.scrSortCol = "qHitRate";
-  st.scrSortAsc = false;
+const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
+
+const SCR_COL_DEFS = [
+  {
+    id: "rank", label: "Rank", sortKey: null, align: "center", thCls: "",
+    renderCell: (r, idx) => `<td style="text-align:center;color:#94a3b8;font-weight:700">${idx + 1}</td>`,
+    csvVal: (r, idx) => idx + 1
+  },
+  {
+    id: "sym", label: "Symbol", sortKey: "sym", align: "left", thCls: "",
+    renderCell: (r) => `<td style="text-align:left"><a href="?sym=${encodeURIComponent(r.sym)}&s=${r.sDoy}&e=${r.eDoy}&dir=${r.dir}&yrs=${r.yrsCount}&cyc=${r.cycle}&yoff=${r.yrOffset || 0}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:#009bb0;font-weight:700;text-decoration:none" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${r.sym}</a></td>`,
+    csvVal: (r) => r.sym
+  },
+  {
+    id: "name", label: "Instrument", sortKey: "name", align: "left", thCls: "",
+    renderCell: (r) => `<td style="text-align:left;max-width:170px;overflow:hidden;text-overflow:ellipsis" title="${(r.name || "").replace(/"/g, "&quot;")}">${r.name}</td>`,
+    csvVal: (r) => `"${(r.name || "").replace(/"/g, '""')}"`
+  },
+  {
+    id: "marketCapB", label: "Market Cap", sortKey: "marketCapB", align: "right", thCls: "",
+    renderCell: (r) => {
+      const mcTxt = r.marketCapB > 0
+        ? (r.marketCapB >= 1000 ? (r.marketCapB / 1000).toFixed(2) + " T$" : Math.round(r.marketCapB) + " B$")
+        : "—";
+      return `<td style="color:#475569;font-weight:600">${mcTxt}</td>`;
+    },
+    csvVal: (r) => r.marketCapB || 0
+  },
+  {
+    id: "avgRet", label: "Average return", sortKey: "avgRet", align: "right", thCls: "th-sx",
+    renderCell: (r) => `<td class="td-sx ${r.avgRet >= 0 ? "pos" : "neg"}"><b>${fmtPct(r.avgRet)}</b></td>`,
+    csvVal: (r) => r.avgRet.toFixed(2)
+  },
+  {
+    id: "quantRet", label: "[4Y] Alpha Target", sortKey: "quantRet", align: "right", thCls: "th-al",
+    renderCell: (r) => `<td class="td-al ${r.quantRet >= 0 ? "pos" : "neg"}" style="color:${r.quantRet >= 0 ? "#4f46e5" : "#e0483e"}"><b>${fmtPct(r.quantRet)}</b></td>`,
+    csvVal: (r) => r.quantRet.toFixed(2)
+  },
+  {
+    id: "targetDivPct", label: "Target Div %", sortKey: "targetDivPct", align: "right", thCls: "th-al",
+    renderCell: (r) => {
+      const divPct = Math.abs(r.quantRet - r.avgRet);
+      const divBg = divPct <= 5 ? "#dcfce7" : (divPct <= 12 ? "#fef3c7" : "#fee2e2");
+      const divCol = divPct <= 5 ? "#166534" : (divPct <= 12 ? "#92400e" : "#991b1b");
+      return `<td class="td-al"><span style="background:${divBg};color:${divCol};padding:1px 6px;border-radius:3px;font-weight:700">${divPct.toFixed(0)}%</span></td>`;
+    },
+    csvVal: (r) => Math.abs(r.quantRet - r.avgRet).toFixed(1)
+  },
+  {
+    id: "qHitRate", label: "[4Y] Hit %", sortKey: "qHitRate", align: "right", thCls: "th-al",
+    renderCell: (r) => {
+      const qHit = Math.round(r.qHitRate || 0);
+      const hitBg = qHit >= 75 ? "#dcfce7" : (qHit >= 60 ? "#eef2ff" : "#fee2e2");
+      const hitCol = qHit >= 75 ? "#166534" : (qHit >= 60 ? "#3730a3" : "#991b1b");
+      return `<td class="td-al"><span style="background:${hitBg};color:${hitCol};padding:1px 6px;border-radius:3px;font-weight:800">${qHit}%</span></td>`;
+    },
+    csvVal: (r) => Math.round(r.qHitRate || 0)
+  },
+  {
+    id: "avgTarget", label: "Target Avg", sortKey: "avgTarget", align: "right", thCls: "th-al",
+    renderCell: (r) => `<td class="td-al" style="color:${r.avgTarget >= 0 ? "#0f766e" : "#e0483e"}"><b>${fmtPct(r.avgTarget)}</b></td>`,
+    csvVal: (r) => r.avgTarget.toFixed(2)
+  },
+  {
+    id: "rOdds", label: "[4Y] Real Odds", sortKey: "rOdds", align: "right", thCls: "th-al",
+    renderCell: (r) => {
+      const oddsBg = r.rOdds >= 75 ? "#dcfce7" : (r.rOdds >= 60 ? "#eef2ff" : "#f1f5f9");
+      const oddsCol = r.rOdds >= 75 ? "#166534" : (r.rOdds >= 60 ? "#3730a3" : "#475569");
+      return `<td class="td-al"><span style="background:${oddsBg};color:${oddsCol};padding:1px 6px;border-radius:3px;font-weight:700">${Math.round(r.rOdds)}%</span></td>`;
+    },
+    csvVal: (r) => Math.round(r.rOdds)
+  },
+  {
+    id: "volFactor", label: "[4Y] Vol. Factor", sortKey: "volFactor", align: "right", thCls: "th-al",
+    renderCell: (r) => `<td class="td-al" style="color:#4f46e5;font-weight:600">${r.volFactor.toFixed(2)}x</td>`,
+    csvVal: (r) => r.volFactor.toFixed(2)
+  },
+  {
+    id: "months", label: "Months", sortKey: "months", align: "right", thCls: "",
+    renderCell: (r) => `<td>${r.months.toFixed(1)} mo</td>`,
+    csvVal: (r) => r.months.toFixed(1)
+  },
+  {
+    id: "cyCnt", label: "Cycles", sortKey: "cyCnt", align: "right", thCls: "",
+    renderCell: (r) => `<td>${r.cyCnt} cyc</td>`,
+    csvVal: (r) => r.cyCnt
+  },
+  {
+    id: "targetPriceUsd", label: "Target Price ($ / €)", sortKey: "targetPriceUsd", align: "right", thCls: "th-al",
+    renderCell: (r) => {
+      const fmtP = v => v > 0 ? (v < 10 ? v.toFixed(4) : v.toFixed(2)) : "—";
+      const tpTxt = r.targetPriceUsd > 0 ? `${fmtP(r.targetPriceUsd)} $ / ${fmtP(r.targetPriceEur)} €` : "—";
+      const curTip = r.lastPriceUsd > 0 ? `Preț curent: ${fmtP(r.lastPriceUsd)} $ / ${fmtP(r.lastPriceEur)} €` : "";
+      return `<td class="td-al" style="color:#0f172a;font-weight:700" title="${curTip}">${tpTxt}</td>`;
+    },
+    csvVal: (r) => r.targetPriceUsd > 0 ? `${r.targetPriceUsd.toFixed(2)} / ${r.targetPriceEur.toFixed(2)}` : ""
+  },
+  {
+    id: "annRet", label: "Annualized return", sortKey: "annRet", align: "right", thCls: "",
+    renderCell: (r) => `<td class="${r.annRet >= 0 ? "pos" : "neg"}">${fmtPct(r.annRet)}</td>`,
+    csvVal: (r) => r.annRet.toFixed(2)
+  },
+  {
+    id: "winPct", label: "Win %", sortKey: "winPct", align: "right", thCls: "",
+    renderCell: (r) => `<td><b>${r.winPct.toFixed(2)}%</b></td>`,
+    csvVal: (r) => r.winPct.toFixed(2)
+  },
+  {
+    id: "wins", label: "Wins", sortKey: "wins", align: "right", thCls: "",
+    renderCell: (r) => `<td>${r.wins} / ${r.cnt}</td>`,
+    csvVal: (r) => `${r.wins}/${r.cnt}`
+  },
+  {
+    id: "sDoy", label: "Start date", sortKey: "sDoy", align: "right", thCls: "",
+    renderCell: (r) => `<td>${r.sStr}</td>`,
+    csvVal: (r) => r.sStr
+  },
+  {
+    id: "eDoy", label: "End date", sortKey: "eDoy", align: "right", thCls: "",
+    renderCell: (r) => `<td>${r.eStr}</td>`,
+    csvVal: (r) => r.eStr
+  },
+  {
+    id: "days", label: "Days", sortKey: "days", align: "right", thCls: "",
+    renderCell: (r) => `<td>${r.days}d</td>`,
+    csvVal: (r) => r.days
+  }
+];
+
+function getOrderedScreenerCols(){
+  const defaultIds = SCR_COL_DEFS.map(c => c.id);
+  let savedIds = null;
+  try{
+    savedIds = JSON.parse(localStorage.getItem(SCR_COLS_LS_KEY) || "null");
+  }catch(e){}
+
+  if(!Array.isArray(savedIds) || !savedIds.length) return [...SCR_COL_DEFS];
+
+  const byId = {};
+  SCR_COL_DEFS.forEach(c => { byId[c.id] = c; });
+
+  const ordered = [];
+  const seen = new Set();
+  savedIds.forEach(id => {
+    if(byId[id] && !seen.has(id)){
+      ordered.push(byId[id]);
+      seen.add(id);
+    }
+  });
+  defaultIds.forEach(id => {
+    if(!seen.has(id)){
+      ordered.push(byId[id]);
+      seen.add(id);
+    }
+  });
+  return ordered;
 }
 
-function toggleScrSort(col){
-  if(st.scrSortCol === col) st.scrSortAsc = !st.scrSortAsc;
-  else {
-    st.scrSortCol = col;
-    st.scrSortAsc = (col === "months" || col === "days");
-  }
-  st.scrPage = 1;
+function saveScreenerColOrder(ids){
+  try{
+    localStorage.setItem(SCR_COLS_LS_KEY, JSON.stringify(ids));
+  }catch(e){}
+}
+
+function resetScreenerColumns(){
+  try{
+    localStorage.removeItem(SCR_COLS_LS_KEY);
+  }catch(e){}
   renderScreenerTable();
 }
 
-function sortScr(col){
-  toggleScrSort(col);
+let draggedScrColId = null;
+
+function onScrColDragStart(e, colId){
+  draggedScrColId = colId;
+  if(e.dataTransfer){
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", colId);
+  }
+  if(e.currentTarget) e.currentTarget.style.opacity = "0.45";
 }
 
-function formatMarketCapB(mcB){
-  if(!mcB || mcB <= 0) return "—";
-  if(mcB >= 1000) return (mcB / 1000).toFixed(2) + " T$";
-  if(mcB >= 10) return Math.round(mcB) + " B$";
-  return mcB.toFixed(1) + " B$";
+function onScrColDragEnd(e){
+  if(e.currentTarget) e.currentTarget.style.opacity = "1";
+  document.querySelectorAll("#scrTHead th").forEach(th => {
+    th.style.boxShadow = "";
+  });
 }
 
-function calcTargetDivergencePct(r){
-  const avgR = Number(r.avgRet) || 0;
-  const alphaR = Number(r.quantRet) || 0;
-  const denom = Math.max(Math.abs(avgR), Math.abs(alphaR), 0.1);
-  return (Math.abs(alphaR - avgR) / denom) * 100;
+function onScrColDragOver(e){
+  e.preventDefault();
+  if(e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  const th = e.currentTarget;
+  if(!th) return;
+  const rect = th.getBoundingClientRect();
+  const isRightHalf = (e.clientX - rect.left) > (rect.width / 2);
+  document.querySelectorAll("#scrTHead th").forEach(el => { el.style.boxShadow = ""; });
+  th.style.boxShadow = isRightHalf
+    ? "inset -3px 0 0 #009bb0"
+    : "inset 3px 0 0 #009bb0";
 }
 
-function getFilteredScreenerRows(){
-  const minWin = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
-  const minHit = parseFloat((document.getElementById("scrMin4yHit") || document.getElementById("scrHitFilter"))?.value || "80");
-  const minOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
-  const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "5", 10);
-  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "100");
-  const maxDiv = parseFloat((document.getElementById("scrMaxDivPct") || document.getElementById("scrMaxDivFilter"))?.value || "25");
-  const rawMinT = document.getElementById("scrMinTargetAvg")?.value;
-  const minTargetAvg = (rawMinT !== undefined && rawMinT !== "") ? parseFloat(rawMinT) : -9999;
-  const maxResults = parseInt((document.getElementById("scrMaxResults") || document.getElementById("scrMaxCompanies"))?.value || "100", 10);
+function onScrColDrop(e, targetColId){
+  e.preventDefault();
+  const srcId = draggedScrColId || (e.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
+  draggedScrColId = null;
+  document.querySelectorAll("#scrTHead th").forEach(el => { el.style.boxShadow = ""; });
+  if(!srcId || srcId === targetColId) return;
 
-  const col = st.scrSortCol || "qHitRate";
-  const mult = st.scrSortAsc ? 1 : -1;
+  const cols = getOrderedScreenerCols().map(c => c.id);
+  const fromIdx = cols.indexOf(srcId);
+  const toIdx = cols.indexOf(targetColId);
+  if(fromIdx === -1 || toIdx === -1) return;
 
-  const sorted = (st.scrResults || [])
-    .map(r => {
-      if(r.targetDivPct === undefined) r.targetDivPct = calcTargetDivergencePct(r);
-      return r;
-    })
-    .filter(r => {
-      const cycVal = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
-      const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
-      const mcVal = r.marketCapB || 0;
-      const passesMc = (minMc <= 0) || (mcVal >= minMc) || (mcVal === 0 && minMc <= 10);
-      const passesDiv = (r.targetDivPct || 0) <= maxDiv;
-      const passesHit = (r.qHitRate || 0) >= minHit;
-      return passesMc && passesDiv && passesHit && r.winPct >= minWin && (r.rOdds || 0) >= minOdds && cycVal >= minCyc && avgTVal >= minTargetAvg;
-    })
-    .sort((a,b) => {
-      const va = a[col] !== undefined ? a[col] : 0;
-      const vb = b[col] !== undefined ? b[col] : 0;
-      if(typeof va === "string") return va.localeCompare(vb) * mult;
-      const diff = (va - vb) * mult;
-      if(diff !== 0) return diff;
-      const tA = a.avgTarget !== undefined ? a.avgTarget : 0;
-      const tB = b.avgTarget !== undefined ? b.avgTarget : 0;
-      return tB - tA;
-    });
+  const rect = e.currentTarget.getBoundingClientRect();
+  const insertAfter = (e.clientX - rect.left) > (rect.width / 2);
 
-  return maxResults > 0 ? sorted.slice(0, maxResults) : sorted;
+  cols.splice(fromIdx, 1);
+  let newToIdx = cols.indexOf(targetColId);
+  if(insertAfter) newToIdx += 1;
+  cols.splice(newToIdx, 0, srcId);
+
+  saveScreenerColOrder(cols);
+  renderScreenerTable();
+}
+
+function renderScreenerHeader(cols){
+  const thead = document.getElementById("scrTHead");
+  if(!thead) return;
+
+  const ths = cols.map(c => {
+    const isSorted = c.sortKey && st.scrSortCol === c.sortKey;
+    const arrow = isSorted ? (st.scrSortAsc ? " ▲" : " ▼") : "";
+    const clickAttr = c.sortKey ? ` onclick="sortScreener('${c.sortKey}')"` : "";
+    return `<th class="${c.thCls}" draggable="true" ` +
+      `ondragstart="onScrColDragStart(event,'${c.id}')" ` +
+      `ondragend="onScrColDragEnd(event)" ` +
+      `ondragover="onScrColDragOver(event)" ` +
+      `ondrop="onScrColDrop(event,'${c.id}')" ` +
+      `${clickAttr} ` +
+      `title="Click pentru sortare • Trage cu mouse-ul pentru a muta coloana" ` +
+      `style="text-align:${c.align};cursor:grab;user-select:none">${c.label}${arrow}</th>`;
+  }).join("");
+
+  thead.innerHTML = `<tr>${ths}</tr>`;
+}
+
+function sortScreener(col){
+  if(st.scrSortCol===col) st.scrSortAsc=!st.scrSortAsc;
+  else { st.scrSortCol=col; st.scrSortAsc=false; }
+  renderScreenerTable();
 }
 
 function changeScrPage(delta){
-  const rows = getFilteredScreenerRows();
-  const pgSize = parseInt((document.getElementById("scrPerPage") || document.getElementById("scrPageSize"))?.value || "100", 10);
-  const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
-  st.scrPage = Math.max(1, Math.min(maxP, (st.scrPage || 1) + delta));
+  st.scrPage=Math.max(1,st.scrPage+delta);
   renderScreenerTable();
 }
 
-function scrPrevPage(){ changeScrPage(-1); }
-function scrNextPage(){ changeScrPage(1); }
+function getFilteredScreenerRows(){
+  const winF = parseFloat(document.getElementById("scrWinFilter")?.value || "0");
+  const oddsF = parseFloat(document.getElementById("scrOddsFilter")?.value || "0");
+  const minTgt = parseFloat(document.getElementById("scrMinTargetAvg")?.value ?? "-999");
+  const maxDiv = parseFloat(document.getElementById("scrMaxDivPct")?.value || "999");
+  const min4yHit = parseFloat(document.getElementById("scrMin4yHit")?.value || "0");
+  const minCyc = parseInt(document.getElementById("scrMinCycles")?.value || "1", 10);
+  const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
 
-function openScreenerPattern(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
-  const exactYrs = yrsCount !== undefined ? yrsCount : parseInt(document.getElementById("scrYears")?.value || "30", 10);
-  const exactCycle = cycle !== undefined ? cycle : (document.getElementById("scrCycle")?.value || "all");
-  const refDate = document.getElementById("scrStartDate")?.value || "";
-  const params = new URLSearchParams({
-    sym: sym,
-    s: sDoy,
-    e: eDoy,
-    dir: dir,
-    yrs: exactYrs,
-    cyc: exactCycle,
-    yoff: yrOffset || 0,
-    ref: refDate
+  let rows = st.scrResults.filter(r => {
+    if(r.winPct < winF) return false;
+    if(r.rOdds < oddsF) return false;
+    if(!isNaN(minTgt) && r.avgTarget < minTgt) return false;
+    if((r.qHitRate || 0) < min4yHit) return false;
+    if((r.cyCnt || 0) < minCyc) return false;
+    if(minMc > 0 && (r.marketCapB || 0) > 0 && r.marketCapB < minMc) return false;
+    const divPct = Math.abs(r.quantRet - r.avgRet);
+    if(divPct > maxDiv) return false;
+    return true;
   });
-  const url = window.location.pathname + "?" + params.toString();
-  window.open(url, "_blank");
+
+  const col = st.scrSortCol, asc = st.scrSortAsc ? 1 : -1;
+  rows.sort((a,b)=>{
+    if(col === "targetDivPct"){
+      return (Math.abs(a.quantRet - a.avgRet) - Math.abs(b.quantRet - b.avgRet)) * asc;
+    }
+    if(typeof a[col]==="string") return a[col].localeCompare(b[col])*asc;
+    return ((a[col] || 0) - (b[col] || 0))*asc;
+  });
+
+  const maxRes = parseInt(document.getElementById("scrMaxResults")?.value || "100", 10);
+  if(maxRes > 0 && rows.length > maxRes){
+    rows = rows.slice(0, maxRes);
+  }
+  return rows;
 }
 
 function renderScreenerTable(){
-  const rows = getFilteredScreenerRows();
-  const pgSize = parseInt((document.getElementById("scrPerPage") || document.getElementById("scrPageSize"))?.value || "100", 10);
-  const maxP = Math.max(1, Math.ceil(rows.length / pgSize));
-  if((st.scrPage || 1) > maxP) st.scrPage = maxP;
-  if(!st.scrPage || st.scrPage < 1) st.scrPage = 1;
-
-  const totalScanned = (st.scrResults || []).length;
-  const countEl = document.getElementById("scrCountLbl");
-  if(countEl) countEl.textContent = "Showing Top " + rows.length + " patterns (din " + totalScanned + " simboluri scanate)";
-  const pageEl = document.getElementById("scrPageLbl") || document.getElementById("scrPageInfo");
-  if(pageEl) pageEl.textContent = "Page " + st.scrPage + " of " + maxP;
-
-  const arrow = col => st.scrSortCol === col ? (st.scrSortAsc ? " ▲" : " ▼") : "";
-  const thead = document.querySelector("#screenerView thead tr");
-  if(thead){
-    thead.innerHTML = `
-      <th>Rank</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('sym')">Symbol${arrow('sym')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('name')">Instrument${arrow('name')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('marketCapB')">Market Cap${arrow('marketCapB')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('avgRet')">Average return${arrow('avgRet')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('quantRet')">[4Y] Alpha Target${arrow('quantRet')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('targetDivPct')" title="Divergență procentuală relativă între Average Return și [4Y] Alpha Target">Target Div %${arrow('targetDivPct')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('qHitRate')" title="Point-in-Time 4Y Alpha Hit Rate">[4Y] Hit %${arrow('qHitRate')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('avgTarget')">Target Avg${arrow('avgTarget')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('rOdds')">[4Y] Real Odds${arrow('rOdds')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('volFactor')">[4Y] Vol. Factor${arrow('volFactor')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('months')">Months${arrow('months')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('cyCnt')">Cycles${arrow('cyCnt')}</th>
-      <th class="th-al" style="cursor:pointer" onclick="toggleScrSort('targetPriceUsd')">Target Price ($ / €)${arrow('targetPriceUsd')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('annRet')">Annualized return${arrow('annRet')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('winPct')">Win %${arrow('winPct')}</th>
-      <th>Wins</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('sDoy')">Start date${arrow('sDoy')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('eDoy')">End date${arrow('eDoy')}</th>
-      <th style="cursor:pointer" onclick="toggleScrSort('days')">Days${arrow('days')}</th>
-    `;
-  }
-
-  const startIdx = (st.scrPage - 1) * pgSize;
-  const slice = rows.slice(startIdx, startIdx + pgSize);
   const tbody = document.getElementById("scrTBody");
   if(!tbody) return;
+  const cols = getOrderedScreenerCols();
+  renderScreenerHeader(cols);
 
-  const usdToEur = (typeof getChartUsdToEurRate === "function")
-    ? getChartUsdToEurRate()
-    : ((typeof getUsdToEurRate === "function") ? getUsdToEurRate() : 0.92);
-  const fmtP = v => (typeof fmtPriceVal === "function") ? fmtPriceVal(v) : (Math.abs(v) < 10 ? v.toFixed(4) : v.toFixed(2));
+  const rows = getFilteredScreenerRows();
+  const pSize = parseInt(document.getElementById("scrPageSize")?.value || "100", 10);
+  const maxPg = Math.max(1, Math.ceil(rows.length / pSize));
+  if(st.scrPage > maxPg) st.scrPage = maxPg;
+  const slice = rows.slice((st.scrPage - 1) * pSize, st.scrPage * pSize);
 
-  tbody.innerHTML = slice.map((r, idx) => {
-    const cls = r.avgRet >= 0 ? "pos" : "neg";
-    const aCls = r.annRet >= 0 ? "pos" : "neg";
-    const qCls = (r.quantRet || 0) >= 0 ? "pos" : "neg";
-    const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
-    const tCls = avgTVal >= 0 ? "pos" : "neg";
+  const maxRes = parseInt(document.getElementById("scrMaxResults")?.value || "100", 10);
+  const topLabel = maxRes < 9999 ? `Top ${rows.length}` : `${rows.length}`;
+  document.getElementById("scrCountLbl").textContent = `Showing ${topLabel} patterns (din ${st.scrResults.length} simboluri scanate)`;
+  document.getElementById("scrPageLbl").textContent = `Page ${st.scrPage} of ${maxPg}`;
 
-    const tpUsd = (r.targetPriceUsd && r.targetPriceUsd > 0)
-      ? r.targetPriceUsd
-      : ((r.targetPriceEur && r.targetPriceEur > 0) ? (r.targetPriceEur / usdToEur) : 0);
-    const tpEur = (r.targetPriceEur && r.targetPriceEur > 0)
-      ? r.targetPriceEur
-      : (tpUsd * usdToEur);
-    const tpStr = tpUsd > 0 ? (fmtP(tpUsd) + " $ / " + fmtP(tpEur) + " €") : "—";
-
-    const odds = Math.round(r.rOdds || 0);
-    const oddsCol = odds >= 75 ? "#166534" : (odds >= 60 ? "#3730a3" : "#64748b");
-    const oddsBg = odds >= 75 ? "#dcfce7" : (odds >= 60 ? "#eef2ff" : "#f1f5f9");
-    const qHit = Math.round(r.qHitRate || 0);
-    const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
-    const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
-    const mcStr = formatMarketCapB(r.marketCapB);
-
-    const divPct = r.targetDivPct !== undefined ? r.targetDivPct : calcTargetDivergencePct(r);
-    const divRounded = Math.round(divPct);
-    const divBg = divPct >= 50 ? "#fee2e2" : (divPct >= 25 ? "#fef3c7" : "#dcfce7");
-    const divCol = divPct >= 50 ? "#991b1b" : (divPct >= 25 ? "#92400e" : "#166534");
-
-    return `<tr class="scr-row" onclick="openScreenerPattern('${r.sym}',${r.sDoy},${r.eDoy},'${r.dir}',${r.yrsCount},'${r.cycle}',${r.yrOffset||0})">
-      <td>${startIdx + idx + 1}</td>
-      <td><b>${r.sym}</b></td>
-      <td>${r.name}</td>
-      <td style="color:#475569;font-weight:600">${mcStr}</td>
-      <td class="${cls}">${fmtPct(r.avgRet)}</td>
-      <td class="td-al ${qCls}">${fmtPct(r.quantRet || 0)}</td>
-      <td class="td-al"><span style="background:${divBg};color:${divCol};padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px">${divRounded}%</span></td>
-      <td class="td-al" style="font-weight:700;color:#4f46e5">${qHit}%</td>
-      <td class="td-al ${tCls}" style="font-weight:800"><b>${fmtPct(avgTVal)}</b></td>
-      <td class="td-al"><span style="background:${oddsBg};color:${oddsCol};padding:2px 7px;border-radius:10px;font-weight:700;font-size:11px">${odds}%</span></td>
-      <td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor || 1).toFixed(2)}x</td>
-      <td style="font-weight:600;color:#0f172a">${monthsVal.toFixed(1)} mo</td>
-      <td style="font-weight:600;color:#334155">${cyCnt} cyc</td>
-      <td class="td-al" style="color:#0f766e;font-weight:800"><b>${tpStr}</b></td>
-      <td class="${aCls}">${fmtPct(r.annRet)}</td>
-      <td><b>${r.winPct.toFixed(2)}%</b></td>
-      <td>${r.wins} / ${r.cnt}</td>
-      <td>${r.sStr}</td>
-      <td>${r.eStr}</td>
-      <td>${r.days}d</td>
-    </tr>`;
+  tbody.innerHTML = slice.map((r, i) => {
+    const globalIdx = (st.scrPage - 1) * pSize + i;
+    const chartUrl = `?sym=${encodeURIComponent(r.sym)}&s=${r.sDoy}&e=${r.eDoy}&dir=${r.dir}&yrs=${r.yrsCount}&cyc=${r.cycle}&yoff=${r.yrOffset || 0}`;
+    const cellsHtml = cols.map(c => c.renderCell(r, globalIdx)).join("");
+    return `<tr class="scr-row" onclick="window.open('${chartUrl}', '_blank', 'noopener,noreferrer')" title="Click pentru a deschide graficul în tab nou">${cellsHtml}</tr>`;
   }).join("");
 }
 
-function exportScreenerCSV(){
+function expScreenerCSV(){
+  const cols = getOrderedScreenerCols();
   const rows = getFilteredScreenerRows();
-  let csv = "Rank,Symbol,Instrument,Market Cap (B USD),Average Return %,4Y Alpha Target %,Target Div %,4Y Hit %,Target Avg %,4Y Real Odds %,4Y Vol Factor,Months,Cycles,Target Price USD,Target Price EUR,Annualized Return %,Win %,Wins,Start Date,End Date,Days\n" +
-    rows.map((r,i)=>{
-      const cyCnt = r.cyCnt !== undefined ? r.cyCnt : r.cnt;
-      const monthsVal = r.months !== undefined ? r.months : (r.days / 30.4375);
-      const avgTVal = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + (r.quantRet || 0)) / 2);
-      const tpUsd = (r.targetPriceUsd && r.targetPriceUsd > 0) ? r.targetPriceUsd.toFixed(2) : "";
-      const tpEur = (r.targetPriceEur && r.targetPriceEur > 0) ? r.targetPriceEur.toFixed(2) : "";
-      const mcVal = (r.marketCapB && r.marketCapB > 0) ? r.marketCapB.toFixed(2) : "";
-      const divVal = Math.round(r.targetDivPct !== undefined ? r.targetDivPct : calcTargetDivergencePct(r));
-      return `${i+1},${r.sym},"${r.name}",${mcVal},${r.avgRet.toFixed(2)},${(r.quantRet||0).toFixed(2)},${divVal},${Math.round(r.qHitRate||0)},${avgTVal.toFixed(2)},${Math.round(r.rOdds||0)},${(r.volFactor||1).toFixed(2)},${monthsVal.toFixed(1)},${cyCnt},${tpUsd},${tpEur},${r.annRet.toFixed(2)},${r.winPct.toFixed(2)},${r.wins}/${r.cnt},${r.sStr},${r.eStr},${r.days}`;
-    }).join("\n");
+  const header = cols.map(c => c.label).join(",");
+  const csv = header + "\n" +
+    rows.map((r, i) => cols.map(c => c.csvVal(r, i)).join(",")).join("\n");
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
   a.download = "seasonax_4y_screener.csv";
   a.click();
 }
