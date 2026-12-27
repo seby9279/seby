@@ -66,7 +66,6 @@ function drawMain(sxArr, alArr, viewAnchor){
   const kEnd   = (st.eDoy - anchor + 365) % 365;
   const winLen = (st.eDoy - st.sDoy + 365) % 365;
   const hasSelection = !st.noSelection && (st.sDoy !== st.eDoy) && (winLen > 0);
-  const hasPendingStart = (st.touchStartDoy !== undefined && st.touchStartDoy !== null);
 
   const defsSvg = '<defs>' +
     '<linearGradient id="fullGradSx" x1="0" y1="0" x2="0" y2="1">' +
@@ -82,26 +81,21 @@ function drawMain(sxArr, alArr, viewAnchor){
     const fullAreaSx = lineSx + " L" + ptsSx[ptsSx.length - 1][0].toFixed(1) + "," + (pad.t + ph) + " L" + ptsSx[0][0].toFixed(1) + "," + (pad.t + ph) + " Z";
     baseCurveSvg = '<path d="' + fullAreaSx + '" fill="url(#fullGradSx)"/>' +
       '<path d="' + lineSx + '" fill="none" stroke="#009bb0" stroke-width="1.8"/>';
-    if(hasPendingStart){
-      const kPend = (st.touchStartDoy - anchor + 365) % 365;
-      const xp = xOf(kPend);
-      const yp = ptsSx[kPend] ? ptsSx[kPend][1] : (pad.t + ph / 2);
-      hi = '<line x1="'+xp+'" y1="'+pad.t+'" x2="'+xp+'" y2="'+(pad.t+ph)+'" stroke="#009bb0" stroke-width="2" stroke-dasharray="4,3"/>' +
-        '<circle cx="'+xp+'" cy="'+yp.toFixed(1)+'" r="5" fill="#009bb0" stroke="#fff" stroke-width="1.5"/>' +
-        '<rect x="'+Math.max(pad.l, Math.min(W - pad.r - 92, xp - 46)).toFixed(1)+'" y="'+(pad.t + 2)+'" width="92" height="17" rx="4" fill="#009bb0"/>' +
-        '<text x="'+Math.max(pad.l + 46, Math.min(W - pad.r - 46, xp)).toFixed(1)+'" y="'+(pad.t + 13.5)+'" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">Start: '+doyToStr(st.touchStartDoy)+'</text>';
-    }
   } else {
     baseCurveSvg = '<path d="' + lineSx + '" fill="none" stroke="#8ad2dc" stroke-width="1.5"/>';
+    const xS = xOf(kStart);
+    const xE = xOf(kEnd);
+    const handlesSvg =
+      '<line x1="'+xS+'" y1="'+pad.t+'" x2="'+xS+'" y2="'+(pad.t+ph)+'" stroke="#009bb0" stroke-width="1.8"/>' +
+      '<line x1="'+xE+'" y1="'+pad.t+'" x2="'+xE+'" y2="'+(pad.t+ph)+'" stroke="#009bb0" stroke-width="1.8"/>' +
+      '<circle cx="'+xS+'" cy="'+(pad.t + 10)+'" r="6.5" fill="#009bb0" stroke="#fff" stroke-width="1.8"/>' +
+      '<circle cx="'+xE+'" cy="'+(pad.t + ph - 10)+'" r="6.5" fill="#009bb0" stroke="#fff" stroke-width="1.8"/>';
+
     if(kEnd >= kStart){
-      hi = renderHighlightSegment(ptsSx, kStart, kEnd, xOf, pad, ph) +
-        '<line x1="'+xOf(kStart)+'" y1="'+pad.t+'" x2="'+xOf(kStart)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>' +
-        '<line x1="'+xOf(kEnd)+'" y1="'+pad.t+'" x2="'+xOf(kEnd)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>';
+      hi = renderHighlightSegment(ptsSx, kStart, kEnd, xOf, pad, ph) + handlesSvg;
     } else {
       hi = renderHighlightSegment(ptsSx, kStart, 364, xOf, pad, ph) +
-        renderHighlightSegment(ptsSx, 0, kEnd, xOf, pad, ph) +
-        '<line x1="'+xOf(kStart)+'" y1="'+pad.t+'" x2="'+xOf(kStart)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>' +
-        '<line x1="'+xOf(kEnd)+'" y1="'+pad.t+'" x2="'+xOf(kEnd)+'" y2="'+(pad.t+ph)+'" stroke="#334155" stroke-width="1.3"/>';
+        renderHighlightSegment(ptsSx, 0, kEnd, xOf, pad, ph) + handlesSvg;
     }
   }
 
@@ -161,89 +155,118 @@ function drawMain(sxArr, alArr, viewAnchor){
     }
   }
 
+  // Desktop mouse: trage interval sau trage de margini
   svg.onmousedown=e=>{
-    const { doy } = clientXToDoy(e.clientX);
-    st.touchStartDoy=null;
+    const { mxP, doy } = clientXToDoy(e.clientX);
     st.drag=true;
     st.dragMoved=false;
+    st.dragMode="new";
+
+    if(hasSelection){
+      const dStartPx = Math.abs(mxP - xOf(kStart));
+      const dEndPx   = Math.abs(mxP - xOf(kEnd));
+      if(dStartPx <= 14 || dEndPx <= 14){
+        st.dragMode = (dStartPx <= dEndPx) ? "moveStart" : "moveEnd";
+        st.anc = (st.dragMode === "moveStart") ? st.eDoy : st.sDoy;
+        return;
+      }
+    }
     st.anc=doy;
     st.sDoy=doy;
     st.eDoy=doy;
     st.noSelection=true;
     drawMain(sxArr, alArr, anchor);
   };
+
   svg.onmousemove=e=>{
     const { k, mxP, doy: hoverDoy } = clientXToDoy(e.clientX);
+    if(!st.drag && hasSelection){
+      const nearEdge = Math.abs(mxP - xOf(kStart)) <= 14 || Math.abs(mxP - xOf(kEnd)) <= 14;
+      svg.style.cursor = nearEdge ? "ew-resize" : "crosshair";
+    }
     showFloatingTip(k, mxP, doyToStr(hoverDoy)+" | SX: "+sxArr[k].toFixed(2)+(show4Y ? (" | 4Y: "+alArr[k].toFixed(2)) : ""), false);
     if(st.drag && hoverDoy !== st.anc){
       st.dragMoved=true;
       st.noSelection=false;
-      assignOrderedWindow(st.anc, hoverDoy);
+      if(st.dragMode === "moveStart"){
+        st.sDoy = hoverDoy;
+      } else if(st.dragMode === "moveEnd"){
+        st.eDoy = hoverDoy;
+      } else {
+        assignOrderedWindow(st.anc, hoverDoy);
+      }
       calc();
     }
   };
   svg.onmouseleave=()=>{cL.setAttribute("visibility","hidden");if(tip)tip.style.display="none"};
 
-  // Mobil: Pas 1 = alegi si fixezi Start Date (cu lupa deasupra degetului); Pas 2 = alegi si fixezi End Date
-  let touchStep = 0; // 1 = ajustam start date, 2 = ajustam end date
-  let touchLiveDoy = 0;
+  // Mobil touch:
+  // - Daca exista deja selectie: tragi de linia stanga/dreapta (raza 28px) ca sa o muti, SAU tap scurt oriunde ca sa stergi selectia
+  // - Daca nu exista selectie: tragi normal cu degetul un interval nou
+  let tActive = false;
+  let tMoved = false;
+  let tMode = "new"; // "new" | "moveStart" | "moveEnd"
+  let tStartX = 0;
+  let tAnchorDoy = 0;
 
   svg.ontouchstart=e=>{
     if(!e.touches || e.touches.length !== 1) return;
     const { k, mxP, doy } = clientXToDoy(e.touches[0].clientX);
-    touchLiveDoy = doy;
+    tActive = true;
+    tMoved = false;
+    tStartX = mxP;
+    tMode = "new";
+    tAnchorDoy = doy;
 
-    if(st.touchStartDoy === undefined || st.touchStartDoy === null){
-      touchStep = 1;
-      st.noSelection = true;
-      showFloatingTip(k, mxP, "📍 Start: " + doyToStr(doy) + " (ridică pt. fixare)", true);
-    } else {
-      touchStep = 2;
-      if(doy !== st.touchStartDoy){
-        st.noSelection = false;
-        assignOrderedWindow(st.touchStartDoy, doy);
-        drawMain(sxArr, alArr, anchor);
+    if(hasSelection){
+      const dStartPx = Math.abs(mxP - xOf(kStart));
+      const dEndPx   = Math.abs(mxP - xOf(kEnd));
+      if(dStartPx <= 28 || dEndPx <= 28){
+        tMode = (dStartPx <= dEndPx) ? "moveStart" : "moveEnd";
+        showFloatingTip(k, mxP, (tMode === "moveStart" ? "◀ Start: " : "End ▶: ") + doyToStr(doy), true);
       }
-      const dLen = ((doy - st.touchStartDoy + 365) % 365) + 1;
-      showFloatingTip(k, mxP, doyToStr(st.touchStartDoy) + " → " + doyToStr(doy) + " (" + dLen + "d)", true);
+    } else {
+      showFloatingTip(k, mxP, "Start: " + doyToStr(doy), true);
     }
   };
 
   svg.ontouchmove=e=>{
-    if(!e.touches || e.touches.length !== 1 || !touchStep) return;
-    if(e.cancelable) e.preventDefault();
+    if(!tActive || !e.touches || e.touches.length !== 1) return;
     const { k, mxP, doy } = clientXToDoy(e.touches[0].clientX);
-    touchLiveDoy = doy;
+    if(Math.abs(mxP - tStartX) > 6) tMoved = true;
+    if(!tMoved) return;
 
-    if(touchStep === 1){
-      showFloatingTip(k, mxP, "📍 Start: " + doyToStr(doy) + " (ridică pt. fixare)", true);
-    } else if(touchStep === 2){
-      if(doy !== st.touchStartDoy){
-        st.noSelection = false;
-        assignOrderedWindow(st.touchStartDoy, doy);
-        drawMain(sxArr, alArr, anchor);
-      }
-      const dLen = ((doy - st.touchStartDoy + 365) % 365) + 1;
-      showFloatingTip(k, mxP, doyToStr(st.touchStartDoy) + " → " + doyToStr(doy) + " (" + dLen + "d)", true);
+    if(e.cancelable) e.preventDefault();
+    st.noSelection = false;
+
+    if(tMode === "moveStart"){
+      if(doy !== st.eDoy) st.sDoy = doy;
+    } else if(tMode === "moveEnd"){
+      if(doy !== st.sDoy) st.eDoy = doy;
+    } else {
+      assignOrderedWindow(tAnchorDoy, doy);
     }
+
+    const dLen = ((st.eDoy - st.sDoy + 365) % 365) + 1;
+    showFloatingTip(k, mxP, doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " (" + dLen + "d)", true);
+    drawMain(sxArr, alArr, anchor);
   };
 
   svg.ontouchend=()=>{
     cL.setAttribute("visibility","hidden");
     if(tip) tip.style.display="none";
-    if(touchStep === 1){
-      st.touchStartDoy = touchLiveDoy;
+    if(!tActive) return;
+    tActive = false;
+
+    if(!tMoved){
+      // Tap scurt (in interior sau in afara selectiei) -> sterge selectia
       st.noSelection = true;
-      touchStep = 0;
-      drawMain(sxArr, alArr, anchor);
-    } else if(touchStep === 2){
-      const startD = st.touchStartDoy;
-      st.touchStartDoy = null;
-      touchStep = 0;
-      if(touchLiveDoy !== startD){
-        st.noSelection = false;
-        assignOrderedWindow(startD, touchLiveDoy);
-      } else {
+      st.sDoy = 0;
+      st.eDoy = 364;
+      calc();
+    } else {
+      // S-a tras un interval nou sau s-a mutat o margine -> recalculeaza statisticile
+      if(st.sDoy === st.eDoy){
         st.noSelection = true;
         st.sDoy = 0;
         st.eDoy = 364;
@@ -256,7 +279,7 @@ function drawMain(sxArr, alArr, viewAnchor){
 window.onmouseup=()=>{
   if(st.drag){
     st.drag=false;
-    if(!st.dragMoved || st.sDoy === st.eDoy){
+    if((!st.dragMoved && st.dragMode === "new") || st.sDoy === st.eDoy){
       st.noSelection = true;
       st.sDoy = 0;
       st.eDoy = 364;
