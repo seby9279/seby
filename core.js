@@ -337,14 +337,13 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
 
   try{
     const pack = await fetchSymbolSeries(sym);
-    const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y].length >= 100).sort((a, b) => a - b);
+    const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a, b) => a - b);
     st.exch = (pack.meta.exchange || "Global") + " • " + (pack.meta.currency || "USD");
     st.byYear = pack.byYr;
     st.availYrs = validYrs;
     st.activeYearsSpan = activeYrsCnt;
     st.activeChartCycle = activeCycle;
 
-    // Exact aceeasi logica de selectie a anilor ca in screener.js (getSelectedYearsWindow)
     let sliceYrs = [...validYrs];
     if(activeYrsCnt && activeYrsCnt < 90 && validYrs.length > 0){
       const maxYr = validYrs[validYrs.length - 1];
