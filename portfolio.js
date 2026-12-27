@@ -4,7 +4,7 @@ const PORTF_GH_CFG_KEY = "seasonax_4y_gh_cfg_v1";
 
 const GH_API_BASE = ["https://api", "github", "com"].join(".") + "/repos/";
 const GH_RAW_BASE = ["https://raw", "githubusercontent", "com"].join(".") + "/";
-const NTFY_BASE   = ["https://ntfy", "sh"].join(".") + "/";
+const TG_API_BASE = ["https://api", "telegram", "org"].join(".") + "/bot";
 
 function getPortfolioState(){
   const def = {
@@ -229,16 +229,24 @@ function savePortfolioState(ps){
 
 async function requestPhoneAlarmsPermission(){
   if(!("Notification" in window)){
-    alert("Browserul acestui telefon nu suportă notificări web directe. Folosește câmpul 'Push Telefon (ntfy.sh)' pentru alarme garantate pe telefon!");
+    alert("Introdu TOKEN|CHAT_ID în căsuța 'Push Telefon' pentru alarme garantate pe Telegram!");
     return;
   }
   const perm = await Notification.requestPermission();
   if(perm === "granted"){
-    sendPhoneAlarmNotification("🔔 Alarme Activate!", "Vei primi notificări pe telefon când o poziție atinge Target TP sau ajunge la End Date.", "test_ok");
-  } else {
-    alert("Permisiunea pentru notificări a fost blocată. Activeaz-o din setările browserului sau folosește 'Push Telefon (ntfy.sh)'.");
+    sendPhoneAlarmNotification("🔔 Alarme Activate!", "Vei primi notificări pe Telegram când o poziție atinge Target TP sau ajunge la End Date.", "test_ok");
   }
   renderPortfolioView();
+}
+
+function parseTelegramConfig(rawVal){
+  const txt = (rawVal || "").trim();
+  const sep = txt.indexOf("|");
+  if(sep === -1) return null;
+  const token = txt.slice(0, sep).trim();
+  const chatId = txt.slice(sep + 1).trim();
+  if(!token || !chatId || token.indexOf(":") === -1) return null;
+  return { token, chatId };
 }
 
 function sendPhoneAlarmNotification(title, body, uniqueKey){
@@ -276,36 +284,31 @@ function sendPhoneAlarmNotification(title, body, uniqueKey){
   }
 
   const ps = getPortfolioState();
-  const topicInput = document.getElementById("pfNtfyInp")?.value || ps.ntfyTopic || "";
-  const topic = topicInput.trim().replace(/[^a-zA-Z0-9_-]/g, "");
-  if(topic){
-    const safeTitle = title
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^\x20-\x7E]/g, "")
-      .trim() || "Seasonax Alert";
-
-    const url = NTFY_BASE + encodeURIComponent(topic) +
-      "/publish?message=" + encodeURIComponent(body) +
-      "&title=" + encodeURIComponent(safeTitle) +
-      "&priority=high&tags=chart_with_upwards_trend,bell";
-
-    fetch(url, { mode: "no-cors" }).catch(() => {});
+  const rawCfg = document.getElementById("pfNtfyInp")?.value || ps.ntfyTopic || "";
+  const tg = parseTelegramConfig(rawCfg);
+  if(tg){
+    const msg = `${title}\n${body}`;
+    const url = TG_API_BASE + encodeURIComponent(tg.token) +
+      "/sendMessage?chat_id=" + encodeURIComponent(tg.chatId) +
+      "&text=" + encodeURIComponent(msg);
+    fetch(url).catch(err => console.warn("Telegram error:", err));
   }
 }
 
 function testPhoneAlarm(){
   const ps = getPortfolioState();
-  const topicInput = document.getElementById("pfNtfyInp")?.value || ps.ntfyTopic || "";
-  if(!topicInput.trim()){
-    alert("Scrie mai întâi numele topicului în căsuța 'Push Telefon (ntfy.sh)' (ex: seby-9279-seasonax)!");
+  const rawCfg = document.getElementById("pfNtfyInp")?.value || ps.ntfyTopic || "";
+  const tg = parseTelegramConfig(rawCfg);
+  if(!tg){
+    alert("Introdu datele în căsuța 'Push Telefon' sub forma:\nTOKEN|CHAT_ID");
     return;
   }
   sendPhoneAlarmNotification(
     "📈 Test Alarmă Portfolio",
-    "Sistemul de alarme funcționează! Vei fi alertat la TP și la End Date.",
+    "Sistemul de alarme Telegram funcționează! Vei fi alertat la TP și la End Date.",
     "test_ok"
   );
-  alert("Alarmă de test trimisă către topicul: " + topicInput.trim());
+  alert("Mesaj de test trimis pe Telegram!");
 }
 
 function runAutoCloseCheck(){
