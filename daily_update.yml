@@ -107,9 +107,11 @@ jobs:
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
           })
 
+          YH_BASE = "https://" + "yahoo.com" + "/v8/finance/chart/"
+
           def fetch_full_yahoo_v8(y_sym):
               p2 = int(time.time())
-              url = f"https://yahoo.com{requests.utils.quote(y_sym)}?period1=0&period2={p2}&interval=1d"
+              url = YH_BASE + requests.utils.quote(y_sym) + f"?period1=0&period2={p2}&interval=1d"
               try:
                   r = SESSION.get(url, timeout=12)
                   if r.status_code != 200:
@@ -201,7 +203,6 @@ jobs:
                       old_entry = db.get(orig_s, {})
                       old_yrs_cnt = len(old_entry.get("y", {})) if isinstance(old_entry, dict) else 0
 
-                      # Orice simbol cu mai putin de 35 de ani (ex: EU600 trunchiat la anul 2000) il verificam prin v8/finance/chart (period1=0)
                       if slim_y is None or len(slim_y) < 35 or len(slim_y) < old_yrs_cnt:
                           need_v8.append((y_s, orig_s, slim_y))
                       else:
