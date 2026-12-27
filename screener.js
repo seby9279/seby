@@ -295,13 +295,14 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       if(eIdx <= sIdx) continue;
       const eP = tCur.arr[eIdx].c;
       const rawPct = ((eP - sP) / sP) * 100 * sign;
-      let mxR = 0;
+      let mxR = 0, mxD = 0;
       const arr = tCur.arr;
       for(let j = sIdx; j <= eIdx; j++){
         const mv = ((arr[j].c - sP) / sP) * 100 * sign;
         if(mv > mxR) mxR = mv;
+        if(mv < mxD) mxD = mv;
       }
-      trades.push({ yr, pct: rawPct, rise: mxR });
+      trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
     } else {
       const tNext = fast[yr + 1];
       if(!tNext) continue;
@@ -312,29 +313,32 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
         if(sDoy < 350) continue;
         const sP = tNext.arr[0].c;
         const rawPct = ((eP - sP) / sP) * 100 * sign;
-        let mxR = 0;
+        let mxR = 0, mxD = 0;
         const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
           const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
           if(mv > mxR) mxR = mv;
+          if(mv < mxD) mxD = mv;
         }
-        trades.push({ yr, pct: rawPct, rise: mxR });
+        trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       } else {
         const sIdx = tCur.nextIdx[sDoy];
         const sP = tCur.arr[sIdx].c;
         const rawPct = ((eP - sP) / sP) * 100 * sign;
-        let mxR = 0;
+        let mxR = 0, mxD = 0;
         const arr1 = tCur.arr;
         for(let j = sIdx; j < arr1.length; j++){
           const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
           if(mv > mxR) mxR = mv;
+          if(mv < mxD) mxD = mv;
         }
         const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
           const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
           if(mv > mxR) mxR = mv;
+          if(mv < mxD) mxD = mv;
         }
-        trades.push({ yr, pct: rawPct, rise: mxR });
+        trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       }
     }
   }
@@ -371,7 +375,7 @@ function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
 
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const totalYrs = allTrades.length;
-  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0 };
+  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0, qHitHits: 0, combHits: 0, hitTotal: 0 };
 
   const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);
 
@@ -389,7 +393,7 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
 
-  let hitCountSx = 0, hitCount4y = 0, evalCount = 0;
+  let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, evalCount = 0;
   for(let idx = 1; idx < totalYrs; idx++){
     const priorTrades = allTrades.slice(0, idx);
     const cur = allTrades[idx];
@@ -406,14 +410,95 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
       ? (cur.rise >= pastTargetLevel || cur.pct >= pastTargetLevel)
       : (cur.pct >= pastTargetLevel);
 
+    const pastCombAvgPct = (pastSxAvgPct + pastQAvgPct) / 2;
+    const pastCombTargetLevel = pastCombAvgPct * 0.75;
+    const hitComb = pastCombTargetLevel >= 0
+      ? (cur.rise >= pastCombTargetLevel || cur.pct >= pastCombTargetLevel)
+      : (cur.pct >= pastCombTargetLevel);
+
     evalCount++;
     if(hitSx) hitCountSx++;
     if(hit4y) hitCount4y++;
+    if(hitComb) hitCountComb++;
   }
 
   const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
   const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
-  return { quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs, sxHitRate, qHitRate };
+  return {
+    quantRet,
+    volFactor,
+    rOdds,
+    cyWins: winCnt,
+    cyCnt: totalYrs,
+    sxHitRate,
+    qHitRate,
+    qHitHits: hitCount4y,
+    combHits: hitCountComb,
+    hitTotal: evalCount
+  };
+}
+
+function computeWachstumTrend(pack){
+  if(!pack || !pack.byYr) return null;
+  if(pack._wTrendCache) return pack._wTrendCache;
+
+  const yrs = Object.keys(pack.byYr).map(Number).sort((a, b) => a - b);
+  const closes = [];
+  for(let i = 0; i < yrs.length; i++){
+    const arr = pack.byYr[yrs[i]];
+    if(!arr) continue;
+    for(let j = 0; j < arr.length; j++){
+      if(arr[j].c > 0) closes.push(arr[j].c);
+    }
+  }
+  const n = closes.length;
+  if(n < 210) return null;
+
+  const last = closes[n - 1];
+  const p3m = closes[Math.max(0, n - 64)];
+  const p12m = closes[Math.max(0, n - 253)];
+
+  const perf3m = p3m > 0 ? ((last - p3m) / p3m) * 100 : 0;
+  const perf12m = p12m > 0 ? ((last - p12m) / p12m) * 100 : 0;
+
+  let high52w = 0;
+  const start52w = Math.max(0, n - 252);
+  for(let k = start52w; k < n; k++){
+    if(closes[k] > high52w) high52w = closes[k];
+  }
+  const distHigh52w = high52w > 0 ? ((last - high52w) / high52w) * 100 : -100;
+
+  let sum200 = 0;
+  for(let k = n - 200; k < n; k++) sum200 += closes[k];
+  const gd200 = sum200 / 200;
+  const distGd200 = gd200 > 0 ? ((last - gd200) / gd200) * 100 : 0;
+
+  const len1y = n - start52w;
+  let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
+  for(let i = 0; i < len1y; i++){
+    const yVal = Math.log(closes[start52w + i]);
+    sumX += i;
+    sumY += yVal;
+    sumXY += i * yVal;
+    sumX2 += i * i;
+    sumY2 += yVal * yVal;
+  }
+  const num = (len1y * sumXY) - (sumX * sumY);
+  const denX = (len1y * sumX2) - (sumX * sumX);
+  const denY = (len1y * sumY2) - (sumY * sumY);
+  const r2 = (denX > 0 && denY > 0 && num > 0) ? ((num * num) / (denX * denY)) : 0;
+  const stab1y = r2 * 100;
+
+  const c1 = perf3m > 0 ? 1 : 0;
+  const c2 = perf12m > 0 ? 1 : 0;
+  const c3 = distHigh52w >= -15 ? 1 : 0;
+  const c4 = distGd200 > 0 ? 1 : 0;
+  const c5 = stab1y >= 55 ? 1 : 0;
+  const trendScore = c1 + c2 + c3 + c4 + c5;
+
+  const res = { trendScore, perf3m, perf12m, distHigh52w, distGd200, stab1y };
+  pack._wTrendCache = res;
+  return res;
 }
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
@@ -480,6 +565,15 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   const volMode = document.getElementById("scrAcVol")?.value || "on";
   const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
 
+  let worstDropPct = 0;
+  let sumDropPct = 0;
+  for(let i = 0; i < bestTrades.length; i++){
+    const dAbs = Math.abs(Math.min(0, bestTrades[i].drop || 0));
+    if(dAbs > worstDropPct) worstDropPct = dAbs;
+    sumDropPct += dAbs;
+  }
+  const avgDropPct = bestTrades.length > 0 ? (sumDropPct / bestTrades.length) : 0;
+
   const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
   const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
   const avgTarget = (best.avgRet + alpha.quantRet) / 2;
@@ -496,23 +590,48 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
       })();
 
   const marketCapB = getSymbolMarketCap(item.s);
+  const wt = computeWachstumTrend(pack);
 
   return {
-    sym: item.s, name: item.n || item.s, sec: item.sec || "", marketCapB,
-    sDoy: best.sDoy, eDoy: best.eDoy,
-    sStr: doyToStr(best.sDoy), eStr: doyToStr(best.eDoy),
-    days: best.dur, months: best.dur / 30.4375,
-    avgRet: best.avgRet, annRet,
-    winPct: best.winPct, wins: best.wins, cnt: best.cnt,
-    dir, yrsCount, cycle, yrOffset: best.yrOffset || 0, refDate: refDateStr || "",
-    quantRet: alpha.quantRet, avgTarget,
+    sym: item.s,
+    name: item.n || item.s,
+    sec: item.sec || "",
+    marketCapB,
+    sDoy: best.sDoy,
+    eDoy: best.eDoy,
+    sStr: doyToStr(best.sDoy),
+    eStr: doyToStr(best.eDoy),
+    days: best.dur,
+    months: best.dur / 30.4375,
+    avgRet: best.avgRet,
+    annRet,
+    winPct: best.winPct,
+    wins: best.wins,
+    cnt: best.cnt,
+    dir,
+    yrsCount,
+    cycle,
+    yrOffset: best.yrOffset || 0,
+    refDate: refDateStr || "",
+    quantRet: alpha.quantRet,
+    avgTarget,
+    worstDropPct,
+    avgDropPct,
     targetPriceUsd: tp.targetUsd,
     targetPriceEur: tp.targetEur,
     lastPriceUsd: tp.curUsd,
     lastPriceEur: tp.curEur,
-    volFactor: alpha.volFactor, rOdds: alpha.rOdds,
-    sxHitRate: alpha.sxHitRate, qHitRate: alpha.qHitRate,
-    cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
+    volFactor: alpha.volFactor,
+    rOdds: alpha.rOdds,
+    sxHitRate: alpha.sxHitRate,
+    qHitRate: alpha.qHitRate,
+    qHitHits: alpha.qHitHits,
+    combHits: alpha.combHits,
+    qHitTotal: alpha.hitTotal,
+    cyWins: alpha.cyWins,
+    cyCnt: alpha.cyCnt,
+    wTrendScore: wt ? wt.trendScore : -1,
+    wTrendMeta: wt
   };
 }
 
