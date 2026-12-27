@@ -31,9 +31,9 @@ const YAHOO_ALIAS_MAP = {
 function toYahooTicker(sym){
   if(YAHOO_ALIAS_MAP[sym]) return YAHOO_ALIAS_MAP[sym];
   if(sym.endsWith("/USD")) return sym.replace("/USD", "-USD");
-  if(sym.includes("/")) return sym.replace("/", "") + "=X";
+  if(sym.indexOf("/") !== -1) return sym.split("/").join("") + "=X";
   const intlSuffixes = [".DE",".PA",".SW",".L",".AS",".MI",".MC",".ST",".CO",".OL",".HE",".BR",".VI",".LS",".IR",".WA",".PR",".BD",".AT",".TO",".AX",".HK",".T",".KS",".TW",".NS",".SA",".MX",".JK",".SI",".BK",".JO",".NYB"];
-  if(sym.includes(".") && !intlSuffixes.some(suf => sym.endsWith(suf))) return sym.replace(".", "-");
+  if(sym.indexOf(".") !== -1 && !intlSuffixes.some(suf => sym.endsWith(suf))) return sym.replace(".", "-");
   return sym;
 }
 
@@ -423,7 +423,7 @@ function getSp500CleanList(){
     }
   });
   intlAll.forEach(x => {
-    const isUs = (x.sec && x.sec.startsWith("US")) || (!x.s.includes(".") && !x.s.includes("/"));
+    const isUs = (x.sec && x.sec.startsWith("US")) || (x.s.indexOf(".") === -1 && x.s.indexOf("/") === -1);
     if(isUs && !seen.has(x.s) && merged.length < 505){
       seen.add(x.s);
       merged.push(x);
