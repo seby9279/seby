@@ -73,7 +73,7 @@ window.ensureIntlDbLoaded = function(){
   window._intlDbPromise = new Promise(resolve => {
     let left = 2;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=74", "intl_db.js?v=74"].forEach(src => {
+    ["sp500_db.js?v=75", "intl_db.js?v=75"].forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -85,60 +85,85 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=74"></script>
-<script src="sp500_b.js?v=74"></script>
-<script src="eu600.js?v=74"></script>
-<script src="ftse_intl.js?v=74"></script>
-<script src="eu600_db.js?v=74"></script>
-<script src="profiles.js?v=74"></script>
-<script src="portfolio_data.js?v=74"></script>
+<script src="sp500_a.js?v=75"></script>
+<script src="sp500_b.js?v=75"></script>
+<script src="eu600.js?v=75"></script>
+<script src="ftse_intl.js?v=75"></script>
+<script src="eu600_db.js?v=75"></script>
+<script src="profiles.js?v=75"></script>
+<script src="portfolio_data.js?v=75"></script>
 
-<script src="ui_chart.js?v=74"></script>
-<script src="ui_screener.js?v=74"></script>
-<script src="core.js?v=74"></script>
-<script src="chart_calc.js?v=74"></script>
-<script src="chart_svg.js?v=74"></script>
-<script src="chart_ui.js?v=74"></script>
-<script src="screener.js?v=74"></script>
-<script src="screener_tbl.js?v=74"></script>
-<script src="screener_io.js?v=74"></script>
-<script src="portfolio.js?v=74"></script>
-<script src="app.js?v=74"></script>
+<script src="ui_chart.js?v=75"></script>
+<script src="ui_screener.js?v=75"></script>
+<script src="core.js?v=75"></script>
+<script src="chart_calc.js?v=75"></script>
+<script src="chart_svg.js?v=75"></script>
+<script src="chart_ui.js?v=75"></script>
+<script src="screener.js?v=75"></script>
+<script src="screener_tbl.js?v=75"></script>
+<script src="screener_io.js?v=75"></script>
+<script src="portfolio.js?v=75"></script>
+<script src="app.js?v=75"></script>
 
 <script>
-function applyScreenerParamsToChartUI(s, e, dir, yrs, cyc){
-  if(s !== undefined && !isNaN(s)){
-    st.sDoy = s;
+function enforceScreenerUrlState(){
+  const p = window._scrUrlLock;
+  if(!p) return;
+
+  if(p.s !== undefined && !isNaN(p.s)){
+    st.sDoy = p.s;
     st.noSelection = false;
   }
-  if(e !== undefined && !isNaN(e)){
-    st.eDoy = e;
+  if(p.e !== undefined && !isNaN(p.e)){
+    st.eDoy = p.e;
     st.noSelection = false;
   }
-  if(dir){
-    st.dir = dir;
-    const dirInp = document.querySelector(`input[name='dir'][value='${dir}']`);
+  if(p.dir){
+    st.dir = p.dir;
+    const dirInp = document.querySelector(`input[name='dir'][value='${p.dir}']`);
     if(dirInp) dirInp.checked = true;
     const btnL = document.getElementById("btnLong");
     const btnS = document.getElementById("btnShort");
     if(btnL && btnS){
-      btnL.classList.toggle("active", dir === "long");
-      btnS.classList.toggle("active", dir === "short");
+      btnL.classList.toggle("active", p.dir === "long");
+      btnS.classList.toggle("active", p.dir === "short");
     }
   }
-  if(yrs !== undefined && !isNaN(yrs)){
-    st.yrs = yrs;
-    const yrEl = document.getElementById("yrSel");
-    if(yrEl) yrEl.value = String(yrs);
+  if(p.yrs !== undefined && !isNaN(p.yrs)){
+    st.yrs = p.yrs;
+    st.yrCount = p.yrs;
+    const yrEl = document.getElementById("yrSel") || document.getElementById("yrsSel") || document.querySelector("#chartView select");
+    if(yrEl && Array.from(yrEl.options).some(o => o.value === String(p.yrs))){
+      yrEl.value = String(p.yrs);
+    }
   }
-  if(cyc){
-    st.cycle = cyc;
-    const cycEl = document.getElementById("cycleSel");
-    if(cycEl) cycEl.value = cyc;
+  if(p.cyc){
+    st.cycle = p.cyc;
+    const cycEl = document.getElementById("cycleSel") || document.getElementById("cycSel");
+    if(cycEl) cycEl.value = p.cyc;
   }
-  if(typeof renderYearCheckboxes === "function") renderYearCheckboxes();
-  if(typeof calc === "function") calc();
+
+  // Filtram explicit st.selYrs exact ca in evaluateSymbol din screener.js
+  if(Array.isArray(st.availYrs) && st.availYrs.length && p.yrs !== undefined && !isNaN(p.yrs)){
+    const sorted = [...st.availYrs].sort((a, b) => a - b);
+    let sliced = sorted.slice(-p.yrs);
+    if(p.cyc && p.cyc !== "all" && typeof matchesElectionCycle === "function"){
+      sliced = sliced.filter(y => matchesElectionCycle(y, p.cyc));
+    }
+    st.selYrs = new Set(sliced);
+  }
 }
+
+// Interceptam calc() ca pe durata incarcarii din URL sa pastreze exact anii si datele din Screener
+(function(){
+  if(typeof window.calc === "function"){
+    const origCalc = window.calc;
+    window.calc = function(){
+      if(window._scrUrlLock) enforceScreenerUrlState();
+      return origCalc.apply(this, arguments);
+    };
+  }
+})();
 
 function bootSeasonaxApp(){
   if(window._appBooted) return;
@@ -158,12 +183,18 @@ function bootSeasonaxApp(){
     const yrs = params.get("yrs") ? parseInt(params.get("yrs"), 10) : undefined;
     const cyc = params.get("cyc") || undefined;
 
+    window._scrUrlLock = { s, e, dir, yrs, cyc };
+
     switchView("chart");
     loadLive(qSym, s, e, dir, yrs, cyc);
 
-    [40, 180, 450, 900].forEach(ms => {
-      setTimeout(() => applyScreenerParamsToChartUI(s, e, dir, yrs, cyc), ms);
-    });
+    // Dupa 1.5s eliberam blocajul ca sa poti schimba tu manual orice filtru ulterior pe grafic
+    setTimeout(() => {
+      enforceScreenerUrlState();
+      if(typeof renderYearCheckboxes === "function") renderYearCheckboxes();
+      if(typeof calc === "function") calc();
+      window._scrUrlLock = null;
+    }, 1500);
   } else if(qView === "portfolio"){
     switchView("portfolio");
   } else if(qView === "chart"){
@@ -186,7 +217,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=74").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=75").catch(() => {});
   });
 }
 </script>
