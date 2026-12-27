@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "seby-9279-seasonax",
-  "updatedAt": 1798378718402,
+  "updatedAt": 1798379410791,
   "open": [
     {
       "id": "pos_1798374085203_277",
@@ -14,8 +14,8 @@ var SAVED_PORTFOLIO_DATA = {
       "investedEur": 1500,
       "entryDate": "2026-12-27",
       "endDate": "2027-02-03",
-      "entryPriceEur": 268,
-      "targetPriceEur": 297.8016,
+      "entryPriceEur": 269,
+      "targetPriceEur": 298.9128,
       "targetPct": 11.12,
       "hitPct": 100,
       "sDoy": 357,
