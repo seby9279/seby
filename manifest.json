@@ -1,0 +1,18 @@
+{
+  "name": "Sebastian's Seasonality & Portfolio",
+  "short_name": "Seasonality",
+  "description": "Seasonal Screener & 20-Slot Portfolio Manager",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#009bb0",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%230f172a'/%3E%3Cpath d='M96 352l112-128 80 64 128-160' fill='none' stroke='%23009bb0' stroke-width='44' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='416' cy='128' r='28' fill='%2310b981'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
