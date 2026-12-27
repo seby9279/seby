@@ -1,0 +1,1 @@
+var SAVED_PORTFOLIO_DATA = null;
