@@ -2,8 +2,14 @@ const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
 
 const SCR_COL_DEFS = [
   {
-    id: "rank", label: "Rank", sortKey: null, align: "center", thCls: "",
-    renderCell: (r, idx) => `<td style="text-align:center;color:#94a3b8;font-weight:700">${idx + 1}</td>`,
+    id: "rank", label: "Rank / Buy", sortKey: null, align: "center", thCls: "",
+    renderCell: (r, idx) => {
+      const safeName = (r.name || r.sym).replace(/'/g, "\\'");
+      return `<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">` +
+        `<span style="color:#94a3b8;font-weight:700;margin-right:5px">${idx + 1}</span>` +
+        `<button class="btn teal-solid" style="padding:1px 6px;font-size:10.5px" onclick="quickAddToPortfolioFromScreener('${r.sym}','${safeName}','${r.dir}',${r.sDoy},${r.eDoy},${r.lastPriceEur||0},${r.targetPriceEur||0},${r.avgTarget||0},${r.qHitRate||0})" title="Cumpără 5% din buget în Portfolio">+ Buy</button>` +
+      `</td>`;
+    },
     csvVal: (r, idx) => idx + 1
   },
   {
