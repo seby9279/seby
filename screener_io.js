@@ -93,7 +93,7 @@ let st={
   byYear:{},availYrs:[],selectedYrs:new Set(),
   drStart:{y:2017,m:0,d:1},drEnd:{y:2026,m:11,d:24},
   rows:[],cache:{},scrResults:[],scrScanning:false,scrStopFlag:false,scrPage:1,
-  scrSortCol:"qHitRate",scrSortAsc:false,
+  scrSortCol:"combHit",scrSortAsc:false,
   apiCallTimestamps:[],
   dbReady:null,
   viewStartDoy:0,
@@ -204,6 +204,14 @@ function saveCacheLocal(){
   writeLinkedDBFile();
 }
 
+function getScreenerSyncParams(){
+  let saved = {};
+  try{ saved = JSON.parse(localStorage.getItem("seasonax_scr_sticky_filters_v1") || "{}") || {}; }catch(e){}
+  const yrs = parseInt(document.getElementById("scrYears")?.value || saved.years || st.chartExamYears || "40", 10);
+  const cyc = document.getElementById("scrCycle")?.value || saved.cycle || st.activeChartCycle || "all";
+  return { yrs, cyc };
+}
+
 function switchView(v){
   const cv = document.getElementById("chartView");
   const sv = document.getElementById("screenerView");
@@ -244,10 +252,9 @@ function switchView(v){
       }
     }catch(e){}
     if(!st.availYrs || !st.availYrs.length){
-      const chartCyc = st.activeChartCycle || "all";
-      const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+      const { yrs, cyc } = getScreenerSyncParams();
       const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
-      loadLive(firstSym, undefined, undefined, "long", chartYrs, chartCyc);
+      loadLive(firstSym, undefined, undefined, "long", yrs, cyc);
     }
   }
 }
@@ -358,8 +365,9 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     if(typeof updB === "function") updB();
   }
 
-  const activeCycle = customCycle !== undefined ? customCycle : (st.activeChartCycle || "all");
-  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10));
+  const syncDef = getScreenerSyncParams();
+  const activeCycle = customCycle !== undefined ? customCycle : syncDef.cyc;
+  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : syncDef.yrs;
 
   st.chartExamYears = activeYrsCnt;
   st.activeChartCycle = activeCycle;
@@ -557,9 +565,8 @@ async function resolveAndLoadSearch(rawInput){
     hydrateSymbolOnDemand(targetSym);
   }
   switchView("chart");
-  const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
-  const chartCyc = st.activeChartCycle || "all";
-  loadLive(targetSym, undefined, undefined, "long", chartYrs, chartCyc);
+  const { yrs, cyc } = getScreenerSyncParams();
+  loadLive(targetSym, undefined, undefined, "long", yrs, cyc);
 }
 
 function getSymbolMarketCap(sym){
@@ -804,7 +811,7 @@ function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
 
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const totalYrs = allTrades.length;
-  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0, qHitHits: 0, qHitTotal: 0 };
+  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0, qHitHits: 0, combHits: 0, hitTotal: 0 };
 
   const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);
 
@@ -819,7 +826,7 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
 
-  let hitCountSx = 0, hitCount4y = 0, evalCount = 0;
+  let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, evalCount = 0;
   for(let idx = 1; idx < totalYrs; idx++){
     const priorTrades = allTrades.slice(0, idx);
     const cur = allTrades[idx];
@@ -832,9 +839,14 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
     const pastTargetLevel = pastQAvgPct * 0.75;
     const hit4y = pastTargetLevel >= 0 ? (cur.rise >= pastTargetLevel || cur.pct >= pastTargetLevel) : (cur.pct >= pastTargetLevel);
 
+    const pastCombAvgPct = (pastSxAvgPct + pastQAvgPct) / 2;
+    const pastCombTargetLevel = pastCombAvgPct * 0.75;
+    const hitComb = pastCombTargetLevel >= 0 ? (cur.rise >= pastCombTargetLevel || cur.pct >= pastCombTargetLevel) : (cur.pct >= pastCombTargetLevel);
+
     evalCount++;
     if(hitSx) hitCountSx++;
     if(hit4y) hitCount4y++;
+    if(hitComb) hitCountComb++;
   }
 
   const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
@@ -848,7 +860,8 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
     sxHitRate,
     qHitRate,
     qHitHits: hitCount4y,
-    qHitTotal: evalCount
+    combHits: hitCountComb,
+    hitTotal: evalCount
   };
 }
 
@@ -965,7 +978,8 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     sxHitRate: alpha.sxHitRate,
     qHitRate: alpha.qHitRate,
     qHitHits: alpha.qHitHits,
-    qHitTotal: alpha.qHitTotal,
+    combHits: alpha.combHits,
+    qHitTotal: alpha.hitTotal,
     cyWins: alpha.cyWins,
     cyCnt: alpha.cyCnt
   };
