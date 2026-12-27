@@ -1,4 +1,4 @@
-const CACHE_NAME = "seasonax-4y-v68";
+const CACHE_NAME = "seasonax-4y-v69";
 const CORE_ASSETS = [
   "./",
   "./index.html",
