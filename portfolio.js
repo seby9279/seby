@@ -745,6 +745,7 @@ function renderPortfolioView(){
     .pf-add-box{display:flex;gap:6px;flex-wrap:wrap;align-items:end;background:#f8fafc;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px}
     .pf-mob-cards{display:none}
     .pf-desk-tbl{display:block}
+    .pf-mob-sync-bar{display:none}
     .pf-mcard{background:#fff;border:1px solid #dfe4ec;border-radius:6px;padding:7px 9px;margin-bottom:6px;box-shadow:0 1px 2px rgba(15,23,42,.03)}
     .pf-mcard-top{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px}
     .pf-mcard-bars{display:grid;grid-template-columns:0.85fr 1.15fr;gap:5px;margin-bottom:5px}
@@ -759,26 +760,22 @@ function renderPortfolioView(){
     .pf-pbar-lbl{position:relative;z-index:2;font-size:10.5px;font-weight:800;white-space:nowrap;line-height:1}
 
     @media(max-width:768px){
+      .mob-search-bar, .pf-desk-only{display:none !important}
+      .pf-mob-sync-bar{display:inline-flex !important;gap:4px;align-items:center}
       .pf-wrap{padding:6px 6px}
       .pf-kpi-grid{grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
       .pf-kpi-grid .card{padding:7px 9px}
-      .pf-cfg-bar{padding:8px 8px}
-      .pf-cfg-inputs{width:100%;gap:6px}
-      .pf-cfg-inputs .sf-grp{flex:1 1 30%;min-width:85px}
-      .pf-add-box{width:100%;padding:6px 8px}
-      .pf-add-box .sf-grp{flex:1 1 45%;min-width:105px}
-      .pf-add-box .btn{width:100%;height:30px;font-size:12px}
       .pf-desk-tbl{display:none !important}
       .pf-mob-cards{display:block !important}
     }
   </style>
 
-  <div class="scr-banner" style="background:linear-gradient(90deg,#0f766e,#009bb0);padding:11px 14px">
+  <div class="scr-banner pf-desk-only" style="background:linear-gradient(90deg,#0f766e,#009bb0);padding:11px 14px">
     <h2 style="font-size:16px">💼 Portfolio &amp; Alarme (${ps.maxSlots} Slots × ${(100/Math.max(1,ps.maxSlots)).toFixed(1)}%)</h2>
     <p style="font-size:11px">Sincronizat PC ↔ Telefon • Auto-Close la TP / End Date • Scutire DE: ${ps.taxFreeEur.toFixed(0)} €/an</p>
   </div>
 
-  <div class="pf-cfg-bar">
+  <div class="pf-cfg-bar pf-desk-only">
     <div class="pf-cfg-row">
       <div class="pf-cfg-inputs">
         <div class="sf-grp" style="width:105px">
@@ -850,10 +847,17 @@ function renderPortfolioView(){
     </div>
 
     <div class="card" style="margin-bottom:10px">
-      <div class="ch"><b style="color:#0f172a;font-size:12.5px">🟢 Active (${ps.open.length}/${ps.maxSlots})</b><span>Cloud: ${hasGh ? "✅ " + ghCfg.repo : "⚠️ Local"}</span></div>
+      <div class="ch">
+        <b style="color:#0f172a;font-size:12.5px">🟢 Active (${ps.open.length}/${ps.maxSlots})</b>
+        <span class="pf-desk-only">Cloud: ${hasGh ? "✅ " + ghCfg.repo : "⚠️ Local"}</span>
+        <div class="pf-mob-sync-bar">
+          <button class="btn ${hasGh ? "act" : ""}" style="padding:2px 7px;font-size:10.5px" onclick="${hasGh ? "manualSyncPortfolioNow(true)" : "setupPortfolioCloudSync()"}">${hasGh ? "🔄 Sync" : "☁️ Cloud"}</button>
+          <button class="btn" style="padding:2px 6px;font-size:10.5px" onclick="setupPortfolioCloudSync()">⚙️</button>
+        </div>
+      </div>
 
       <div class="pf-mob-cards">
-        ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:12px;color:#64748b;font-size:12px">Nu ai poziții active. Apasă <b>⬇ Pull</b> sau <b>+ Buy</b>!</div>` :
+        ${enrichedOpen.length === 0 ? `<div style="text-align:center;padding:12px;color:#64748b;font-size:12px">Nu ai poziții active. Apasă <b>🔄 Sync</b> sau <b>+ Buy</b>!</div>` :
         enrichedOpen.map(p => {
           const statusDot = p.isTpHit
             ? `<span style="background:#dcfce7;color:#166534;padding:1px 5px;border-radius:3px;font-weight:800;font-size:10px">🎯 TP</span>`
@@ -999,7 +1003,7 @@ function renderPortfolioView(){
       </div>
     </div>
 
-    <div class="pf-foot-note">
+    <div class="pf-foot-note pf-desk-only">
       🔔 <b>Alarme push:</b> Instalează <b>ntfy</b> pe telefon, abonează-te la un topic unic (ex. <code>seby-alerts-92</code>), scrie-l sus în <b>Push Telefon (ntfy.sh)</b> și apasă <b>Alarme</b>.
     </div>
   </div>
