@@ -548,6 +548,7 @@ function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
 
 let pat4YSelectedYr = "all";
 let pat4YCachedSym = "";
+let pat4YCachedExamSpan = 0;
 let pat4YCachedList = [];
 
 function setPat4YYearTab(yr){
@@ -594,13 +595,15 @@ function computeNext4YPatterns(){
   const curYear = now.getFullYear();
   const todayDoy = dateToDoy(curYear, now.getMonth() + 1, now.getDate());
 
+  const examSpan = (st.chartExamYears && st.chartExamYears < 99) ? st.chartExamYears : st.availYrs.length;
+
   const futureYears = [curYear, curYear + 1, curYear + 2, curYear + 3];
   const cycNames = { 0: "Election", 1: "Post-Elec", 2: "Midterm", 3: "Pre-Elec" };
   const results = [];
 
   futureYears.forEach(fYr => {
     const mod = fYr % 4;
-    const baseYrs = st.availYrs.slice(-36).filter(y => (y % 4) === mod);
+    const baseYrs = st.availYrs.slice(-examSpan).filter(y => (y % 4) === mod);
     if(baseYrs.length < 2) return;
 
     const minStartDoy = (fYr === curYear) ? todayDoy : 0;
@@ -717,8 +720,10 @@ function renderNext4YPatterns(){
   const box = document.getElementById("pat4yList");
   if(!box) return;
 
-  if(pat4YCachedSym !== st.sym){
+  const curSpan = st.chartExamYears || 99;
+  if(pat4YCachedSym !== st.sym || pat4YCachedExamSpan !== curSpan){
     pat4YCachedSym = st.sym;
+    pat4YCachedExamSpan = curSpan;
     pat4YCachedList = computeNext4YPatterns();
   }
 
@@ -912,10 +917,6 @@ function calc(){
     if(hitComb) hitCountComb++;
   });
 
-  const sxHitRate = evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0;
-  const qHitRate = evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0;
-  const combHitRate = evalCount > 0 ? (hitCountComb / evalCount) * 100 : 0;
-
   const wPos = trades.filter(t => t.pct > 0).reduce((a, b) => a + b.wRec, 0);
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const realOdds = n > 0 ? ((rawProb * n + 50 * 2) / (n + 2)) : 0;
@@ -932,14 +933,14 @@ function calc(){
     sxPctEl.textContent = fmtPct(avgPct);
     sxPctEl.style.color = avgPct >= 0 ? "#009bb0" : "#e0483e";
   }
-  setTxt("recSxProb", "Win: " + Math.round(winRate) + "% • Hit: " + Math.round(sxHitRate) + "%");
+  setTxt("recSxProb", "Win: " + Math.round(winRate) + "% • Hit: " + hitCountSx + "/" + evalCount);
 
   const a4PctEl = document.getElementById("rec4yPct");
   if(a4PctEl){
     a4PctEl.textContent = fmtPct(qAvgPct);
     a4PctEl.style.color = qAvgPct >= 0 ? "#4f46e5" : "#e0483e";
   }
-  setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • Hit: " + Math.round(qHitRate) + "%");
+  setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • Hit: " + hitCount4y + "/" + evalCount);
 
   const lastPriceUsd = getChartLatestPriceUsd();
   const { curUsd, curEur, targetUsd, targetEur } = computeUnifiedTargetPrices(lastPriceUsd, combinedAvgPct, st.dir);
@@ -954,7 +955,7 @@ function calc(){
   const combProb = Math.round((winRate + realOdds) / 2);
   setTxt(
     "recAvgProb",
-    "Prob: " + combProb + "% • Hit: " + Math.round(combHitRate) + "% • " + n + " Trades" +
+    "Prob: " + combProb + "% • Hit: " + hitCountComb + "/" + evalCount + " • " + n + " Trades" +
     (curUsd > 0 ? (" • Azi: " + fmtPriceVal(curUsd) + " $ / " + fmtPriceVal(curEur) + " €") : "")
   );
 
