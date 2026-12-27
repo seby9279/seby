@@ -105,7 +105,7 @@ let linkedFileHandle = null;
 
 function openSeasonaxDB(){
   return new Promise((resolve, reject)=>{
-    const req = indexedDB.open("SeasonaxDB_v1", 1);
+    const req = indexedDB.open("SeasonaxDB_v2", 1);
     req.onupgradeneeded = e => {
       const db = e.target.result;
       if(!db.objectStoreNames.contains("symbols")) db.createObjectStore("symbols");
@@ -178,6 +178,7 @@ st.dbReady = Promise.resolve();
 
 (async ()=>{
   try{
+    indexedDB.deleteDatabase("SeasonaxDB_v1");
     const db = await openSeasonaxDB();
     const tx = db.transaction("symbols", "readonly");
     const store = tx.objectStore("symbols");
