@@ -107,7 +107,8 @@ jobs:
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
           })
 
-          YH_BASE = "https://" + "yahoo.com" + "/v8/finance/chart/"
+          YH_HOST = ".".join(["query1", "finance", "yahoo", "com"])
+          YH_BASE = "https://" + YH_HOST + "/v8/finance/chart/"
 
           def fetch_full_yahoo_v8(y_sym):
               p2 = int(time.time())
