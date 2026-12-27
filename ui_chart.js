@@ -207,6 +207,7 @@ document.getElementById("root").innerHTML = `
     <div class="top-nav-links" id="topNavLinks">
       <button class="nav-tab active" id="tabScreener" onclick="switchView('screener');closeMobileMenu()">Screener</button>
       <button class="nav-tab" id="tabChart" onclick="switchView('chart');closeMobileMenu()">Seasonal Chart</button>
+      <button class="nav-tab" id="tabPortfolio" onclick="switchView('portfolio');closeMobileMenu()">💼 Portfolio (0/20)</button>
       <div class="pop-wrap" id="popInstWrap">
         <button class="nav-tab" onclick="togglePopularMenu(event)">Popular Instruments ▾</button>
         <div class="pop-menu" id="popInstMenu">
@@ -390,7 +391,10 @@ document.getElementById("root").innerHTML = `
         <div class="rec-card">
           <div class="rec-hdr">
             <span style="font-weight:800;font-size:11px;color:#0f172a">AVERAGE RETURN &amp; TARGET</span>
-            <span class="rec-pill" id="recDirBadge">▲ BUY (LONG)</span>
+            <div style="display:flex;gap:4px;align-items:center">
+              <button class="btn teal-solid" style="padding:2px 7px;font-size:10.5px" onclick="quickAddCurrentChartToPortfolio()" title="Adaugă această companie în Portfolio (5% buget)">+ Buy</button>
+              <span class="rec-pill" id="recDirBadge">▲ BUY (LONG)</span>
+            </div>
           </div>
           <div class="rec-grid">
             <div class="rec-box" style="border-color:#bae6fd">
@@ -434,6 +438,7 @@ document.getElementById("root").innerHTML = `
   </div>
 </div>
 <div id="screenerView" class="scr-view"></div>
+<div id="portfolioView" class="scr-view" style="display:none"></div>
 `;
 
 function toggleMobileMenu(){
