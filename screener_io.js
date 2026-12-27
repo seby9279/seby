@@ -447,6 +447,12 @@ function parseRawDbEntry(sym, entry){
   };
 }
 
+function syncGlobalDbPools(){
+  if(typeof window.SP500_PRELOADED_DB === "undefined") window.SP500_PRELOADED_DB = {};
+  if(typeof EU600_PRELOADED_DB !== "undefined") Object.assign(window.SP500_PRELOADED_DB, EU600_PRELOADED_DB);
+  if(typeof INTL_PRELOADED_DB !== "undefined") Object.assign(window.SP500_PRELOADED_DB, INTL_PRELOADED_DB);
+}
+
 function hydrateSymbolOnDemand(sym){
   if(typeof st === "undefined" || !st.cache) return false;
   if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0){
@@ -474,6 +480,7 @@ function hydrateSymbolOnDemand(sym){
 
 function hydratePreloadedDatabases(){
   if(typeof st === "undefined" || !st.cache) return;
+  syncGlobalDbPools();
   hydrateSymbolOnDemand("EUR/USD");
   hydrateSymbolOnDemand("SPY");
 }
@@ -524,8 +531,8 @@ async function resolveAndLoadSearch(rawInput){
 function getSymbolMarketCap(sym){
   if(st.cache && st.cache[sym] && st.cache[sym].mc > 0) return st.cache[sym].mc;
   if(typeof SP500_PRELOADED_DB !== "undefined" && SP500_PRELOADED_DB[sym] && SP500_PRELOADED_DB[sym].mc > 0) return Number(SP500_PRELOADED_DB[sym].mc);
-  if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
   if(typeof EU600_PRELOADED_DB !== "undefined" && EU600_PRELOADED_DB[sym] && EU600_PRELOADED_DB[sym].mc > 0) return Number(EU600_PRELOADED_DB[sym].mc);
+  if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
   return 0;
 }
 
@@ -920,9 +927,11 @@ async function runScreener(fetchMissing){
   const cycEl = document.getElementById("scrCycle");
   if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
 
+  syncGlobalDbPools();
   const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
   if((mkt === "sp_eu" || mkt === "sp500" || mkt === "ftse_all" || mkt === "ftse_intl" || mkt === "all") && typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
+    syncGlobalDbPools();
   }
 
   hydrateSymbolOnDemand("EUR/USD");
