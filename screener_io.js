@@ -541,7 +541,6 @@ function populateGlobalSearchDatalist(){
   dl.innerHTML = opts.join("");
   dl.dataset.ready = "1";
 }
-
 async function resolveAndLoadSearch(rawInput){
   const q = (rawInput || "").trim();
   if(!q) return;
@@ -735,13 +734,14 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       if(eIdx <= sIdx) continue;
       const eP = tCur.arr[eIdx].c;
       const rawPct = ((eP - sP) / sP) * 100 * sign;
-      let mxR = 0;
+      let mxR = 0, mxD = 0;
       const arr = tCur.arr;
       for(let j = sIdx; j <= eIdx; j++){
         const mv = ((arr[j].c - sP) / sP) * 100 * sign;
         if(mv > mxR) mxR = mv;
+        if(mv < mxD) mxD = mv;
       }
-      trades.push({ yr, pct: rawPct, rise: mxR });
+      trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
     } else {
       const tNext = fast[yr + 1];
       if(!tNext) continue;
@@ -752,29 +752,32 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
         if(sDoy < 350) continue;
         const sP = tNext.arr[0].c;
         const rawPct = ((eP - sP) / sP) * 100 * sign;
-        let mxR = 0;
+        let mxR = 0, mxD = 0;
         const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
           const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
           if(mv > mxR) mxR = mv;
+          if(mv < mxD) mxD = mv;
         }
-        trades.push({ yr, pct: rawPct, rise: mxR });
+        trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       } else {
         const sIdx = tCur.nextIdx[sDoy];
         const sP = tCur.arr[sIdx].c;
         const rawPct = ((eP - sP) / sP) * 100 * sign;
-        let mxR = 0;
+        let mxR = 0, mxD = 0;
         const arr1 = tCur.arr;
         for(let j = sIdx; j < arr1.length; j++){
           const mv = ((arr1[j].c - sP) / sP) * 100 * sign;
           if(mv > mxR) mxR = mv;
+          if(mv < mxD) mxD = mv;
         }
         const arr2 = tNext.arr;
         for(let j = 0; j <= eIdxNext; j++){
           const mv = ((arr2[j].c - sP) / sP) * 100 * sign;
           if(mv > mxR) mxR = mv;
+          if(mv < mxD) mxD = mv;
         }
-        trades.push({ yr, pct: rawPct, rise: mxR });
+        trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       }
     }
   }
@@ -929,6 +932,15 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   const volMode = document.getElementById("scrAcVol")?.value || "on";
   const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
 
+  let worstDropPct = 0;
+  let sumDropPct = 0;
+  for(let i = 0; i < bestTrades.length; i++){
+    const dAbs = Math.abs(Math.min(0, bestTrades[i].drop || 0));
+    if(dAbs > worstDropPct) worstDropPct = dAbs;
+    sumDropPct += dAbs;
+  }
+  const avgDropPct = bestTrades.length > 0 ? (sumDropPct / bestTrades.length) : 0;
+
   const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
   const annRet = (Math.pow(Math.max(0.01, 1 + best.avgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
   const avgTarget = (best.avgRet + alpha.quantRet) / 2;
@@ -969,6 +981,8 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     refDate: refDateStr || "",
     quantRet: alpha.quantRet,
     avgTarget,
+    worstDropPct,
+    avgDropPct,
     targetPriceUsd: tp.targetUsd,
     targetPriceEur: tp.targetEur,
     lastPriceUsd: tp.curUsd,
