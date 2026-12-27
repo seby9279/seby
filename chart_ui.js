@@ -109,7 +109,7 @@ function applyPatDates(){
   st.noSelection = false;
   st.sDoy = patTmpS;
   st.eDoy = patTmpE;
-  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+  st.viewStartDoy = 0;
   closePatPop();
   calc();
 }
