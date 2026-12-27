@@ -98,7 +98,8 @@ let st={
   dbReady:null,
   viewStartDoy:0,
   activeYearsSpan:99,
-  activeChartCycle:"all"
+  activeChartCycle:"all",
+  chartExamYears:99
 };
 
 let linkedFileHandle = null;
@@ -217,11 +218,10 @@ function switchView(v){
   }
 
   if(v==="chart" && (!st.availYrs || !st.availYrs.length)){
-    const scrCyc = document.getElementById("scrCycle")?.value || "all";
-    const scrYrs = parseInt(document.getElementById("scrYears")?.value || "99", 10);
-    const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
+    const chartCyc = st.activeChartCycle || "all";
+    const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
     const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
-    loadLive(firstSym, undefined, undefined, scrDir, scrYrs, scrCyc);
+    loadLive(firstSym, undefined, undefined, "long", chartYrs, chartCyc);
   }
 }
 
@@ -332,8 +332,13 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     if(typeof updB === "function") updB();
   }
 
-  const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
-  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
+  const activeCycle = customCycle !== undefined ? customCycle : (st.activeChartCycle || "all");
+  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10));
+
+  st.chartExamYears = activeYrsCnt;
+  st.activeChartCycle = activeCycle;
+  const chartExamSel = document.getElementById("chartExamYears");
+  if(chartExamSel) chartExamSel.value = String(activeYrsCnt);
 
   badge.style.background = "#fef3c7";
   badge.style.color = "#92400e";
@@ -345,10 +350,10 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     st.exch = (pack.meta.exchange || "Global") + " • " + (pack.meta.currency || "USD");
     st.byYear = pack.byYr;
     st.availYrs = validYrs;
-    st.activeYearsSpan = activeYrsCnt;
-    st.activeChartCycle = activeCycle;
 
-    let sliceYrs = validYrs.slice(-activeYrsCnt);
+    let sliceYrs = activeYrsCnt >= 99 ? [...validYrs] : validYrs.slice(-activeYrsCnt);
+    st.activeYearsSpan = sliceYrs.length;
+
     if(activeCycle && activeCycle !== "all"){
       sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, activeCycle));
     }
@@ -511,7 +516,9 @@ async function resolveAndLoadSearch(rawInput){
     hydrateSymbolOnDemand(targetSym);
   }
   switchView("chart");
-  loadLive(targetSym);
+  const chartYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+  const chartCyc = st.activeChartCycle || "all";
+  loadLive(targetSym, undefined, undefined, "long", chartYrs, chartCyc);
 }
 
 function getSymbolMarketCap(sym){
