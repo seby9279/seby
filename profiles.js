@@ -1,1 +1,44 @@
-var SAVED_SCREENER_PROFILES = {};
+var SAVED_SCREENER_PROFILES = {
+  "__STICKY_FILTERS__": {
+    "updatedAt": 1798403681104,
+    "market": "sp_eu",
+    "years": "99",
+    "days": "30-90",
+    "cycle": "mid",
+    "winFilter": "0",
+    "maxResults": "9999",
+    "minMarketCap": "100",
+    "maxDivPct": "25",
+    "combHitStrict": "0",
+    "minTargetAvg": "10",
+    "maxDropLimit": "6",
+    "dataSrc": "auto",
+    "acRec": "auto",
+    "acVol": "on",
+    "oddsFilter": "80",
+    "minCycles": "5",
+    "pageSize": "100",
+    "colOrder": [
+      "rank",
+      "sym",
+      "name",
+      "avgTarget",
+      "targetDivPct",
+      "rOdds",
+      "wins",
+      "sDoy",
+      "eDoy",
+      "months",
+      "winPct",
+      "avgRet",
+      "quantRet",
+      "qHitRate",
+      "volFactor",
+      "targetPriceUsd",
+      "annRet",
+      "days",
+      "cyCnt",
+      "marketCapB"
+    ]
+  }
+};
