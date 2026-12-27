@@ -58,9 +58,52 @@ function restoreStickyScreenerFilters(){
   }catch(e){}
 }
 
+function refreshScrCloudButtonVisual(){
+  try{
+    const cfg = JSON.parse(localStorage.getItem("seasonax_4y_gh_cfg_v1") || "null");
+    const btn = document.getElementById("btnGhSync");
+    if(btn && cfg && cfg.repo && cfg.token){
+      btn.textContent = "✅ Cloud Sync ON";
+      btn.style.background = "#dcfce7";
+      btn.style.color = "#166534";
+      btn.style.borderColor = "#86efac";
+    }
+  }catch(e){}
+}
+
 function setupGithubToken(){
-  if(typeof setupPortfolioCloudSync === "function"){
-    setupPortfolioCloudSync();
+  let cur = { repo: "seby9279/seby", token: "" };
+  try{
+    const raw = JSON.parse(localStorage.getItem("seasonax_4y_gh_cfg_v1") || "null");
+    if(raw && typeof raw === "object") cur = Object.assign(cur, raw);
+  }catch(e){}
+
+  const repo = prompt("Introdu Repository-ul GitHub (ex: seby9279/seby):", cur.repo || "seby9279/seby");
+  if(!repo) return;
+  const token = prompt("Introdu GitHub Token (ghp_...):", cur.token || "");
+  if(!token) return;
+
+  const cleanCfg = {
+    repo: repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
+    token: token.trim()
+  };
+  try{
+    localStorage.setItem("seasonax_4y_gh_cfg_v1", JSON.stringify(cleanCfg));
+  }catch(e){}
+
+  refreshScrCloudButtonVisual();
+
+  if(typeof pullPortfolioFromGithub === "function"){
+    pullPortfolioFromGithub(true);
+  }
+  if(typeof syncProfilesFromGithub === "function"){
+    syncProfilesFromGithub();
+  }
+  const badge = document.getElementById("statusBadge");
+  if(badge){
+    badge.style.background = "#dcfce7";
+    badge.style.color = "#166534";
+    badge.textContent = "✅ Cloud Sync conectat la " + cleanCfg.repo + "!";
   }
 }
 
@@ -284,6 +327,7 @@ function setupGithubToken(){
   restoreStickyScreenerFilters();
   syncScreenerCycleWithDate(defDate);
   saveStickyScreenerFilters();
+  refreshScrCloudButtonVisual();
 })();
 
 function getElectionCycleForYear(yr){
