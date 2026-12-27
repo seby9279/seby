@@ -8,7 +8,6 @@ function saveStickyScreenerFilters(){
       days: document.getElementById("scrDays")?.value,
       cycle: document.getElementById("scrCycle")?.value,
       winFilter: document.getElementById("scrWinFilter")?.value,
-      dir: document.querySelector("input[name='scrDir']:checked")?.value || "long",
       maxResults: document.getElementById("scrMaxResults")?.value,
       minMarketCap: document.getElementById("scrMinMarketCap")?.value,
       maxDivPct: document.getElementById("scrMaxDivPct")?.value,
@@ -41,10 +40,6 @@ function restoreStickyScreenerFilters(){
     setVal("scrDays", saved.days);
     setVal("scrCycle", saved.cycle);
     setVal("scrWinFilter", saved.winFilter);
-    if(saved.dir){
-      const r = document.querySelector(`input[name='scrDir'][value='${saved.dir}']`);
-      if(r) r.checked = true;
-    }
     setVal("scrMaxResults", saved.maxResults);
     setVal("scrMinMarketCap", saved.minMarketCap);
     setVal("scrMaxDivPct", saved.maxDivPct);
@@ -202,13 +197,9 @@ function setupGithubToken(){
           <option value="100">100% (Toate pozitive)</option>
         </select>
       </div>
-      <div class="sf-grp">
-        <label>Direction ⓘ</label>
-        <div class="dir-radios">
-          <label><input type="radio" name="scrDir" value="long" checked onchange="saveStickyScreenerFilters();runScreener(false)"> Long</label>
-          <label><input type="radio" name="scrDir" value="short" onchange="saveStickyScreenerFilters();runScreener(false)"> Short</label>
-          <button class="btn teal-solid" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button>
-        </div>
+      <div class="sf-grp" style="justify-content:flex-end">
+        <label>&nbsp;</label>
+        <button class="btn teal-solid" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button>
       </div>
     </div>
   </div>
