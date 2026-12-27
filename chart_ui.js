@@ -131,6 +131,9 @@ function stepCal(side,unit,dir){
   if(unit==="y")obj.y=Math.max(st.availYrs[0],Math.min(st.availYrs[st.availYrs.length-1],obj.y+dir));
   else{obj.m+=dir;if(obj.m<0){obj.m=11;obj.y--}if(obj.m>11){obj.m=0;obj.y++}}
   syncCalDropdowns();renderCals();
+  if(typeof getElectionCycleForYear === "function"){
+    st.activeChartCycle = getElectionCycleForYear(obj.y);
+  }
 }
 function renderCals(){
   ["s","e"].forEach(side=>{
@@ -143,23 +146,37 @@ function renderCals(){
     document.getElementById(side==="s"?"calSGrid":"calEGrid").innerHTML=html;
   });
 }
-function pickDay(side,d){(side==="s"?st.drStart:st.drEnd).d=d;renderCals()}
+function pickDay(side,d){
+  const obj = side==="s"?st.drStart:st.drEnd;
+  obj.d = d;
+  if(typeof getElectionCycleForYear === "function"){
+    st.activeChartCycle = getElectionCycleForYear(obj.y);
+  }
+  renderCals();
+}
 function setPresetYrs(n){
   const sub=st.availYrs.slice(-n);
   st.drStart={y:sub[0]||st.availYrs[0],m:0,d:1};st.drEnd={y:sub[sub.length-1]||st.availYrs[st.availYrs.length-1],m:11,d:31};
+  if(n >= 900) st.activeChartCycle = "all";
   syncCalDropdowns();renderCals();
 }
 function applyDR(){
   st.scrYrOffset = 0;
   const rangeYrs = st.availYrs.filter(y => y >= st.drStart.y && y <= st.drEnd.y);
   st.activeYearsSpan = rangeYrs.length;
-  const cyc = st.activeChartCycle || "all";
+
+  let cyc = st.activeChartCycle || "all";
+  if(st.drStart.y === st.drEnd.y && typeof getElectionCycleForYear === "function"){
+    cyc = getElectionCycleForYear(st.drStart.y);
+    st.activeChartCycle = cyc;
+  }
+
   const finalYrs = (cyc === "all")
     ? rangeYrs
     : rangeYrs.filter(y => matchesElectionCycle(y, cyc));
 
-  st.selectedYrs = new Set(finalYrs);
-  document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
+  st.selectedYrs = new Set(finalYrs.length ? finalYrs : rangeYrs);
+  document.getElementById("bY").textContent = st.selectedYrs.size + " years" + (cyc && cyc !== "all" ? " (" + cyc + ")" : "") + " ▾";
   renderYearCheckboxes();
   closeDR();
   calc();
