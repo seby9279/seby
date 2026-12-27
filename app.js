@@ -147,7 +147,7 @@ async function pushProfilesToGithub(profs){
 }
 
 async function bootScreenerApp(){
-  if(st.dbReady) await st.dbReady;
+  if(typeof st !== "undefined" && st.dbReady) await st.dbReady;
   refreshProfileDropdown();
 
   const p = new URLSearchParams(window.location.search);
