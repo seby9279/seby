@@ -155,7 +155,7 @@ function computeMonthlyAndWeekdayStats(yrs){
   const sign = st.dir === "short" ? -1 : 1;
   const monthSums = new Array(12).fill(0);
   const monthCnts = new Array(12).fill(0);
-  const dowSums = [0, 0, 0, 0, 0]; // Mon..Fri
+  const dowSums = [0, 0, 0, 0, 0];
   const dowCnts = [0, 0, 0, 0, 0];
 
   const mStartDoy = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
@@ -165,7 +165,6 @@ function computeMonthlyAndWeekdayStats(yrs){
     const arr = st.byYear[yr];
     if(!arr || arr.length < 2) return;
 
-    // 1. Randament mediu pe fiecare lună (Jan - Dec)
     for(let m = 0; m < 12; m++){
       const sD = mStartDoy[m];
       const eD = mEndDoy[m];
@@ -185,13 +184,12 @@ function computeMonthlyAndWeekdayStats(yrs){
       }
     }
 
-    // 2. Randament mediu pe ziua săptămânii (Mon - Fri)
     for(let i = 1; i < arr.length; i++){
       const pPrev = arr[i - 1].c;
       const pCurr = arr[i].c;
       if(pPrev <= 0 || pCurr <= 0) continue;
       const d = new Date(Date.UTC(yr, 0, 1 + arr[i].doy));
-      const dow = d.getUTCDay(); // 1=Mon .. 5=Fri
+      const dow = d.getUTCDay();
       if(dow >= 1 && dow <= 5){
         dowSums[dow - 1] += ((pCurr - pPrev) / pPrev) * 100 * sign;
         dowCnts[dow - 1]++;
@@ -582,12 +580,11 @@ function calc(){
 
   if(st._initJan1Sym !== st.sym){
     st._initJan1Sym = st.sym;
-    st.viewStartDoy = 0;
+    if(st.viewStartDoy === undefined || st.viewStartDoy === null){
+      st.viewStartDoy = 0;
+    }
   }
-  if(st.viewStartDoy === undefined || st.viewStartDoy === null){
-    st.viewStartDoy = 0;
-  }
-  const viewAnchor = st.viewStartDoy;
+  const viewAnchor = (st.viewStartDoy !== undefined && st.viewStartDoy !== null) ? st.viewStartDoy : 0;
   const yrOffset = getEffectiveYrOffset();
 
   syncActiveElectionCycleUI(yrs);
