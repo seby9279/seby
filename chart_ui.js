@@ -5,22 +5,26 @@ function updB(){
 }
 function shiftD(delta){
   st.scrYrOffset = 0;
+  st.noSelection = false;
   st.sDoy=(st.sDoy+delta+365)%365;
   st.eDoy=(st.eDoy+delta+365)%365;
   calc();
 }
 function shiftChart(delta){
   if(st.viewStartDoy === undefined || st.viewStartDoy === null){
-    st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+    st.viewStartDoy = 0;
   }
   st.viewStartDoy = (st.viewStartDoy + delta + 365) % 365;
   calc();
 }
 function resetOpt(){
   st.scrYrOffset = 0;
-  st.sDoy=120;
-  st.eDoy=229;
-  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
+  st.sDoy = 0;
+  st.eDoy = 364;
+  st.noSelection = true;
+  st.viewStartDoy = 0;
+  st.dir = "long";
+  updB();
   calc();
 }
 function toggleFlt(){document.getElementById("fltBar").classList.toggle("open");document.getElementById("bFlt").classList.toggle("gry")}
@@ -35,8 +39,8 @@ function togglePatPop(){
   const opening = !pop.classList.contains("open");
   closeDR();
   if(opening){
-    patTmpS = st.sDoy;
-    patTmpE = st.eDoy;
+    patTmpS = st.noSelection ? 120 : st.sDoy;
+    patTmpE = st.noSelection ? 229 : st.eDoy;
     const smSel = document.getElementById("patSM");
     const emSel = document.getElementById("patEM");
     if(smSel && !smSel.options.length){
@@ -102,6 +106,7 @@ function pickPatDay(side, m, d){
 
 function applyPatDates(){
   st.scrYrOffset = 0;
+  st.noSelection = false;
   st.sDoy = patTmpS;
   st.eDoy = patTmpE;
   st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
