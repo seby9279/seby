@@ -231,8 +231,21 @@ function switchView(v){
 
   if(v === "screener"){
     try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
-    if((!st.scrResults || !st.scrResults.length) && typeof runScreener === "function"){
-      runScreener(false);
+    if(st.scrResults && st.scrResults.length > 0){
+      if(typeof renderScreenerTable === "function") renderScreenerTable();
+    } else {
+      let restored = false;
+      try{
+        const saved = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v1") || "null");
+        if(Array.isArray(saved) && saved.length > 0){
+          st.scrResults = saved;
+          if(typeof renderScreenerTable === "function") renderScreenerTable();
+          restored = true;
+        }
+      }catch(e){}
+      if(!restored && typeof runScreener === "function"){
+        runScreener(false);
+      }
     }
   }
 
