@@ -112,7 +112,7 @@ window.ensureIntlDbLoaded = function(){
   window._intlDbPromise = new Promise(resolve => {
     let left = 2;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=90", "intl_db.js?v=90"].forEach(src => {
+    ["sp500_db.js?v=93", "intl_db.js?v=93"].forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -124,27 +124,40 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=90"></script>
-<script src="sp500_b.js?v=90"></script>
-<script src="eu600.js?v=90"></script>
-<script src="ftse_intl.js?v=90"></script>
-<script src="eu600_db.js?v=90"></script>
-<script src="profiles.js?v=90"></script>
-<script src="portfolio_data.js?v=90"></script>
+<script src="sp500_a.js?v=93"></script>
+<script src="sp500_b.js?v=93"></script>
+<script src="eu600.js?v=93"></script>
+<script src="ftse_intl.js?v=93"></script>
+<script src="eu600_db.js?v=93"></script>
+<script src="profiles.js?v=93"></script>
+<script src="portfolio_data.js?v=93"></script>
 
-<script src="ui_chart.js?v=90"></script>
-<script src="ui_screener.js?v=90"></script>
-<script src="core.js?v=90"></script>
-<script src="chart_calc.js?v=90"></script>
-<script src="chart_svg.js?v=90"></script>
-<script src="chart_ui.js?v=90"></script>
-<script src="screener.js?v=90"></script>
-<script src="screener_tbl.js?v=90"></script>
-<script src="screener_io.js?v=90"></script>
-<script src="portfolio.js?v=90"></script>
-<script src="app.js?v=90"></script>
+<script src="ui_chart.js?v=93"></script>
+<script src="ui_screener.js?v=93"></script>
+<script src="core.js?v=93"></script>
+<script src="chart_calc.js?v=93"></script>
+<script src="chart_svg.js?v=93"></script>
+<script src="chart_ui.js?v=93"></script>
+<script src="screener.js?v=93"></script>
+<script src="screener_tbl.js?v=93"></script>
+<script src="screener_io.js?v=93"></script>
+<script src="portfolio.js?v=93"></script>
+<script src="app.js?v=93"></script>
 
 <script>
+// Eliminare automata a oricaror duplicate din tabelul Screener inainte de afisare
+(function(){
+  if(typeof window.renderScreenerTable === "function"){
+    const origRender = window.renderScreenerTable;
+    window.renderScreenerTable = function(){
+      if(typeof deduplicateScreenerResults === "function"){
+        deduplicateScreenerResults();
+      }
+      return origRender.apply(this, arguments);
+    };
+  }
+})();
+
 function bootSeasonaxApp(){
   if(window._appBooted) return;
   window._appBooted = true;
@@ -186,7 +199,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=90").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=93").catch(() => {});
   });
 }
 </script>
