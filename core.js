@@ -49,6 +49,11 @@ function dateToDoy(yr,mo,dy){
   return Math.min(364,sum+dy-1);
 }
 
+function getTodayDoy(){
+  const now = new Date();
+  return dateToDoy(now.getFullYear(), now.getMonth() + 1, now.getDate());
+}
+
 function fmtPct(v){return (v>=0?"+":"")+v.toFixed(2)+"%";}
 
 function matchesElectionCycle(yr, cycle){
@@ -96,7 +101,7 @@ let st={
   scrSortCol:"qHitRate",scrSortAsc:false,
   apiCallTimestamps:[],
   dbReady:null,
-  viewStartDoy:null,
+  viewStartDoy:0,
   activeYearsSpan:99,
   activeChartCycle:"all"
 };
@@ -343,10 +348,24 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
 async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, customCycle){
   const badge = document.getElementById("statusBadge");
   st.sym = sym;
-  if(customSDoy !== undefined){ st.sDoy = customSDoy; st.noSelection = false; }
-  if(customEDoy !== undefined){ st.eDoy = customEDoy; st.noSelection = false; }
+
+  // Pozitionare intotdeauna cu 01.01 (01 Jan)
+  st.viewStartDoy = 0;
+  st.chartOffset = 0;
+
+  const hasCustomWindow = (customSDoy !== undefined && customEDoy !== undefined);
+  if(hasCustomWindow){
+    st.sDoy = customSDoy;
+    st.eDoy = customEDoy;
+    st.noSelection = false;
+  } else {
+    st.noSelection = true;
+    const todayDoy = getTodayDoy();
+    st.sDoy = todayDoy;
+    st.eDoy = (todayDoy + 30) % 365;
+  }
+
   if(customDir !== undefined){ st.dir = customDir; updB(); }
-  st.viewStartDoy = (st.sDoy - 140 + 365) % 365;
 
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
   const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
