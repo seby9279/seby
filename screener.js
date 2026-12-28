@@ -679,6 +679,12 @@ function validateCandidateWithChartEngine(cand){
   return cand;
 }
 
+function saveLastScreenerResults(){
+  try{
+    localStorage.setItem("seasonax_last_scr_results_v1", JSON.stringify(st.scrResults || []));
+  }catch(e){}
+}
+
 async function runScreener(fetchMissing){
   if(!fetchMissing && st.scrScanning){
     st.scrStopFlag = true;
@@ -771,6 +777,7 @@ async function runScreener(fetchMissing){
   }
 
   renderScreenerTable();
+  saveLastScreenerResults();
 
   const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
 
@@ -820,6 +827,7 @@ async function runScreener(fetchMissing){
         validateCandidateWithChartEngine(res);
         st.scrResults.push(res);
         renderScreenerTable();
+        saveLastScreenerResults();
       }
     }catch(e){}
     done++;
