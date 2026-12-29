@@ -245,7 +245,7 @@ function toggleScreenerScan(){
     const badge = document.getElementById("statusBadge");
     if(badge){ badge.style.background = "#fef3c7"; badge.style.color = "#92400e"; badge.textContent = "⏹ Scanare oprită."; }
   } else {
-    runScreener(false);
+    runScreener();
   }
 }
 
@@ -465,70 +465,133 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle, wrapsYear){
   return sliceYrs;
 }
 
-function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, maxShift){
+function scoreWindowFast(fast, sliceYrsNoWrap, sliceYrsWrap, sDoy, dur, sign, reqMinTrades){
+  const eDoy = (sDoy + dur) % 365;
+  const wrapsYear = eDoy < sDoy;
+  const sliceYrs = wrapsYear ? sliceYrsWrap : sliceYrsNoWrap;
+  if(sliceYrs.length < reqMinTrades) return null;
+
+  let sum = 0, wins = 0, cnt = 0;
+  for(let k = 0; k < sliceYrs.length; k++){
+    const yr = sliceYrs[k];
+    const tCur = fast[yr];
+    if(!tCur) continue;
+    let sP = 0, eP = 0;
+
+    if(!wrapsYear){
+      if(sDoy > tCur.lastDoy) continue;
+      if(tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
+      sP = tCur.nextC[sDoy];
+      eP = tCur.nextC[eDoy];
+    } else {
+      const tNext = fast[yr + 1];
+      if(!tNext) continue;
+      eP = tNext.nextC[eDoy];
+      if(sDoy > tCur.lastDoy){
+        if(sDoy < 350) continue;
+        sP = tNext.arr[0].c;
+      } else {
+        sP = tCur.nextC[sDoy];
+      }
+    }
+
+    const pct = ((eP - sP) / sP) * 100 * sign;
+    sum += pct;
+    if(pct > 0) wins++;
+    cnt++;
+  }
+
+  if(cnt < reqMinTrades) return null;
+  const avgRet = sum / cnt;
+  const winPct = (wins / cnt) * 100;
+  const score = avgRet * Math.pow(winPct / 100, 1.5);
+  return { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrOffset: 0, sliceYrs };
+}
+
+function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, modeVal){
   if(!pack || !pack.byYr) return null;
   const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
   if(allAvailYrs.length < 2) return null;
 
+  const sliceYrsNoWrap = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle, false);
+  const sliceYrsWrap = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle, true);
+  if(sliceYrsNoWrap.length < 2 && sliceYrsWrap.length < 2) return null;
+
+  const strictHist = document.getElementById("scrStrictHist")?.value === "1";
+  let reqMinTrades = 2;
+  if(strictHist && yrsCount && yrsCount < 90){
+    reqMinTrades = Math.max(2, cycle === "all" ? yrsCount : Math.floor(yrsCount / 4));
+  }
+  if(sliceYrsNoWrap.length < reqMinTrades && sliceYrsWrap.length < reqMinTrades) return null;
+
   const fast = getFastDayTables(pack);
   const sign = dir === "long" ? 1 : -1;
-  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 0;
+  const modeStr = String(modeVal || "0");
+  const isDiscovery = modeStr.startsWith("disc_");
 
   let best = null;
-  for(let shift = -shiftRange; shift <= shiftRange; shift++){
-    const sDoy = (baseSDoy + shift + 365) % 365;
-    const yrOffset = 0;
 
-    for(let dur = minD; dur <= maxD; dur++){
-      const eDoy = (sDoy + dur) % 365;
-      const wrapsYear = eDoy < sDoy;
-      const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle, wrapsYear);
-      if(sliceYrs.length < 2) continue;
+  if(!isDiscovery){
+    const shiftRange = parseInt(modeStr, 10) || 0;
+    for(let shift = -shiftRange; shift <= shiftRange; shift++){
+      const sDoy = (baseSDoy + shift + 365) % 365;
+      for(let dur = minD; dur <= maxD; dur++){
+        const cand = scoreWindowFast(fast, sliceYrsNoWrap, sliceYrsWrap, sDoy, dur, sign, reqMinTrades);
+        if(cand && (!best || cand.score > best.score)){
+          best = cand;
+        }
+      }
+    }
+  } else {
+    const discSpan = Math.max(1, Math.min(365, parseInt(modeStr.split("_")[1] || "30", 10)));
+    const startOffsets = [];
+    if(discSpan >= 365){
+      for(let o = 0; o < 365; o++) startOffsets.push(o);
+    } else {
+      for(let o = 0; o <= discSpan; o++) startOffsets.push(o);
+    }
 
-      let sum = 0, wins = 0, cnt = 0;
+    const stepS = startOffsets.length > 45 ? 3 : 1;
+    const stepD = (maxD - minD) > 15 ? 3 : 1;
+    let coarseBest = null;
 
-      for(let k = 0; k < sliceYrs.length; k++){
-        const yr = sliceYrs[k] + yrOffset;
-        const tCur = fast[yr];
-        if(!tCur) continue;
-        let sP = 0, eP = 0;
+    for(let idx = 0; idx < startOffsets.length; idx += stepS){
+      const sDoy = (baseSDoy + startOffsets[idx]) % 365;
+      for(let dur = minD; dur <= maxD; dur += stepD){
+        const cand = scoreWindowFast(fast, sliceYrsNoWrap, sliceYrsWrap, sDoy, dur, sign, reqMinTrades);
+        if(cand && (!coarseBest || cand.score > coarseBest.score)){
+          coarseBest = cand;
+        }
+      }
+    }
 
-        if(!wrapsYear){
-          if(sDoy > tCur.lastDoy) continue;
-          if(tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
-          sP = tCur.nextC[sDoy];
-          eP = tCur.nextC[eDoy];
-        } else {
-          const tNext = fast[yr + 1];
-          if(!tNext) continue;
-          eP = tNext.nextC[eDoy];
-          if(sDoy > tCur.lastDoy){
-            if(sDoy < 350) continue;
-            sP = tNext.arr[0].c;
-          } else {
-            sP = tCur.nextC[sDoy];
+    if(coarseBest){
+      best = coarseBest;
+      if(stepS > 1 || stepD > 1){
+        const minAllowedIdx = 0;
+        const maxAllowedIdx = startOffsets.length - 1;
+        for(let ds = -2; ds <= 2; ds++){
+          const sDoy = (coarseBest.sDoy + ds + 365) % 365;
+          const relOffset = (sDoy - baseSDoy + 365) % 365;
+          if(discSpan < 365 && (relOffset < minAllowedIdx || relOffset > maxAllowedIdx)) continue;
+
+          const dFrom = Math.max(minD, coarseBest.dur - 2);
+          const dTo = Math.min(maxD, coarseBest.dur + 2);
+          for(let dur = dFrom; dur <= dTo; dur++){
+            const cand = scoreWindowFast(fast, sliceYrsNoWrap, sliceYrsWrap, sDoy, dur, sign, reqMinTrades);
+            if(cand && (!best || cand.score > best.score)){
+              best = cand;
+            }
           }
         }
-
-        const pct = ((eP - sP) / sP) * 100 * sign;
-        sum += pct;
-        if(pct > 0) wins++;
-        cnt++;
-      }
-
-      if(cnt < 2) continue;
-      const avgRet = sum / cnt;
-      const winPct = (wins / cnt) * 100;
-      const score = avgRet * Math.pow(winPct / 100, 1.5);
-      if(!best || score > best.score){
-        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrOffset, sliceYrs };
       }
     }
   }
+
   if(!best) return null;
 
   const bestTrades = extractExactTrades(pack, best.sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
-  if(bestTrades.length < 2) return null;
+  if(bestTrades.length < reqMinTrades) return null;
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
@@ -749,7 +812,8 @@ async function runScreener(){
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
-  const maxShift = parseInt(document.getElementById("scrStartShift")?.value ?? "0", 10);
+  const modeVal = document.getElementById("scrStartShift")?.value ?? "0";
+  const isDisc = String(modeVal).startsWith("disc_");
 
   const universe = getScreenerUniverse();
   const totalUniv = universe.length;
@@ -757,10 +821,10 @@ async function runScreener(){
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
   if(progBar) progBar.style.display = "block";
   if(progFill) progFill.style.width = "5%";
-  if(countLbl) countLbl.textContent = `⏳ Scanez ${totalUniv} companii...`;
+  if(countLbl) countLbl.textContent = isDisc ? `🔍 Pattern Discovery pe ${totalUniv} companii...` : `⏳ Scanez ${totalUniv} companii...`;
   if(badge){
     badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
-    badge.textContent = `⏳ Scanez baza de date (0 / ${totalUniv})...`;
+    badge.textContent = isDisc ? `🔍 Discovery în curs (0 / ${totalUniv})...` : `⏳ Scanez baza de date (0 / ${totalUniv})...`;
   }
   await yieldFrame();
 
@@ -768,7 +832,7 @@ async function runScreener(){
   try{ localStorage.removeItem("seasonax_last_scr_results_v1"); }catch(e){}
 
   const seenSyms = new Set();
-  const CHUNK_SIZE = 80;
+  const CHUNK_SIZE = isDisc ? 25 : 80;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
@@ -789,14 +853,14 @@ async function runScreener(){
 
       hydrateSymbolOnDemand(it.s);
       if(hasAnyCache(it.s)){
-        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal, maxShift);
+        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal, modeVal);
         if(res) st.scrResults.push(res);
       }
     }
 
     const pctDone = Math.round((end / Math.max(1, totalUniv)) * 100);
     if(progFill) progFill.style.width = pctDone + "%";
-    if(countLbl) countLbl.textContent = `⏳ Scanez: ${end} / ${totalUniv} (${pctDone}%)...`;
+    if(countLbl) countLbl.textContent = `${isDisc ? "🔍 Discovery" : "⏳ Scanez"}: ${end} / ${totalUniv} (${pctDone}%)...`;
     await yieldFrame();
   }
 
@@ -822,7 +886,7 @@ async function runScreener(){
       badge.textContent = "⚠️ 0 simboluri în DB pentru această piață. Rulează 'Run workflow' în GitHub Actions!";
     } else {
       badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din DB (" + totalUniv + " univers)";
+      badge.textContent = (isDisc ? "🔍 Pattern Discovery: " : "✅ Screener: ") + st.scrResults.length + " simboluri scanate din DB (" + totalUniv + " univers)";
     }
   }
 }
