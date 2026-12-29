@@ -201,7 +201,7 @@ async function pullScreenerStickyFromGithub(forceApply){
     const curDate = document.getElementById("scrStartDate")?.value;
     if(curDate) syncScreenerCycleWithDate(curDate);
     if(typeof renderScreenerTable === "function") renderScreenerTable();
-    if(typeof runScreener === "function") runScreener(false);
+    if(typeof runScreener === "function") runScreener();
     return true;
   }
   return false;
@@ -292,12 +292,12 @@ function setupGithubToken(){
 
   scrEl.innerHTML = `
   <div class="scr-banner">
-    <h2>Seasonality Screener</h2>
-    <p>Spot better seasonal opportunities faster across S&amp;P 500, STOXX Europe 600 &amp; FTSE All-World (by Market Cap) companies. It only takes one click.</p>
+    <h2>Seasonality Screener &amp; Pattern Discovery</h2>
+    <p>Spot better seasonal opportunities faster across S&amp;P 500, STOXX Europe 600 &amp; FTSE All-World companies — either on an exact date or via Reverse Pattern Discovery across 7, 30, 90 or 365 days.</p>
   </div>
   <div class="scr-sx-wrap">
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:4px">
-      <div style="display:flex;align-items:center;gap:8px"><span class="tag-sx">SEASONAX FILTERS</span><span style="font-size:11px;color:#64748b">Parametrii clasici de sezonalitate anuală &amp; ciclu electoral</span></div>
+      <div style="display:flex;align-items:center;gap:8px"><span class="tag-sx">SEASONAX &amp; DISCOVERY FILTERS</span><span style="font-size:11px;color:#64748b">Parametrii de sezonalitate clasică &amp; căutare inversă (Discovery)</span></div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
         <span style="font-size:11px;font-weight:700;color:#475569">📁 Profiluri:</span>
         <select id="scrProfileSel" onchange="applyScreenerProfile(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:600;min-width:165px"></select>
@@ -309,7 +309,7 @@ function setupGithubToken(){
     <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(122px,1fr))">
       <div class="sf-grp">
         <label>Market ⓘ</label>
-        <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener(false)">
+        <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener()">
           <option value="sp_eu" selected>🇺🇸🇪🇺 S&amp;P 500 + STOXX Europe 600</option>
           <option value="sp500">🇺🇸 S&amp;P 500 (500 Companii)</option>
           <option value="eu600">🇪🇺 STOXX Europe 600 (~600 EU)</option>
@@ -329,18 +329,22 @@ function setupGithubToken(){
         <input type="date" id="scrStartDate" value="${defDate}" onchange="onScreenerStartDateChange(this.value)">
       </div>
       <div class="sf-grp">
-        <label>Start flex. ⓘ</label>
-        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener(false)">
+        <label>Mod căutare / Start ⓘ</label>
+        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener()" style="font-weight:700;color:#0f766e">
           <option value="0" selected>Exact (0 zile)</option>
           <option value="1">± 1 zi</option>
           <option value="2">± 2 zile</option>
           <option value="3">± 3 zile</option>
-          <option value="5">± 5 zile</option>
+          <option value="disc_7">🔍 Discovery: +7 zile</option>
+          <option value="disc_15">🔍 Discovery: +15 zile</option>
+          <option value="disc_30">🔍 Discovery: +30 zile</option>
+          <option value="disc_90">🔍 Discovery: +90 zile</option>
+          <option value="disc_365">🌐 Discovery: Tot anul (365d)</option>
         </select>
       </div>
       <div class="sf-grp">
         <label>Examination period ⓘ</label>
-        <select id="scrYears" onchange="saveStickyScreenerFilters();runScreener(false)">
+        <select id="scrYears" onchange="saveStickyScreenerFilters();runScreener()">
           <option value="10">10 years</option>
           <option value="15">15 years</option>
           <option value="20">20 years</option>
@@ -359,7 +363,7 @@ function setupGithubToken(){
       </div>
       <div class="sf-grp">
         <label>Time period ⓘ</label>
-        <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener(false)">
+        <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener()">
           <option value="5-30" selected>5 - 30 days</option>
           <option value="31-60">31 - 60 days</option>
           <option value="61-90">61 - 90 days</option>
@@ -367,7 +371,7 @@ function setupGithubToken(){
       </div>
       <div class="sf-grp">
         <label>U.S. election cycle ⓘ</label>
-        <select id="scrCycle" onchange="saveStickyScreenerFilters();runScreener(false)">
+        <select id="scrCycle" onchange="saveStickyScreenerFilters();runScreener()">
           <option value="all">All years</option>
           <option value="elec">Election years (2024, 2020, 2016...)</option>
           <option value="post">Post-election years (2025, 2021, 2017...)</option>
@@ -392,8 +396,8 @@ function setupGithubToken(){
       <div class="sf-grp">
         <label>Direction ⓘ</label>
         <div class="dir-radios">
-          <label><input type="radio" name="scrDir" value="long" checked onchange="saveStickyScreenerFilters();runScreener(false)"> Long</label>
-          <label><input type="radio" name="scrDir" value="short" onchange="saveStickyScreenerFilters();runScreener(false)"> Short</label>
+          <label><input type="radio" name="scrDir" value="long" checked onchange="saveStickyScreenerFilters();runScreener()"> Long</label>
+          <label><input type="radio" name="scrDir" value="short" onchange="saveStickyScreenerFilters();runScreener()"> Short</label>
         </div>
       </div>
       <div class="sf-grp" style="justify-content:flex-end">
@@ -430,7 +434,7 @@ function setupGithubToken(){
       </select>
     </span>
     <span><b>Min. Market Cap:</b>
-      <select id="scrMinMarketCap" onchange="saveStickyScreenerFilters();runScreener(false)">
+      <select id="scrMinMarketCap" onchange="saveStickyScreenerFilters();runScreener()">
         <option value="0">Toate</option>
         <option value="10">&gt;= 10 B$</option>
         <option value="25">&gt;= 25 B$</option>
@@ -452,17 +456,17 @@ function setupGithubToken(){
     </span>
     <span><b>Data Source:</b>
       <select id="scrDataSrc" onchange="saveStickyScreenerFilters()">
-        <option value="auto" selected>Stooq Only (Rapid • Nelimitat)</option>
+        <option value="auto" selected>GitHub DB (Instant • Zilnic)</option>
       </select>
     </span>
     <span><b>Recency:</b>
-      <select id="scrAcRec" onchange="saveStickyScreenerFilters();runScreener(false)">
+      <select id="scrAcRec" onchange="saveStickyScreenerFilters();runScreener()">
         <option value="auto" selected>Auto (Quant 35%)</option>
         <option value="off">Off (Equal Weight)</option>
       </select>
     </span>
     <span><b>Auto Vol:</b>
-      <select id="scrAcVol" onchange="saveStickyScreenerFilters();runScreener(false)">
+      <select id="scrAcVol" onchange="saveStickyScreenerFilters();runScreener()">
         <option value="on" selected>ON (Decay)</option>
         <option value="off">OFF (1.00x)</option>
       </select>
@@ -552,5 +556,5 @@ function syncScreenerCycleWithDate(dateStr){
 function onScreenerStartDateChange(dateStr){
   syncScreenerCycleWithDate(dateStr);
   saveStickyScreenerFilters();
-  if(typeof runScreener === "function") runScreener(false);
+  if(typeof runScreener === "function") runScreener();
 }
