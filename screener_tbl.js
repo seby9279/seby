@@ -1,4 +1,144 @@
 const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
+const SCR_FAV_LS_KEY = "seasonax_scr_favorites_v1";
+const SCR_NOTES_LS_KEY = "seasonax_scr_notes_v1";
+
+function getScreenerNotesMap(){
+  try{
+    const raw = JSON.parse(localStorage.getItem(SCR_NOTES_LS_KEY) || "{}");
+    return (raw && typeof raw === "object") ? raw : {};
+  }catch(e){ return {}; }
+}
+
+function getScreenerNoteForSym(sym){
+  const map = getScreenerNotesMap();
+  return String(map[sym] || "");
+}
+
+function saveScreenerNoteForSym(sym, val){
+  const cleanVal = String(val || "");
+  try{
+    const map = getScreenerNotesMap();
+    if(cleanVal.trim()) map[sym] = cleanVal;
+    else delete map[sym];
+    localStorage.setItem(SCR_NOTES_LS_KEY, JSON.stringify(map));
+  }catch(e){}
+
+  const favs = getScreenerFavorites();
+  const favItem = favs.find(x => x.sym === sym);
+  if(favItem && (favItem.comment || "") !== cleanVal){
+    favItem.comment = cleanVal;
+    saveScreenerFavorites(favs);
+  }
+}
+
+function getScreenerFavorites(){
+  try{
+    const raw = JSON.parse(localStorage.getItem(SCR_FAV_LS_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  }catch(e){ return []; }
+}
+
+function saveScreenerFavorites(list){
+  try{
+    localStorage.setItem(SCR_FAV_LS_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+    if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
+  }catch(e){}
+}
+
+function escapeScrAttr(str){
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function addRowToScreenerFavorites(sym){
+  const row = (st.scrResults || []).find(r => r.sym === sym);
+  if(!row) return;
+  const favs = getScreenerFavorites();
+  const existingIdx = favs.findIndex(f => f.sym === sym);
+  const note = getScreenerNoteForSym(sym);
+
+  const favObj = {
+    ...row,
+    comment: note || (existingIdx !== -1 ? (favs[existingIdx].comment || "") : ""),
+    addedAt: Date.now()
+  };
+
+  if(existingIdx !== -1){
+    favs[existingIdx] = favObj;
+  } else {
+    favs.unshift(favObj);
+  }
+  saveScreenerFavorites(favs);
+  renderScreenerTable();
+
+  const badge = document.getElementById("statusBadge");
+  if(badge){
+    badge.style.background = "#fef3c7";
+    badge.style.color = "#92400e";
+    badge.textContent = `⭐ ${sym} a fost adăugat în Lista Favorite!`;
+  }
+}
+
+function removeFromScreenerFavorites(sym){
+  const favs = getScreenerFavorites().filter(f => f.sym !== sym);
+  saveScreenerFavorites(favs);
+  renderScreenerTable();
+}
+
+function updateFavoriteComment(sym, val){
+  const cleanVal = String(val || "");
+  const favs = getScreenerFavorites();
+  const item = favs.find(f => f.sym === sym);
+  if(item){
+    item.comment = cleanVal;
+    saveScreenerFavorites(favs);
+  }
+  try{
+    const map = getScreenerNotesMap();
+    if(cleanVal.trim()) map[sym] = cleanVal;
+    else delete map[sym];
+    localStorage.setItem(SCR_NOTES_LS_KEY, JSON.stringify(map));
+  }catch(e){}
+}
+
+function buyScreenerRowWithComment(sym, isFromFav){
+  const allRows = [...(st.scrResults || []), ...getScreenerFavorites()];
+  const r = allRows.find(x => x.sym === sym);
+  if(!r) return;
+
+  const favItem = getScreenerFavorites().find(x => x.sym === sym);
+  const note = (favItem && favItem.comment) ? favItem.comment : getScreenerNoteForSym(sym);
+
+  if(typeof quickAddToPortfolioFromScreener === "function"){
+    quickAddToPortfolioFromScreener(
+      r.sym,
+      r.name || r.sym,
+      "long",
+      r.sDoy,
+      r.eDoy,
+      r.lastPriceEur || 0,
+      r.targetPriceEur || 0,
+      r.avgTarget || 0,
+      r.qHitRate || 0
+    );
+  }
+
+  if(note && note.trim() && typeof getPortfolioState === "function" && typeof savePortfolioState === "function"){
+    const ps = getPortfolioState();
+    const addedPos = ps.open.find(p => p.sym === sym);
+    if(addedPos){
+      addedPos.comment = note.trim();
+      savePortfolioState(ps);
+    }
+  }
+
+  if(isFromFav || favItem){
+    removeFromScreenerFavorites(sym);
+  }
+}
 
 function getCombHitCountsForRow(r){
   const tot = r.qHitTotal > 0 ? r.qHitTotal : Math.max(1, (r.cnt || 1) - 1);
@@ -10,22 +150,22 @@ const SCR_COL_DEFS = [
   {
     id: "rank", label: "Rank / Buy", sortKey: null, align: "center", thCls: "",
     renderCell: (r, idx) => {
-      const safeName = (r.name || r.sym).replace(/'/g, "\\'");
+      const safeSym = escapeScrAttr(r.sym);
       return `<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">` +
         `<span style="color:#94a3b8;font-weight:700;margin-right:5px">${idx + 1}</span>` +
-        `<button class="btn teal-solid" style="padding:1px 6px;font-size:10.5px" onclick="quickAddToPortfolioFromScreener('${r.sym}','${safeName}','${r.dir}',${r.sDoy},${r.eDoy},${r.lastPriceEur||0},${r.targetPriceEur||0},${r.avgTarget||0},${r.qHitRate||0})" title="Cumpără 5% din buget în Portfolio">+ Buy</button>` +
+        `<button class="btn teal-solid" style="padding:1px 6px;font-size:10.5px" onclick="buyScreenerRowWithComment('${safeSym}',false)" title="Cumpără în Portfolio (păstrează comentariul)">+ Buy</button>` +
       `</td>`;
     },
     csvVal: (r, idx) => idx + 1
   },
   {
     id: "sym", label: "Symbol", sortKey: "sym", align: "left", thCls: "",
-    renderCell: (r) => `<td style="text-align:left"><a href="?sym=${encodeURIComponent(r.sym)}&s=${r.sDoy}&e=${r.eDoy}&dir=${r.dir}&yrs=${r.yrsCount}&cyc=${r.cycle}&yoff=${r.yrOffset || 0}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:#009bb0;font-weight:700;text-decoration:none" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${r.sym}</a></td>`,
+    renderCell: (r) => `<td style="text-align:left"><a href="?sym=${encodeURIComponent(r.sym)}&s=${r.sDoy}&e=${r.eDoy}&dir=long&yrs=${r.yrsCount}&cyc=${r.cycle}&yoff=${r.yrOffset || 0}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:#009bb0;font-weight:700;text-decoration:none" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${r.sym}</a></td>`,
     csvVal: (r) => r.sym
   },
   {
     id: "name", label: "Instrument", sortKey: "name", align: "left", thCls: "",
-    renderCell: (r) => `<td style="text-align:left;max-width:170px;overflow:hidden;text-overflow:ellipsis" title="${(r.name || "").replace(/"/g, "&quot;")}">${r.name}</td>`,
+    renderCell: (r) => `<td style="text-align:left;max-width:170px;overflow:hidden;text-overflow:ellipsis" title="${escapeScrAttr(r.name || "")}">${r.name}</td>`,
     csvVal: (r) => `"${(r.name || "").replace(/"/g, '""')}"`
   },
   {
@@ -270,7 +410,11 @@ function renderScreenerHeader(cols){
       `style="text-align:${c.align};cursor:grab;user-select:none">${c.label}${arrow}</th>`;
   }).join("");
 
-  thead.innerHTML = `<tr>${ths}</tr>`;
+  const extraThs =
+    `<th style="text-align:center;background:#fffbeb;color:#92400e">Favorite</th>` +
+    `<th style="text-align:left;min-width:190px">Comentarii</th>`;
+
+  thead.innerHTML = `<tr>${ths}${extraThs}</tr>`;
 }
 
 function sortScreener(col){
@@ -339,12 +483,57 @@ function getFilteredScreenerRows(){
   return rows;
 }
 
+function renderScreenerFavoritesTable(cols){
+  const favHead = document.getElementById("scrFavTHead");
+  const favBody = document.getElementById("scrFavTBody");
+  const favLbl = document.getElementById("scrFavCountLbl");
+  if(!favHead || !favBody) return;
+
+  const favs = getScreenerFavorites();
+  if(favLbl) favLbl.textContent = `⭐ Lista Favorite (${favs.length})`;
+
+  const headerCells = cols.map(c => `<th class="${c.thCls}" style="text-align:${c.align}">${c.label}</th>`).join("");
+  favHead.innerHTML = `<tr>${headerCells}<th style="text-align:center;background:#fffbeb;color:#92400e">Acțiune</th><th style="text-align:left;min-width:190px">Comentarii</th></tr>`;
+
+  if(!favs.length){
+    favBody.innerHTML = `<tr><td colspan="${cols.length + 2}" style="text-align:center;padding:14px;color:#64748b">Nicio companie salvată la Favorite. Apasă <b>⭐ +Fav</b> pe orice rând de mai sus pentru a o păstra aici.</td></tr>`;
+    return;
+  }
+
+  favBody.innerHTML = favs.map((r, idx) => {
+    const safeSym = escapeScrAttr(r.sym);
+    const chartUrl = `?sym=${encodeURIComponent(r.sym)}&s=${r.sDoy}&e=${r.eDoy}&dir=long&yrs=${r.yrsCount}&cyc=${r.cycle}&yoff=${r.yrOffset || 0}`;
+    const cellsHtml = cols.map(c => {
+      if(c.id === "rank"){
+        return `<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">` +
+          `<span style="color:#d97706;font-weight:800;margin-right:5px">★${idx + 1}</span>` +
+          `<button class="btn teal-solid" style="padding:1px 6px;font-size:10.5px" onclick="buyScreenerRowWithComment('${safeSym}',true)" title="Cumpără în Portfolio și mută comentariul">+ Buy</button>` +
+        `</td>`;
+      }
+      return c.renderCell(r, idx);
+    }).join("");
+
+    const noteVal = escapeScrAttr(r.comment || getScreenerNoteForSym(r.sym));
+    const actionCell = `<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">` +
+      `<button class="btn" style="padding:1px 7px;font-size:10.5px;color:#e0483e;border-color:#fecaca" onclick="removeFromScreenerFavorites('${safeSym}')" title="Elimină din Favorite">✕ Remove</button>` +
+    `</td>`;
+    const cmtCell = `<td style="text-align:left;padding:3px 6px" onclick="event.stopPropagation()">` +
+      `<input type="text" value="${noteVal}" placeholder="Scrie comentariu..." ` +
+      `style="width:100%;min-width:175px;border:1px solid #cbd5e1;border-radius:3px;padding:3px 6px;font-size:11.5px;background:#fff" ` +
+      `onchange="updateFavoriteComment('${safeSym}',this.value)" onkeydown="if(event.key==='Enter')this.blur()">` +
+    `</td>`;
+
+    return `<tr class="scr-row" onclick="window.open('${chartUrl}', '_blank', 'noopener,noreferrer')" title="Click pentru a deschide graficul în tab nou">${cellsHtml}${actionCell}${cmtCell}</tr>`;
+  }).join("");
+}
+
 function renderScreenerTable(){
   const tbody = document.getElementById("scrTBody");
   if(!tbody) return;
   const cols = getOrderedScreenerCols();
   renderScreenerHeader(cols);
 
+  const favSyms = new Set(getScreenerFavorites().map(f => f.sym));
   const rows = getFilteredScreenerRows();
   const pSize = parseInt(document.getElementById("scrPageSize")?.value || "100", 10);
   const maxPg = Math.max(1, Math.ceil(rows.length / pSize));
@@ -358,18 +547,38 @@ function renderScreenerTable(){
 
   tbody.innerHTML = slice.map((r, i) => {
     const globalIdx = (st.scrPage - 1) * pSize + i;
-    const chartUrl = `?sym=${encodeURIComponent(r.sym)}&s=${r.sDoy}&e=${r.eDoy}&dir=${r.dir}&yrs=${r.yrsCount}&cyc=${r.cycle}&yoff=${r.yrOffset || 0}`;
+    const safeSym = escapeScrAttr(r.sym);
+    const isFav = favSyms.has(r.sym);
+    const chartUrl = `?sym=${encodeURIComponent(r.sym)}&s=${r.sDoy}&e=${r.eDoy}&dir=long&yrs=${r.yrsCount}&cyc=${r.cycle}&yoff=${r.yrOffset || 0}`;
     const cellsHtml = cols.map(c => c.renderCell(r, globalIdx)).join("");
-    return `<tr class="scr-row" onclick="window.open('${chartUrl}', '_blank', 'noopener,noreferrer')" title="Click pentru a deschide graficul în tab nou">${cellsHtml}</tr>`;
+
+    const favBtnHtml = isFav
+      ? `<button class="btn" style="padding:1px 7px;font-size:10.5px;background:#fef3c7;color:#92400e;border-color:#fcd34d;font-weight:700" onclick="removeFromScreenerFavorites('${safeSym}')" title="Deja în Favorite (click pentru a scoate)">★ Salvat</button>`
+      : `<button class="btn" style="padding:1px 7px;font-size:10.5px;color:#b45309;border-color:#fde68a" onclick="addRowToScreenerFavorites('${safeSym}')" title="Adaugă în Lista Favorite de jos">⭐ +Fav</button>`;
+
+    const favCell = `<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">${favBtnHtml}</td>`;
+    const noteVal = escapeScrAttr(getScreenerNoteForSym(r.sym));
+    const cmtCell = `<td style="text-align:left;padding:3px 6px" onclick="event.stopPropagation()">` +
+      `<input type="text" value="${noteVal}" placeholder="Scrie comentariu..." ` +
+      `style="width:100%;min-width:175px;border:1px solid #e2e8f0;border-radius:3px;padding:3px 6px;font-size:11.5px;background:#fcfcfd" ` +
+      `onchange="saveScreenerNoteForSym('${safeSym}',this.value)" onkeydown="if(event.key==='Enter')this.blur()">` +
+    `</td>`;
+
+    return `<tr class="scr-row" onclick="window.open('${chartUrl}', '_blank', 'noopener,noreferrer')" title="Click pentru a deschide graficul în tab nou">${cellsHtml}${favCell}${cmtCell}</tr>`;
   }).join("");
+
+  renderScreenerFavoritesTable(cols);
 }
 
 function expScreenerCSV(){
   const cols = getOrderedScreenerCols();
   const rows = getFilteredScreenerRows();
-  const header = cols.map(c => c.label).join(",");
+  const header = cols.map(c => c.label).join(",") + ",Comentarii";
   const csv = header + "\n" +
-    rows.map((r, i) => cols.map(c => c.csvVal(r, i)).join(",")).join("\n");
+    rows.map((r, i) => {
+      const note = `"${getScreenerNoteForSym(r.sym).replace(/"/g, '""')}"`;
+      return cols.map(c => c.csvVal(r, i)).join(",") + "," + note;
+    }).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
   a.download = "seasonax_4y_screener.csv";
