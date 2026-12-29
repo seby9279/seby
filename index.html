@@ -23,7 +23,6 @@
   .auth-btn:hover{background:#008294}
   .auth-err{color:#e0483e;font-size:12px;font-weight:600;margin-top:8px;min-height:16px}
 
-  /* Portfolio 100% Full-Width pe orice monitor */
   #portfolioView,
   #portfolioView > div,
   #portfolioView > div > div,
@@ -38,7 +37,6 @@
     padding-right: 14px !important;
   }
 
-  /* Compactare coloane în stânga și lărgire maximă pentru Comentarii */
   #portfolioView table {
     table-layout: auto !important;
     width: 100% !important;
@@ -112,7 +110,7 @@ window.ensureIntlDbLoaded = function(){
   window._intlDbPromise = new Promise(resolve => {
     let left = 2;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=93", "intl_db.js?v=93"].forEach(src => {
+    ["sp500_db.js?v=94", "intl_db.js?v=94"].forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -124,28 +122,27 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=93"></script>
-<script src="sp500_b.js?v=93"></script>
-<script src="eu600.js?v=93"></script>
-<script src="ftse_intl.js?v=93"></script>
-<script src="eu600_db.js?v=93"></script>
-<script src="profiles.js?v=93"></script>
-<script src="portfolio_data.js?v=93"></script>
+<script src="sp500_a.js?v=94"></script>
+<script src="sp500_b.js?v=94"></script>
+<script src="eu600.js?v=94"></script>
+<script src="ftse_intl.js?v=94"></script>
+<script src="eu600_db.js?v=94"></script>
+<script src="profiles.js?v=94"></script>
+<script src="portfolio_data.js?v=94"></script>
 
-<script src="ui_chart.js?v=93"></script>
-<script src="ui_screener.js?v=93"></script>
-<script src="core.js?v=93"></script>
-<script src="chart_calc.js?v=93"></script>
-<script src="chart_svg.js?v=93"></script>
-<script src="chart_ui.js?v=93"></script>
-<script src="screener.js?v=93"></script>
-<script src="screener_tbl.js?v=93"></script>
-<script src="screener_io.js?v=93"></script>
-<script src="portfolio.js?v=93"></script>
-<script src="app.js?v=93"></script>
+<script src="ui_chart.js?v=94"></script>
+<script src="ui_screener.js?v=94"></script>
+<script src="core.js?v=94"></script>
+<script src="chart_calc.js?v=94"></script>
+<script src="chart_svg.js?v=94"></script>
+<script src="chart_ui.js?v=94"></script>
+<script src="screener.js?v=94"></script>
+<script src="screener_tbl.js?v=94"></script>
+<script src="screener_io.js?v=94"></script>
+<script src="portfolio.js?v=94"></script>
+<script src="app.js?v=94"></script>
 
 <script>
-// Eliminare automata a oricaror duplicate din tabelul Screener inainte de afisare
 (function(){
   if(typeof window.renderScreenerTable === "function"){
     const origRender = window.renderScreenerTable;
@@ -199,7 +196,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=93").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=94").catch(() => {});
   });
 }
 </script>
