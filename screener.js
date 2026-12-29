@@ -467,7 +467,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
 
   const fast = getFastDayTables(pack);
   const sign = dir === "long" ? 1 : -1;
-  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 3;
+  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 0;
 
   let best = null;
   for(let shift = -shiftRange; shift <= shiftRange; shift++){
@@ -732,15 +732,15 @@ async function runScreener(fetchMissing){
   const badge = document.getElementById("statusBadge");
   const countLbl = document.getElementById("scrCountLbl");
 
-  const sdVal = sdEl.value || "2026-12-26";
+  const sdVal = sdEl.value || "2026-12-29";
   const parts = sdVal.split("-").map(Number);
-  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||26);
-  const [minD, maxD] = (daysEl.value || "1-45").split("-").map(Number);
+  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||29);
+  const [minD, maxD] = (daysEl.value || "5-30").split("-").map(Number);
   const yrsCount = parseInt(yrsEl.value || "40", 10);
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
-  const maxShift = parseInt(document.getElementById("scrStartShift")?.value ?? "3", 10);
+  const maxShift = parseInt(document.getElementById("scrStartShift")?.value ?? "0", 10);
 
   const universe = getScreenerUniverse();
   const totalUniv = universe.length;
@@ -756,6 +756,8 @@ async function runScreener(fetchMissing){
   await yieldFrame();
 
   st.scrResults = [];
+  try{ localStorage.removeItem("seasonax_last_scr_results_v1"); }catch(e){}
+
   const seenSyms = new Set();
   const CHUNK_SIZE = 65;
 
