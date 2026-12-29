@@ -313,6 +313,8 @@ document.getElementById("root").innerHTML = `
         <span class="cyc-opt" data-cyc="mid" onclick="selectChartElectionCycle('mid')">Midterm years</span>
         <span class="cyc-opt" data-cyc="pre" onclick="selectChartElectionCycle('pre')">Pre-election years</span>
       </div>
+      <span id="bL" style="display:none"></span>
+      <span id="bS" style="display:none"></span>
       <button class="btn btn-shift-big" onclick="shiftChart(-14)" title="Rotește graficul înapoi cu 14 zile">◀</button>
       <button class="btn btn-shift-big" onclick="shiftChart(14)" title="Rotește graficul înainte cu 14 zile">▶</button>
       <button class="btn" id="bY" onclick="toggleDR()">10 years ▾</button>
