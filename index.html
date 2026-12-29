@@ -110,7 +110,7 @@ window.ensureIntlDbLoaded = function(){
   window._intlDbPromise = new Promise(resolve => {
     let left = 2;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=94", "intl_db.js?v=94"].forEach(src => {
+    ["sp500_db.js?v=95", "intl_db.js?v=95"].forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -122,25 +122,25 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=94"></script>
-<script src="sp500_b.js?v=94"></script>
-<script src="eu600.js?v=94"></script>
-<script src="ftse_intl.js?v=94"></script>
-<script src="eu600_db.js?v=94"></script>
-<script src="profiles.js?v=94"></script>
-<script src="portfolio_data.js?v=94"></script>
+<script src="sp500_a.js?v=95"></script>
+<script src="sp500_b.js?v=95"></script>
+<script src="eu600.js?v=95"></script>
+<script src="ftse_intl.js?v=95"></script>
+<script src="eu600_db.js?v=95"></script>
+<script src="profiles.js?v=95"></script>
+<script src="portfolio_data.js?v=95"></script>
 
-<script src="ui_chart.js?v=94"></script>
-<script src="ui_screener.js?v=94"></script>
-<script src="core.js?v=94"></script>
-<script src="chart_calc.js?v=94"></script>
-<script src="chart_svg.js?v=94"></script>
-<script src="chart_ui.js?v=94"></script>
-<script src="screener.js?v=94"></script>
-<script src="screener_tbl.js?v=94"></script>
-<script src="screener_io.js?v=94"></script>
-<script src="portfolio.js?v=94"></script>
-<script src="app.js?v=94"></script>
+<script src="ui_chart.js?v=95"></script>
+<script src="ui_screener.js?v=95"></script>
+<script src="core.js?v=95"></script>
+<script src="chart_calc.js?v=95"></script>
+<script src="chart_svg.js?v=95"></script>
+<script src="chart_ui.js?v=95"></script>
+<script src="screener.js?v=95"></script>
+<script src="screener_tbl.js?v=95"></script>
+<script src="screener_io.js?v=95"></script>
+<script src="portfolio.js?v=95"></script>
+<script src="app.js?v=95"></script>
 
 <script>
 (function(){
@@ -196,7 +196,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=94").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=95").catch(() => {});
   });
 }
 </script>
