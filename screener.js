@@ -459,7 +459,7 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle){
   return sliceYrs;
 }
 
-function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr){
+function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, maxShift){
   if(!pack || !pack.byYr) return null;
   const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
   const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
@@ -467,9 +467,10 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
 
   const fast = getFastDayTables(pack);
   const sign = dir === "long" ? 1 : -1;
+  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 3;
 
   let best = null;
-  for(let shift = -3; shift <= 3; shift++){
+  for(let shift = -shiftRange; shift <= shiftRange; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
     const yrOffset = 0;
 
@@ -739,6 +740,7 @@ async function runScreener(fetchMissing){
   const cycle = cycEl.value || "mid";
   const dir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
+  const maxShift = parseInt(document.getElementById("scrStartShift")?.value ?? "3", 10);
 
   const universe = getScreenerUniverse();
   const totalUniv = universe.length;
@@ -776,7 +778,7 @@ async function runScreener(fetchMissing){
 
       hydrateSymbolOnDemand(it.s);
       if(hasAnyCache(it.s)){
-        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
+        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal, maxShift);
         if(res) st.scrResults.push(res);
       }
     }
@@ -840,7 +842,7 @@ async function runScreener(fetchMissing){
         badge.textContent = `⏳ Descarc live (${done+1}/${totalMissing}): ${it.s} • Scanate: ${st.scrResults.length}`;
       }
       const pack = await fetchSymbolSeries(it.s, false);
-      const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal);
+      const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal, maxShift);
       if(res){
         validateCandidateWithChartEngine(res);
         st.scrResults.push(res);
