@@ -46,6 +46,22 @@ jobs:
                       print(f"Skip {fn}: {e}")
               return syms
 
+          def load_existing_mc(out_filename):
+              mc_map = {}
+              try:
+                  with open(out_filename, "r", encoding="utf-8") as f:
+                      txt = f.read()
+                  eq = txt.find("=")
+                  if eq != -1:
+                      js = txt[eq+1:].strip().rstrip(";")
+                      old_db = json.loads(js)
+                      for k, v in old_db.items():
+                          if isinstance(v, dict) and v.get("mc", 0) > 0:
+                              mc_map[k] = v["mc"]
+              except Exception:
+                  pass
+              return mc_map
+
           def date_to_doy(dt):
               m_days = [0,31,59,90,120,151,181,212,243,273,304,334]
               m = dt.month - 1
@@ -67,9 +83,10 @@ jobs:
               if include_fx and "EUR/USD" not in symbols:
                   symbols = ["EUR/USD"] + symbols
 
+              old_mc = load_existing_mc(out_filename)
               db = {}
               now_ms = int(time.time() * 1000)
-              chunk_size = 50
+              chunk_size = 60
 
               for i in range(0, len(symbols), chunk_size):
                   chunk = symbols[i:i+chunk_size]
@@ -121,18 +138,17 @@ jobs:
                               db[orig_sym] = {
                                   "y": y_compact,
                                   "m": {"exchange": "Yahoo/Global", "currency": "USD"},
-                                  "mc": 0,
+                                  "mc": old_mc.get(orig_sym, 0),
                                   "ts": now_ms
                               }
                       except Exception:
                           pass
 
-                  time.sleep(1.0)
+                  time.sleep(0.5)
 
-              print(f"Fetching Market Caps for {len(db)} symbols in {out_filename}...")
-              for idx, orig_sym in enumerate(list(db.keys())):
-                  if orig_sym in ("EUR/USD", "BTC/USD"):
-                      continue
+              missing_mc = [s for s in db.keys() if s not in ("EUR/USD", "BTC/USD") and db[s]["mc"] <= 0]
+              print(f"Fetching missing Market Caps for {len(missing_mc)} symbols in {out_filename}...")
+              for orig_sym in missing_mc[:250]:
                   try:
                       info = yf.Ticker(to_yahoo_ticker(orig_sym)).fast_info
                       mc = getattr(info, "market_cap", None)
@@ -140,8 +156,6 @@ jobs:
                           db[orig_sym]["mc"] = round(float(mc) / 1e9, 2)
                   except Exception:
                       pass
-                  if idx % 100 == 0 and idx > 0:
-                      time.sleep(0.5)
 
               with open(out_filename, "w", encoding="utf-8") as f:
                   f.write(f"var {var_name} = ")
@@ -162,6 +176,7 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
+          git pull --rebase origin main || true
           git add sp500_db.js eu600_db.js intl_db.js
           git diff --staged --quiet || git commit -m "Auto-update daily historical market databases"
           git push
