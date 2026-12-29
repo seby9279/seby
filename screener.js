@@ -245,7 +245,7 @@ function toggleScreenerScan(){
     const badge = document.getElementById("statusBadge");
     if(badge){ badge.style.background = "#fef3c7"; badge.style.color = "#92400e"; badge.textContent = "⏹ Scanare oprită."; }
   } else {
-    runScreener(true);
+    runScreener(false);
   }
 }
 
@@ -712,12 +712,11 @@ function saveLastScreenerResults(){
   }catch(e){}
 }
 
-async function runScreener(fetchMissing){
-  if(!fetchMissing && st.scrScanning){
+async function runScreener(){
+  if(st.scrScanning){
     st.scrStopFlag = true;
     st.scrScanning = false;
   }
-  if(st.scrScanning) return;
 
   const sdEl = document.getElementById("scrStartDate");
   const daysEl = document.getElementById("scrDays");
@@ -761,7 +760,7 @@ async function runScreener(fetchMissing){
   if(countLbl) countLbl.textContent = `⏳ Scanez ${totalUniv} companii...`;
   if(badge){
     badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
-    badge.textContent = `⏳ Scanez piața (0 / ${totalUniv})...`;
+    badge.textContent = `⏳ Scanez baza de date (0 / ${totalUniv})...`;
   }
   await yieldFrame();
 
@@ -769,7 +768,7 @@ async function runScreener(fetchMissing){
   try{ localStorage.removeItem("seasonax_last_scr_results_v1"); }catch(e){}
 
   const seenSyms = new Set();
-  const CHUNK_SIZE = 65;
+  const CHUNK_SIZE = 80;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
@@ -811,67 +810,19 @@ async function runScreener(fetchMissing){
   renderScreenerTable();
   saveLastScreenerResults();
 
-  const missingItems = fetchMissing ? universe.filter(it => it && it.s && !hasAnyCache(it.s)) : [];
-
-  if(!fetchMissing || missingItems.length === 0 || st.scrStopFlag){
-    st.scrScanning = false;
-    if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
-    if(progBar) progBar.style.display = "none";
-    if(badge){
-      if(st.scrStopFlag){
-        badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-        badge.textContent = `⏹ Scanare oprită (${st.scrResults.length} companii scanate).`;
-      } else if(st.scrResults.length === 0){
-        badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-        badge.textContent = "⚠️ 0 simboluri în cache pentru această piață. Rulează 'Run workflow' în GitHub Actions!";
-      } else {
-        badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-        badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din universul de " + totalUniv;
-      }
-    }
-    return;
-  }
-
-  if(missingItems.length > 60){
-    st.scrScanning = false;
-    if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
-    if(progBar) progBar.style.display = "none";
-    if(badge){
-      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-      badge.textContent = `✅ Gata: ${st.scrResults.length} simboluri scanate din DB (${missingItems.length} fără istoric).`;
-    }
-    return;
-  }
-
-  let done = 0;
-  const totalMissing = missingItems.length;
-  for(let i = 0; i < totalMissing; i++){
-    if(st.scrStopFlag) break;
-    const it = missingItems[i];
-    try{
-      if(badge){
-        badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
-        badge.textContent = `⏳ Descarc live (${done+1}/${totalMissing}): ${it.s} • Scanate: ${st.scrResults.length}`;
-      }
-      const pack = await fetchSymbolSeries(it.s, false);
-      const res = evaluateSymbol(it, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, sdVal, maxShift);
-      if(res){
-        validateCandidateWithChartEngine(res);
-        st.scrResults.push(res);
-        deduplicateScreenerResults();
-        renderScreenerTable();
-        saveLastScreenerResults();
-      }
-    }catch(e){}
-    done++;
-    if(progFill) progFill.style.width = Math.round((done / totalMissing) * 100) + "%";
-  }
-
   st.scrScanning = false;
   if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
   if(progBar) progBar.style.display = "none";
   if(badge){
-    badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-    badge.textContent = `✅ Screener complet (${st.scrResults.length} companii scanate)`;
+    if(st.scrStopFlag){
+      badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
+      badge.textContent = `⏹ Scanare oprită (${st.scrResults.length} companii scanate).`;
+    } else if(st.scrResults.length === 0){
+      badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
+      badge.textContent = "⚠️ 0 simboluri în DB pentru această piață. Rulează 'Run workflow' în GitHub Actions!";
+    } else {
+      badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din DB (" + totalUniv + " univers)";
+    }
   }
 }
