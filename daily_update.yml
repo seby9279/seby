@@ -1,15 +1,15 @@
-name: Update Seasonax Daily Database
+name: Daily Yahoo Finance DB Update
 
 on:
   schedule:
-    - cron: '30 22 * * 1-5'
+    - cron: '30 7 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  update-db:
+  update-database:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -21,164 +21,66 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install --upgrade yfinance pandas requests
+        run: pip install yfinance pandas
 
-      - name: Fetch Yahoo Finance 50Y daily data & rebuild databases
+      - name: Fetch S&P 500, STOXX Europe 600 & FTSE All-World historical data
         run: |
           python - << 'EOF'
-          import re, json, time, os
-          from datetime import datetime, timezone
-          from concurrent.futures import ThreadPoolExecutor, as_completed
-          import requests
+          import re, json, time, math
           import yfinance as yf
+          import pandas as pd
 
-          m_days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-          def date_to_doy(mo, dy):
-              return min(364, sum(m_days[:mo-1]) + dy - 1)
-
-          POPULAR_EXTRAS = [
-              "SPY", "QQQ", "DIA",
-              "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CHF",
-              "USD/CAD", "NZD/USD", "EUR/AUD", "GBP/JPY", "EUR/GBP",
-              "XAU/USD", "XAG/USD", "PL=F", "HG=F", "CL=F",
-              "PA=F", "NG=F", "ZC=F", "ZS=F", "ZW=F",
-              "BTC/USD", "ETH/USD", "XRP/USD", "BNB/USD", "SOL/USD",
-              "DOGE/USD", "ADA/USD", "TRX/USD", "AVAX/USD", "LINK/USD",
-              "^GSPC", "^DJI", "^IXIC", "^GDAXI", "^STOXX50E",
-              "^FCHI", "^N225", "^VIX", "DX-Y.NYB"
-          ]
-
-          ALIAS_MAP = {
-              "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X",
-              "AUD/USD": "AUDUSD=X", "USD/CHF": "USDCHF=X", "USD/CAD": "USDCAD=X",
-              "NZD/USD": "NZDUSD=X", "EUR/AUD": "EURAUD=X", "GBP/JPY": "GBPJPY=X",
-              "EUR/GBP": "EURGBP=X", "XAU/USD": "GC=F", "XAG/USD": "SI=F",
-              "BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD", "XRP/USD": "XRP-USD",
-              "BNB/USD": "BNB-USD", "SOL/USD": "SOL-USD", "DOGE/USD": "DOGE-USD",
-              "ADA/USD": "ADA-USD", "TRX/USD": "TRX-USD", "AVAX/USD": "AVAX-USD",
-              "LINK/USD": "LINK-USD"
-          }
-
-          def to_yahoo(s):
-              if s in ALIAS_MAP:
-                  return ALIAS_MAP[s]
-              if s.endswith("/USD"):
-                  return s.replace("/USD", "-USD")
-              if "/" in s:
-                  return s.replace("/", "") + "=X"
-              intl_sufs = (".DE",".PA",".SW",".L",".AS",".MI",".MC",".ST",".CO",".OL",".HE",".BR",".VI",".LS",".IR",".WA",".PR",".BD",".AT",".TO",".AX",".HK",".T",".KS",".TW",".NS",".SA",".MX",".JK",".SI",".BK",".JO",".NYB")
-              if "." in s and not s.endswith(intl_sufs):
-                  return s.replace(".", "-")
-              return s
-
-          def extract_symbols(files):
+          def extract_symbols_from_js(filenames):
               syms = []
-              for fn in files:
-                  if os.path.exists(fn):
+              seen = set()
+              for fn in filenames:
+                  try:
                       with open(fn, "r", encoding="utf-8") as f:
                           txt = f.read()
-                      syms += re.findall(r'\bs\s*:\s*"([^"]+)"', txt)
-              seen = set()
-              out = []
-              for s in syms:
-                  if s not in seen:
-                      seen.add(s)
-                      out.append(s)
-              return out
+                      for m in re.finditer(r's:\s*"([^"]+)"', txt):
+                          s = m.group(1).strip()
+                          if s and s not in seen:
+                              seen.add(s)
+                              syms.append(s)
+                  except Exception as e:
+                      print(f"Skip {fn}: {e}")
+              return syms
 
-          def load_existing_db(fn, var_name):
-              if not os.path.exists(fn):
-                  return {}
-              with open(fn, "r", encoding="utf-8") as f:
-                  txt = f.read().strip()
-              prefix = f"var {var_name} = "
-              if txt.startswith(prefix):
-                  txt = txt[len(prefix):]
-              if txt.endswith(";"):
-                  txt = txt[:-1]
-              try:
-                  data = json.loads(txt)
-                  return data if isinstance(data, dict) else {}
-              except Exception:
-                  return {}
+          def date_to_doy(dt):
+              m_days = [0,31,59,90,120,151,181,212,243,273,304,334]
+              m = dt.month - 1
+              d = dt.day
+              if m == 1 and d == 29:
+                  d = 28
+              return m_days[m] + (d - 1)
 
-          SESSION = requests.Session()
-          SESSION.headers.update({
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-          })
+          def to_yahoo_ticker(sym):
+              if sym == "EUR/USD":
+                  return "EURUSD=X"
+              if sym == "BTC/USD":
+                  return "BTC-USD"
+              if "." not in sym and "/" not in sym:
+                  return sym.replace(".", "-")
+              return sym
 
-          YH_HOST = ".".join(["query1", "finance", "yahoo", "com"])
-          YH_BASE = "https://" + YH_HOST + "/v8/finance/chart/"
+          def build_db_file(symbols, out_filename, var_name, include_fx=False):
+              if include_fx and "EUR/USD" not in symbols:
+                  symbols = ["EUR/USD"] + symbols
 
-          def fetch_full_yahoo_v8(y_sym):
-              p2 = int(time.time())
-              url = YH_BASE + requests.utils.quote(y_sym) + f"?period1=0&period2={p2}&interval=1d"
-              try:
-                  r = SESSION.get(url, timeout=12)
-                  if r.status_code != 200:
-                      return None
-                  data = r.json()
-                  res = (data.get("chart") or {}).get("result")
-                  if not res:
-                      return None
-                  item = res[0]
-                  ts_arr = item.get("timestamp") or []
-                  ind = item.get("indicators") or {}
-                  adj = (ind.get("adjclose") or [{}])[0].get("adjclose")
-                  quo = (ind.get("quote") or [{}])[0].get("close")
-                  closes = adj if adj else quo
-                  if not ts_arr or not closes:
-                      return None
-
-                  by_yr = {}
-                  for ts, val in zip(ts_arr, closes):
-                      if val is None:
-                          continue
-                      v = float(val)
-                      if v <= 0:
-                          continue
-                      dt = datetime.fromtimestamp(ts, tz=timezone.utc)
-                      if dt.year < 1970:
-                          continue
-                      doy = date_to_doy(dt.month, dt.day)
-                      c_str = f"{v:.4f}" if v < 10 else f"{v:.2f}"
-                      by_yr.setdefault(str(dt.year), []).append(f"{doy}:{c_str}")
-                  if len(by_yr) < 2:
-                      return None
-                  return {yr: "|".join(pts) for yr, pts in by_yr.items()}
-              except Exception:
-                  return None
-
-          def series_to_slim_y(closes):
-              by_yr = {}
-              for dt, val in closes.items():
-                  yr = dt.year
-                  if yr < 1970:
-                      continue
-                  doy = date_to_doy(dt.month, dt.day)
-                  v = float(val)
-                  if v <= 0:
-                      continue
-                  c_str = f"{v:.4f}" if v < 10 else f"{v:.2f}"
-                  by_yr.setdefault(str(yr), []).append(f"{doy}:{c_str}")
-              if len(by_yr) < 2:
-                  return None
-              return {yr: "|".join(pts) for yr, pts in by_yr.items()}
-
-          def update_group(syms, db_file, var_name, is_sp500=False):
-              db = load_existing_db(db_file, var_name)
+              db = {}
               now_ms = int(time.time() * 1000)
+              chunk_size = 50
 
-              batch_size = 50
-              for i in range(0, len(syms), batch_size):
-                  batch = syms[i:i+batch_size]
-                  y_map = {to_yahoo(s): s for s in batch}
+              for i in range(0, len(symbols), chunk_size):
+                  chunk = symbols[i:i+chunk_size]
+                  yf_map = {to_yahoo_ticker(s): s for s in chunk}
+                  yf_tickers = list(yf_map.keys())
+                  print(f"[{out_filename}] Downloading {i+1}..{min(i+chunk_size, len(symbols))} / {len(symbols)}")
 
-                  df = None
                   try:
                       df = yf.download(
-                          list(y_map.keys()),
-                          start="1970-01-01",
+                          tickers=" ".join(yf_tickers),
+                          period="max",
                           interval="1d",
                           group_by="ticker",
                           auto_adjust=True,
@@ -186,88 +88,80 @@ jobs:
                           progress=False
                       )
                   except Exception as e:
-                      print("Batch error:", e)
+                      print(f"Chunk download error: {e}")
+                      continue
 
-                  need_v8 = []
-                  for y_s, orig_s in y_map.items():
-                      slim_y = None
+                  for y_sym, orig_sym in yf_map.items():
                       try:
-                          if df is not None and not df.empty:
-                              sub = df[y_s] if (len(y_map) > 1 and y_s in df.columns.get_level_values(0)) else (df if len(y_map) == 1 else None)
-                              if sub is not None and not sub.empty and "Close" in sub:
-                                  closes = sub["Close"].dropna()
-                                  if len(closes) >= 50:
-                                      slim_y = series_to_slim_y(closes)
+                          if len(yf_tickers) == 1:
+                              sub = df
+                          else:
+                              if y_sym not in df.columns.get_level_values(0):
+                                  continue
+                              sub = df[y_sym]
+
+                          if "Close" not in sub.columns:
+                              continue
+                          closes = sub["Close"].dropna()
+                          if closes.empty:
+                              continue
+
+                          by_yr = {}
+                          for dt, val in closes.items():
+                              c_val = float(val)
+                              if math.isnan(c_val) or c_val <= 0:
+                                  continue
+                              yr_str = str(dt.year)
+                              doy = date_to_doy(dt)
+                              dec = 4 if c_val < 10 else 2
+                              by_yr.setdefault(yr_str, []).append(f"{doy}:{round(c_val, dec)}")
+
+                          if by_yr:
+                              y_compact = {yr: "|".join(pts) for yr, pts in by_yr.items()}
+                              db[orig_sym] = {
+                                  "y": y_compact,
+                                  "m": {"exchange": "Yahoo/Global", "currency": "USD"},
+                                  "mc": 0,
+                                  "ts": now_ms
+                              }
                       except Exception:
                           pass
 
-                      old_entry = db.get(orig_s, {})
-                      old_yrs_cnt = len(old_entry.get("y", {})) if isinstance(old_entry, dict) else 0
+                  time.sleep(1.0)
 
-                      if slim_y is None or len(slim_y) < 35 or len(slim_y) < old_yrs_cnt:
-                          need_v8.append((y_s, orig_s, slim_y))
-                      else:
-                          mc_val = old_entry.get("mc", 0) if isinstance(old_entry, dict) else 0
-                          db[orig_s] = {
-                              "y": slim_y,
-                              "m": {"exchange": "NYSE/NASDAQ" if is_sp500 else "Global", "currency": "USD"},
-                              "mc": mc_val,
-                              "ts": now_ms
-                          }
+              print(f"Fetching Market Caps for {len(db)} symbols in {out_filename}...")
+              for idx, orig_sym in enumerate(list(db.keys())):
+                  if orig_sym in ("EUR/USD", "BTC/USD"):
+                      continue
+                  try:
+                      info = yf.Ticker(to_yahoo_ticker(orig_sym)).fast_info
+                      mc = getattr(info, "market_cap", None)
+                      if mc and mc > 0:
+                          db[orig_sym]["mc"] = round(float(mc) / 1e9, 2)
+                  except Exception:
+                      pass
+                  if idx % 100 == 0 and idx > 0:
+                      time.sleep(0.5)
 
-                  if need_v8:
-                      with ThreadPoolExecutor(max_workers=8) as ex:
-                          fut_map = {ex.submit(fetch_full_yahoo_v8, y_s): (y_s, orig_s, base_slim) for y_s, orig_s, base_slim in need_v8}
-                          for fut in as_completed(fut_map):
-                              y_s, orig_s, base_slim = fut_map[fut]
-                              v8_slim = fut.result()
-                              chosen = base_slim
-                              if v8_slim and (chosen is None or len(v8_slim) >= len(chosen)):
-                                  chosen = v8_slim
-                              if chosen and len(chosen) >= 2:
-                                  old_entry = db.get(orig_s, {})
-                                  mc_val = old_entry.get("mc", 0) if isinstance(old_entry, dict) else 0
-                                  if not mc_val or mc_val <= 0:
-                                      try:
-                                          fi = yf.Ticker(y_s).fast_info
-                                          raw_mc = getattr(fi, "market_cap", None) or (fi.get("marketCap") if isinstance(fi, dict) else 0)
-                                          if raw_mc and raw_mc > 0:
-                                              mc_val = round(float(raw_mc) / 1e9, 1)
-                                      except Exception:
-                                          mc_val = 0
-                                  db[orig_s] = {
-                                      "y": chosen,
-                                      "m": {"exchange": "NYSE/NASDAQ" if is_sp500 else "Global", "currency": "USD"},
-                                      "mc": mc_val,
-                                      "ts": now_ms
-                                  }
+              with open(out_filename, "w", encoding="utf-8") as f:
+                  f.write(f"var {var_name} = ")
+                  json.dump(db, f, separators=(",", ":"))
+                  f.write(";\n")
+              print(f"Saved {out_filename} with {len(db)} instruments.")
 
-                  time.sleep(0.5)
+          sp_syms = extract_symbols_from_js(["sp500_a.js", "sp500_b.js"])
+          eu_syms = extract_symbols_from_js(["eu600.js"])
+          intl_syms = extract_symbols_from_js(["ftse_intl.js"])
 
-              payload = json.dumps(db, separators=(",", ":"), ensure_ascii=True)
-              with open(db_file, "w", encoding="utf-8") as f:
-                  f.write(f"var {var_name} = {payload};\n")
-              print(f"Saved {len(db)} symbols into {db_file}")
-
-          sp_syms = extract_symbols(["sp500_a.js", "sp500_b.js"])
-          for extra in POPULAR_EXTRAS:
-              if extra not in sp_syms:
-                  sp_syms.append(extra)
-          update_group(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", is_sp500=True)
-
-          eu_syms = extract_symbols(["eu600.js"])
-          if eu_syms:
-              update_group(eu_syms, "eu600_db.js", "EU600_PRELOADED_DB", is_sp500=False)
-
-          intl_syms = extract_symbols(["ftse_intl.js"])
-          if intl_syms:
-              update_group(intl_syms, "intl_db.js", "INTL_PRELOADED_DB", is_sp500=False)
+          build_db_file(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", include_fx=True)
+          build_db_file(eu_syms, "eu600_db.js", "EU600_PRELOADED_DB", include_fx=False)
+          build_db_file(intl_syms, "intl_db.js", "INTL_PRELOADED_DB", include_fx=False)
           EOF
 
       - name: Commit and push updated databases
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@github.com"
+          git config --local user.email "github-actions[bot]@github.com"
+          git config --local user.name "github-actions[bot]"
           git add sp500_db.js eu600_db.js intl_db.js
-          git diff --staged --quiet || git commit -m "Auto-update daily market databases (clean JSON)"
+          git diff --staged --quiet || git commit -m "Auto-update daily historical market databases"
           git push
