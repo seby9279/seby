@@ -83,7 +83,7 @@ jobs:
                           period="max",
                           interval="1d",
                           group_by="ticker",
-                          auto_adjust=True,
+                          auto_adjust=False,
                           threads=True,
                           progress=False
                       )
