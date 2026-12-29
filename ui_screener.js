@@ -8,7 +8,6 @@ let scrCloudPushTimer = null;
 function collectScreenerStickyPayload(){
   let colOrder = null;
   try{ colOrder = JSON.parse(localStorage.getItem("seasonax_scr_col_order_v1") || "null"); }catch(e){}
-  const dirVal = document.querySelector("input[name='scrDir']:checked")?.value || "long";
   return {
     updatedAt: Date.now(),
     market: document.getElementById("scrMarket")?.value,
@@ -16,7 +15,7 @@ function collectScreenerStickyPayload(){
     days: document.getElementById("scrDays")?.value,
     startShift: document.getElementById("scrStartShift")?.value,
     strictHist: document.getElementById("scrStrictHist")?.value,
-    dir: dirVal,
+    dir: "long",
     cycle: document.getElementById("scrCycle")?.value,
     winFilter: document.getElementById("scrWinFilter")?.value,
     maxResults: document.getElementById("scrMaxResults")?.value,
@@ -52,12 +51,14 @@ function applyScreenerStickyObject(saved){
     setVal("scrDays", "5-30");
   }
 
-  setVal("scrStartShift", saved.startShift);
-  setVal("scrStrictHist", saved.strictHist);
-  if(saved.dir === "short" || saved.dir === "long"){
-    const rad = document.querySelector(`input[name='scrDir'][value='${saved.dir}']`);
-    if(rad) rad.checked = true;
+  const validShifts = ["0", "1", "2", "3"];
+  if(saved.startShift !== undefined && validShifts.includes(String(saved.startShift))){
+    setVal("scrStartShift", saved.startShift);
+  } else {
+    setVal("scrStartShift", "0");
   }
+
+  setVal("scrStrictHist", saved.strictHist);
   setVal("scrCycle", saved.cycle);
   setVal("scrWinFilter", saved.winFilter);
   setVal("scrMaxResults", saved.maxResults);
@@ -292,12 +293,12 @@ function setupGithubToken(){
 
   scrEl.innerHTML = `
   <div class="scr-banner">
-    <h2>Seasonality Screener &amp; Pattern Discovery</h2>
-    <p>Spot better seasonal opportunities faster across S&amp;P 500, STOXX Europe 600 &amp; FTSE All-World companies — either on an exact date or via Reverse Pattern Discovery across 7, 30, 90 or 365 days.</p>
+    <h2>Seasonality Screener</h2>
+    <p>Spot better seasonal opportunities faster across S&amp;P 500, STOXX Europe 600 &amp; FTSE All-World (by Market Cap) companies. It only takes one click.</p>
   </div>
   <div class="scr-sx-wrap">
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:4px">
-      <div style="display:flex;align-items:center;gap:8px"><span class="tag-sx">SEASONAX &amp; DISCOVERY FILTERS</span><span style="font-size:11px;color:#64748b">Parametrii de sezonalitate clasică &amp; căutare inversă (Discovery)</span></div>
+      <div style="display:flex;align-items:center;gap:8px"><span class="tag-sx">SEASONAX FILTERS</span><span style="font-size:11px;color:#64748b">Parametrii clasici de sezonalitate anuală &amp; ciclu electoral (Long / Buy)</span></div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
         <span style="font-size:11px;font-weight:700;color:#475569">📁 Profiluri:</span>
         <select id="scrProfileSel" onchange="applyScreenerProfile(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:600;min-width:165px"></select>
@@ -306,7 +307,7 @@ function setupGithubToken(){
         <button class="btn" id="btnGhSync" style="padding:4px 8px;font-size:11px" onclick="setupGithubToken()" title="Sincronizare automată pe GitHub pentru toate dispozitivele">☁️ Cloud Sync</button>
       </div>
     </div>
-    <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(122px,1fr))">
+    <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr))">
       <div class="sf-grp">
         <label>Market ⓘ</label>
         <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener()">
@@ -329,17 +330,12 @@ function setupGithubToken(){
         <input type="date" id="scrStartDate" value="${defDate}" onchange="onScreenerStartDateChange(this.value)">
       </div>
       <div class="sf-grp">
-        <label>Mod căutare / Start ⓘ</label>
-        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener()" style="font-weight:700;color:#0f766e">
+        <label>Start flex. ⓘ</label>
+        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener()">
           <option value="0" selected>Exact (0 zile)</option>
           <option value="1">± 1 zi</option>
           <option value="2">± 2 zile</option>
           <option value="3">± 3 zile</option>
-          <option value="disc_7">🔍 Discovery: +7 zile</option>
-          <option value="disc_15">🔍 Discovery: +15 zile</option>
-          <option value="disc_30">🔍 Discovery: +30 zile</option>
-          <option value="disc_90">🔍 Discovery: +90 zile</option>
-          <option value="disc_365">🌐 Discovery: Tot anul (365d)</option>
         </select>
       </div>
       <div class="sf-grp">
@@ -392,13 +388,6 @@ function setupGithubToken(){
           <option value="95">&gt;= 95%</option>
           <option value="100">100% (Toate pozitive)</option>
         </select>
-      </div>
-      <div class="sf-grp">
-        <label>Direction ⓘ</label>
-        <div class="dir-radios">
-          <label><input type="radio" name="scrDir" value="long" checked onchange="saveStickyScreenerFilters();runScreener()"> Long</label>
-          <label><input type="radio" name="scrDir" value="short" onchange="saveStickyScreenerFilters();runScreener()"> Short</label>
-        </div>
       </div>
       <div class="sf-grp" style="justify-content:flex-end">
         <label>&nbsp;</label>
