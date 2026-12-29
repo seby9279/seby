@@ -13,6 +13,7 @@ function collectScreenerStickyPayload(){
     market: document.getElementById("scrMarket")?.value,
     years: document.getElementById("scrYears")?.value,
     days: document.getElementById("scrDays")?.value,
+    startShift: document.getElementById("scrStartShift")?.value,
     cycle: document.getElementById("scrCycle")?.value,
     winFilter: document.getElementById("scrWinFilter")?.value,
     maxResults: document.getElementById("scrMaxResults")?.value,
@@ -41,6 +42,7 @@ function applyScreenerStickyObject(saved){
   setVal("scrMarket", saved.market);
   setVal("scrYears", saved.years);
   setVal("scrDays", saved.days);
+  setVal("scrStartShift", saved.startShift);
   setVal("scrCycle", saved.cycle);
   setVal("scrWinFilter", saved.winFilter);
   setVal("scrMaxResults", saved.maxResults);
@@ -289,7 +291,7 @@ function setupGithubToken(){
         <button class="btn" id="btnGhSync" style="padding:4px 8px;font-size:11px" onclick="setupGithubToken()" title="Sincronizare automată pe GitHub pentru toate dispozitivele">☁️ Cloud Sync</button>
       </div>
     </div>
-    <div class="scr-filters">
+    <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
       <div class="sf-grp">
         <label>Market ⓘ</label>
         <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener(false)">
@@ -310,6 +312,16 @@ function setupGithubToken(){
       <div class="sf-grp">
         <label>Start date ⓘ</label>
         <input type="date" id="scrStartDate" value="${defDate}" onchange="onScreenerStartDateChange(this.value)">
+      </div>
+      <div class="sf-grp">
+        <label>Start flex. ⓘ</label>
+        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener(false)">
+          <option value="0">Exact (0 zile)</option>
+          <option value="1">± 1 zi</option>
+          <option value="2">± 2 zile</option>
+          <option value="3" selected>± 3 zile</option>
+          <option value="5">± 5 zile</option>
+        </select>
       </div>
       <div class="sf-grp">
         <label>Examination period ⓘ</label>
