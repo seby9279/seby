@@ -41,7 +41,14 @@ function applyScreenerStickyObject(saved){
 
   setVal("scrMarket", saved.market);
   setVal("scrYears", saved.years);
-  setVal("scrDays", saved.days);
+
+  const validDays = ["5-30", "31-60", "61-90"];
+  if(saved.days && validDays.includes(String(saved.days))){
+    setVal("scrDays", saved.days);
+  } else {
+    setVal("scrDays", "5-30");
+  }
+
   setVal("scrStartShift", saved.startShift);
   setVal("scrCycle", saved.cycle);
   setVal("scrWinFilter", saved.winFilter);
@@ -316,10 +323,10 @@ function setupGithubToken(){
       <div class="sf-grp">
         <label>Start flex. ⓘ</label>
         <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener(false)">
-          <option value="0">Exact (0 zile)</option>
+          <option value="0" selected>Exact (0 zile)</option>
           <option value="1">± 1 zi</option>
           <option value="2">± 2 zile</option>
-          <option value="3" selected>± 3 zile</option>
+          <option value="3">± 3 zile</option>
           <option value="5">± 5 zile</option>
         </select>
       </div>
@@ -338,13 +345,9 @@ function setupGithubToken(){
       <div class="sf-grp">
         <label>Time period ⓘ</label>
         <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener(false)">
-          <option value="1-45" selected>1 - 45 days</option>
-          <option value="15-45">15 - 45 days</option>
-          <option value="15-30">15 - 30 days</option>
-          <option value="30-60">30 - 60 days</option>
-          <option value="30-90">30 - 90 days</option>
-          <option value="60-120">60 - 120 days</option>
-          <option value="90-180">90 - 180 days</option>
+          <option value="5-30" selected>5 - 30 days</option>
+          <option value="31-60">31 - 60 days</option>
+          <option value="61-90">61 - 90 days</option>
         </select>
       </div>
       <div class="sf-grp">
