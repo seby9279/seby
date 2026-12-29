@@ -144,7 +144,7 @@ async function pushScreenerStickyToGithub(payload){
       method: "PUT",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: "Sync screener sticky filters & favorites",
+        message: "Sync screener sticky filters, columns & favorites",
         content: btoa(binOut),
         ...(sha ? { sha } : {})
       })
@@ -206,30 +206,49 @@ async function pullScreenerStickyFromGithub(forceApply){
   const remoteTs = Number(remoteSticky.updatedAt) || 0;
 
   if(forceApply || remoteTs !== localTs){
+    const prevMarket = document.getElementById("scrMarket")?.value;
+    const prevYears = document.getElementById("scrYears")?.value;
+    const prevDays = document.getElementById("scrDays")?.value;
+    const prevCycle = document.getElementById("scrCycle")?.value;
+
     try{
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSticky));
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs || Date.now()));
     }catch(e){}
     applyScreenerStickyObject(remoteSticky);
     const curDate = document.getElementById("scrStartDate")?.value;
-    if(curDate) syncScreenerCycleWithDate(curDate);
+    if(curDate && !remoteSticky.cycle) syncScreenerCycleWithDate(curDate);
+
     if(typeof renderScreenerTable === "function") renderScreenerTable();
-    if(typeof runScreener === "function") runScreener();
+
+    const scanParamsChanged =
+      prevMarket !== document.getElementById("scrMarket")?.value ||
+      prevYears !== document.getElementById("scrYears")?.value ||
+      prevDays !== document.getElementById("scrDays")?.value ||
+      prevCycle !== document.getElementById("scrCycle")?.value;
+
+    if((forceApply || scanParamsChanged) && typeof runScreener === "function"){
+      runScreener();
+    }
     return true;
   }
   return false;
 }
 
-function saveStickyScreenerFilters(){
+function saveStickyScreenerFilters(immediate){
   try{
     const data = collectScreenerStickyPayload();
     localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(data));
     localStorage.setItem(SCR_STICKY_TS_KEY, String(data.updatedAt));
 
     clearTimeout(scrCloudPushTimer);
-    scrCloudPushTimer = setTimeout(() => {
+    if(immediate){
       pushScreenerStickyToGithub(data);
-    }, 1500);
+    } else {
+      scrCloudPushTimer = setTimeout(() => {
+        pushScreenerStickyToGithub(data);
+      }, 1000);
+    }
   }catch(e){}
 }
 
@@ -260,7 +279,7 @@ function refreshScrCloudButtonVisual(){
       btn.style.background = "#dcfce7";
       btn.style.color = "#166534";
       btn.style.borderColor = "#86efac";
-      btn.title = "Descarcă instant setările, favoritele și profilurile de pe PC";
+      btn.title = "Descarcă instant setările, coloanele, favoritele și profilurile din Cloud";
       if(cfgBtn) cfgBtn.style.display = "inline-block";
     } else if(btn){
       btn.textContent = "☁️ Cloud Sync";
@@ -279,7 +298,7 @@ async function onScrCloudSyncClick(){
   if(badge){
     badge.style.background = "#e0f2fe";
     badge.style.color = "#0369a1";
-    badge.textContent = "⏳ Descarc setările și favoritele din Cloud...";
+    badge.textContent = "⏳ Descarc setările, coloanele și favoritele din Cloud...";
   }
   const ok = await pullScreenerStickyFromGithub(true);
   if(typeof syncProfilesFromGithub === "function"){
@@ -288,7 +307,7 @@ async function onScrCloudSyncClick(){
   if(badge){
     badge.style.background = ok ? "#dcfce7" : "#fef3c7";
     badge.style.color = ok ? "#166534" : "#92400e";
-    badge.textContent = ok ? "✅ Setări & Favorite sincronizate din Cloud!" : "⚠️ Nu am găsit date noi în Cloud.";
+    badge.textContent = ok ? "✅ Setări, Coloane & Favorite sincronizate!" : "⚠️ Nu am găsit date noi în Cloud.";
   }
 }
 
@@ -301,7 +320,7 @@ function setupGithubToken(){
   if(!token) return;
 
   const cleanCfg = {
-    repo: repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+\$/, ""),
+    repo: repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
     token: token.trim()
   };
   try{
@@ -575,8 +594,17 @@ function setupGithubToken(){
 
   setTimeout(() => {
     pullScreenerStickyFromGithub(false);
-  }, 700);
+  }, 600);
 })();
+
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState === "visible"){
+    pullScreenerStickyFromGithub(false);
+    if(typeof pullPortfolioFromGithub === "function"){
+      pullPortfolioFromGithub(false);
+    }
+  }
+});
 
 function getElectionCycleForYear(yr){
   const y = Number(yr);
