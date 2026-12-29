@@ -204,8 +204,11 @@ async function pullScreenerStickyFromGithub(forceApply){
 
   const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || "0");
   const remoteTs = Number(remoteSticky.updatedAt) || 0;
+  let localFavLen = 0;
+  try{ localFavLen = (JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []).length; }catch(e){}
+  const remoteFavLen = Array.isArray(remoteSticky.favorites) ? remoteSticky.favorites.length : 0;
 
-  if(forceApply || remoteTs !== localTs){
+  if(forceApply || remoteTs !== localTs || (localFavLen === 0 && remoteFavLen > 0)){
     const prevMarket = document.getElementById("scrMarket")?.value;
     const prevYears = document.getElementById("scrYears")?.value;
     const prevDays = document.getElementById("scrDays")?.value;
@@ -247,7 +250,7 @@ function saveStickyScreenerFilters(immediate){
     } else {
       scrCloudPushTimer = setTimeout(() => {
         pushScreenerStickyToGithub(data);
-      }, 1000);
+      }, 600);
     }
   }catch(e){}
 }
@@ -303,6 +306,9 @@ async function onScrCloudSyncClick(){
   const ok = await pullScreenerStickyFromGithub(true);
   if(typeof syncProfilesFromGithub === "function"){
     await syncProfilesFromGithub();
+  }
+  if(typeof renderScreenerTable === "function"){
+    renderScreenerTable();
   }
   if(badge){
     badge.style.background = ok ? "#dcfce7" : "#fef3c7";
@@ -592,9 +598,12 @@ function setupGithubToken(){
   syncScreenerCycleWithDate(defDate);
   refreshScrCloudButtonVisual();
 
-  setTimeout(() => {
-    pullScreenerStickyFromGithub(false);
-  }, 600);
+  window.addEventListener("load", () => {
+    setTimeout(async () => {
+      await pullScreenerStickyFromGithub(false);
+      if(typeof renderScreenerTable === "function") renderScreenerTable();
+    }, 800);
+  });
 })();
 
 document.addEventListener("visibilitychange", function(){
