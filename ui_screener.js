@@ -110,48 +110,52 @@ async function pushScreenerStickyToGithub(payload){
   try{
     const apiUrl = SCR_GH_API + cfg.repo + "/contents/profiles.js";
     const headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" };
-    let sha = null;
-    let profilesObj = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object")
-      ? Object.assign({}, SAVED_SCREENER_PROFILES)
-      : {};
 
-    const getRes = await fetch(apiUrl + "?t=" + Date.now(), { headers });
-    if(getRes.ok){
-      const j = await getRes.json();
-      sha = j.sha;
-      if(j.content){
-        const bin = atob(j.content.replace(/\s+/g, ""));
-        const bytes = new Uint8Array(bin.length);
-        for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const decoded = new TextDecoder().decode(bytes);
-        const eqIdx = decoded.indexOf("=");
-        if(eqIdx !== -1){
-          let jsStr = decoded.slice(eqIdx + 1).trim();
-          if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
-          const parsed = JSON.parse(jsStr);
-          if(parsed && typeof parsed === "object") profilesObj = parsed;
+    for(let attempt = 0; attempt < 2; attempt++){
+      let sha = null;
+      let profilesObj = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object")
+        ? Object.assign({}, SAVED_SCREENER_PROFILES)
+        : {};
+
+      const getRes = await fetch(apiUrl + "?t=" + Date.now() + "_" + attempt, { headers, cache: "no-store" });
+      if(getRes.ok){
+        const j = await getRes.json();
+        sha = j.sha;
+        if(j.content){
+          const bin = atob(j.content.replace(/\s+/g, ""));
+          const bytes = new Uint8Array(bin.length);
+          for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const decoded = new TextDecoder().decode(bytes);
+          const eqIdx = decoded.indexOf("=");
+          if(eqIdx !== -1){
+            let jsStr = decoded.slice(eqIdx + 1).trim();
+            if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
+            const parsed = JSON.parse(jsStr);
+            if(parsed && typeof parsed === "object") profilesObj = parsed;
+          }
         }
       }
-    }
 
-    profilesObj.__STICKY_FILTERS__ = payload;
-    const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(profilesObj, null, 2) + ";\n";
-    const bytesOut = new TextEncoder().encode(fileTxt);
-    let binOut = "";
-    for(let i = 0; i < bytesOut.length; i++) binOut += String.fromCharCode(bytesOut[i]);
+      profilesObj.__STICKY_FILTERS__ = payload;
+      const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(profilesObj, null, 2) + ";\n";
+      const bytesOut = new TextEncoder().encode(fileTxt);
+      let binOut = "";
+      for(let i = 0; i < bytesOut.length; i++) binOut += String.fromCharCode(bytesOut[i]);
 
-    const putRes = await fetch(apiUrl, {
-      method: "PUT",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: "Sync screener sticky filters, columns & favorites",
-        content: btoa(binOut),
-        ...(sha ? { sha } : {})
-      })
-    });
-    if(putRes.ok){
-      window.SAVED_SCREENER_PROFILES = profilesObj;
-      return true;
+      const putRes = await fetch(apiUrl, {
+        method: "PUT",
+        cache: "no-store",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: "Sync screener sticky filters, columns & favorites",
+          content: btoa(binOut),
+          ...(sha ? { sha } : {})
+        })
+      });
+      if(putRes.ok){
+        window.SAVED_SCREENER_PROFILES = profilesObj;
+        return true;
+      }
     }
   }catch(e){}
   return false;
@@ -168,6 +172,7 @@ async function pullScreenerStickyFromGithub(forceApply){
       let decoded = null;
       if(cfg.token){
         const res = await fetch(SCR_GH_API + cfg.repo + "/contents/profiles.js?t=" + Date.now(), {
+          cache: "no-store",
           headers: { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" }
         }).catch(() => null);
         if(res && res.ok){
@@ -181,7 +186,7 @@ async function pullScreenerStickyFromGithub(forceApply){
         }
       }
       if(!decoded){
-        const rawRes = await fetch(SCR_GH_RAW + cfg.repo + "/main/profiles.js?t=" + Date.now()).catch(() => null);
+        const rawRes = await fetch(SCR_GH_RAW + cfg.repo + "/main/profiles.js?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
         if(rawRes && rawRes.ok) decoded = await rawRes.text();
       }
       if(decoded){
@@ -307,12 +312,13 @@ async function onScrCloudSyncClick(){
   let localFavs = [];
   try{ localFavs = JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []; }catch(e){}
 
+  let pushedOk = true;
   if(localFavs.length > 0){
     const payload = collectScreenerStickyPayload();
-    await pushScreenerStickyToGithub(payload);
+    pushedOk = await pushScreenerStickyToGithub(payload);
   }
 
-  const ok = await pullScreenerStickyFromGithub(true);
+  const pulledOk = await pullScreenerStickyFromGithub(true);
   if(typeof syncProfilesFromGithub === "function"){
     await syncProfilesFromGithub();
   }
@@ -320,10 +326,16 @@ async function onScrCloudSyncClick(){
     renderScreenerTable();
   }
   if(badge){
-    badge.style.background = "#dcfce7";
-    badge.style.color = "#166534";
     const favCnt = typeof getScreenerFavorites === "function" ? getScreenerFavorites().length : localFavs.length;
-    badge.textContent = "✅ Sincronizat PC ↔ Telefon (" + favCnt + " favorite)!";
+    if(!pushedOk){
+      badge.style.background = "#fee2e2";
+      badge.style.color = "#991b1b";
+      badge.textContent = "⚠️ Eroare la trimitere în GitHub (verifică token-ul cu ⚙️)!";
+    } else {
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = "✅ Sincronizat PC ↔ Telefon (" + favCnt + " favorite)!";
+    }
   }
 }
 
@@ -344,20 +356,7 @@ function setupGithubToken(){
   }catch(e){}
 
   refreshScrCloudButtonVisual();
-
-  if(typeof pullPortfolioFromGithub === "function"){
-    pullPortfolioFromGithub(true);
-  }
-  pullScreenerStickyFromGithub(true);
-  if(typeof syncProfilesFromGithub === "function"){
-    syncProfilesFromGithub();
-  }
-  const badge = document.getElementById("statusBadge");
-  if(badge){
-    badge.style.background = "#dcfce7";
-    badge.style.color = "#166534";
-    badge.textContent = "✅ Cloud Sync conectat la " + cleanCfg.repo + "!";
-  }
+  onScrCloudSyncClick();
 }
 
 (function(){
