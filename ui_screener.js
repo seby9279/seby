@@ -282,7 +282,7 @@ function refreshScrCloudButtonVisual(){
       btn.style.background = "#dcfce7";
       btn.style.color = "#166534";
       btn.style.borderColor = "#86efac";
-      btn.title = "Descarcă instant setările, coloanele, favoritele și profilurile din Cloud";
+      btn.title = "Sincronizează instant setările, coloanele, favoritele și profilurile cu Cloud";
       if(cfgBtn) cfgBtn.style.display = "inline-block";
     } else if(btn){
       btn.textContent = "☁️ Cloud Sync";
@@ -301,8 +301,17 @@ async function onScrCloudSyncClick(){
   if(badge){
     badge.style.background = "#e0f2fe";
     badge.style.color = "#0369a1";
-    badge.textContent = "⏳ Descarc setările, coloanele și favoritele din Cloud...";
+    badge.textContent = "⏳ Sincronizez cu Cloud...";
   }
+
+  let localFavs = [];
+  try{ localFavs = JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []; }catch(e){}
+
+  if(localFavs.length > 0){
+    const payload = collectScreenerStickyPayload();
+    await pushScreenerStickyToGithub(payload);
+  }
+
   const ok = await pullScreenerStickyFromGithub(true);
   if(typeof syncProfilesFromGithub === "function"){
     await syncProfilesFromGithub();
@@ -311,9 +320,10 @@ async function onScrCloudSyncClick(){
     renderScreenerTable();
   }
   if(badge){
-    badge.style.background = ok ? "#dcfce7" : "#fef3c7";
-    badge.style.color = ok ? "#166534" : "#92400e";
-    badge.textContent = ok ? "✅ Setări, Coloane & Favorite sincronizate!" : "⚠️ Nu am găsit date noi în Cloud.";
+    badge.style.background = "#dcfce7";
+    badge.style.color = "#166534";
+    const favCnt = typeof getScreenerFavorites === "function" ? getScreenerFavorites().length : localFavs.length;
+    badge.textContent = "✅ Sincronizat PC ↔ Telefon (" + favCnt + " favorite)!";
   }
 }
 
