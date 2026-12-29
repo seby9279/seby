@@ -29,10 +29,10 @@ function renderHighlightSegment(ptsSx, kA, kB, xOf, pad, ph){
 function drawMain(sxArr, alArr, viewAnchor){
   const box=document.getElementById("mC"),tip=document.getElementById("tip");
   if(!box) return;
-  const W=box.clientWidth||950;
+  const W=Math.max(280, box.clientWidth||950);
   const isMob = W < 540;
-  const H = isMob ? 300 : 330;
-  const pad = isMob ? {l:34,r:10,t:12,b:24} : {l:42,r:16,t:16,b:28};
+  const H = isMob ? 290 : 330;
+  const pad = isMob ? {l:32,r:8,t:12,b:30} : {l:42,r:16,t:16,b:30};
   const pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
   const anchor = (viewAnchor !== undefined && viewAnchor !== null) ? viewAnchor : 0;
   const show4Y = show4YCurveEnabled();
@@ -47,15 +47,17 @@ function drawMain(sxArr, alArr, viewAnchor){
     const y=yOf(v);g+='<line x1="'+pad.l+'" y1="'+y+'" x2="'+(W-pad.r)+'" y2="'+y+'" stroke="#eef2f6"/><text x="'+(pad.l-5)+'" y="'+(y+3.5)+'" text-anchor="end" fill="#94a3b8" font-size="'+(isMob?"9.5":"10")+'">'+v.toFixed(0)+'</text>';
   }
 
-  let mTicks = "";
-  const mFontSize = isMob ? "8.8" : "10";
+  let mTicks = '<line x1="'+pad.l+'" y1="'+(pad.t+ph)+'" x2="'+(W-pad.r)+'" y2="'+(pad.t+ph)+'" stroke="#cbd5e1" stroke-width="1"/>';
+  const mFontSize = isMob ? "9.5" : "10.5";
+  const mYPos = H - 9;
   for(let k=0; k<365; k++){
     const calDoy = (anchor + k) % 365;
     let rem = calDoy, mIdx = 0;
     while(mIdx < 11 && rem >= mDays[mIdx]){ rem -= mDays[mIdx]; mIdx++; }
-    if(rem === 0 && k < 352){
-      const x = xOf(k + 14);
-      mTicks += '<text x="' + x + '" y="' + (H - 7) + '" text-anchor="middle" fill="#64748b" font-size="' + mFontSize + '">' + mNames[mIdx] + '</text>';
+    if(rem === 0 && k < 354){
+      const x = xOf(Math.min(360, k + 14));
+      mTicks += '<line x1="' + xOf(k).toFixed(1) + '" y1="' + (pad.t + ph) + '" x2="' + xOf(k).toFixed(1) + '" y2="' + (pad.t + ph + 4) + '" stroke="#cbd5e1"/>' +
+        '<text x="' + x.toFixed(1) + '" y="' + mYPos + '" text-anchor="middle" fill="#475569" font-weight="600" font-size="' + mFontSize + '">' + mNames[mIdx] + '</text>';
     }
   }
 
@@ -106,7 +108,7 @@ function drawMain(sxArr, alArr, viewAnchor){
     alPathSvg = '<path d="'+lineAl+'" fill="none" stroke="#4f46e5" stroke-width="1.5" stroke-opacity="0.88"/>';
   }
 
-  box.innerHTML='<svg id="mSvg" width="'+W+'" height="'+H+'">'+defsSvg+g+mTicks+
+  box.innerHTML='<svg id="mSvg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'">'+defsSvg+g+mTicks+
     baseCurveSvg+
     alPathSvg+
     hi+'<line id="cL" x1="0" y1="'+pad.t+'" x2="0" y2="'+(pad.t+ph)+'" stroke="#64748b" stroke-dasharray="3,3" visibility="hidden"/></svg>';
