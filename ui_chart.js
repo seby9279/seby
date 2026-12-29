@@ -34,8 +34,8 @@ document.getElementById("root").innerHTML = `
   .ctrls{display:flex;gap:6px;align-items:center;flex-wrap:wrap;position:relative;min-width:0}
   .btn{background:#fff;border:1px solid #d5dce6;padding:4px 9px;border-radius:4px;font-size:11.5px;font-weight:600;color:#334155;cursor:pointer}
   .btn:hover{border-color:var(--teal);color:var(--teal)}.btn.act{background:#e6f7f9;border-color:var(--teal);color:var(--teal)}
-  .btn.shrt{background:#fdecec;border-color:var(--red);color:var(--red)}.btn.gry{background:#94a3b8;border-color:var(--red);color:#fff}
   .btn.teal-solid{background:var(--teal);border-color:var(--teal);color:#fff}
+  .btn-shift-big{min-width:44px;min-height:34px;padding:6px 14px;font-size:15px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
   .cyc-strip{display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #d5dce6;border-radius:5px;padding:3px 9px;flex-wrap:wrap;max-width:100%}
   .cyc-strip-lbl{font-size:11px;font-weight:600;color:#334155}
   .cyc-strip select{border:1px solid #cbd5e1;background:#fff;border-radius:4px;padding:2px 6px;font-size:11.5px;font-weight:700;color:#0f172a;cursor:pointer;outline:none}
@@ -55,7 +55,7 @@ document.getElementById("root").innerHTML = `
   .dr-presets div{padding:5px 8px;cursor:pointer;border-radius:3px;text-align:center}.dr-presets div:hover{background:#f1f5f9;color:var(--teal);font-weight:600}
   .dr-btns{display:flex;flex-direction:column;gap:5px}.btn-apply{background:var(--teal);color:#fff;border:none;padding:6px;border-radius:4px;font-weight:600;cursor:pointer}
   .btn-cancel{background:#fff;color:var(--teal);border:1px solid var(--teal);padding:5px;border-radius:4px;font-weight:600;cursor:pointer}
-  .pat-pop{display:none;position:absolute;right:0;top:36px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 14px 34px rgba(15,23,42,.22);z-index:75;width:430px;max-width:95vw;padding:12px}
+  .pat-pop{display:none;position:absolute;right:0;top:46px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 14px 34px rgba(15,23,42,.22);z-index:75;width:430px;max-width:95vw;padding:12px}
   .pat-pop.open{display:block}
   .pat-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .pat-box{border:1px solid #e2e8f0;border-radius:5px;padding:8px;background:#fafbfc}
@@ -85,10 +85,10 @@ document.getElementById("root").innerHTML = `
   th:first-child,td:first-child{text-align:left}td{padding:6px 8px;border-bottom:1px solid #f1f5f9;color:#334155;white-space:nowrap}
   tr:hover td{background:#f1f5f9!important}.pos{color:var(--teal);font-weight:600}.neg{color:var(--red);font-weight:600}
   .rcol{display:flex;flex-direction:column;gap:8px;position:relative;min-width:0;width:100%}
-  .dnav{display:flex;align-items:center;justify-content:space-between;background:var(--teal);color:#fff;border-radius:4px;overflow:hidden}
-  .dnav button{background:rgba(0,0,0,.12);border:none;color:#fff;font-weight:700;padding:6px 10px;cursor:pointer}
-  .dnav button:hover{background:rgba(0,0,0,.22)}
-  .dnav span{font-weight:700;font-size:12px;cursor:pointer;padding:5px 10px;flex:1;text-align:center}
+  .dnav{display:flex;align-items:center;justify-content:space-between;background:var(--teal);color:#fff;border-radius:6px;overflow:hidden;min-height:42px}
+  .dnav button{background:rgba(0,0,0,.16);border:none;color:#fff;font-weight:800;font-size:16px;padding:10px 18px;min-width:52px;cursor:pointer;line-height:1}
+  .dnav button:hover,.dnav button:active{background:rgba(0,0,0,.28)}
+  .dnav span{font-weight:700;font-size:13px;cursor:pointer;padding:8px 10px;flex:1;text-align:center}
   .dnav span:hover{text-decoration:underline}
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px}
   .rec-card{margin-top:8px;border:1.5px solid #bae6fd;background:linear-gradient(180deg,#f0fdfa,#f5f7ff);border-radius:6px;padding:8px}
@@ -161,11 +161,12 @@ document.getElementById("root").innerHTML = `
     .ttl h1{font-size:17px}
     .meta-pills{width:100%;gap:4px}
     .meta-pill{font-size:10.5px;padding:2px 6px}
-    .ctrls{width:100%;gap:5px}
+    .ctrls{width:100%;gap:6px}
     .cyc-strip{width:100%;justify-content:space-between;padding:5px 8px}
     .cyc-strip select{flex:1;max-width:165px;font-size:12px;padding:4px 6px}
     .cyc-opt{font-size:10.5px;padding:2px 4px}
-    .ctrls .btn{padding:6px 7px;font-size:11.5px;flex:1 1 auto;text-align:center}
+    .ctrls .btn{padding:8px 10px;font-size:12px;flex:1 1 auto;text-align:center}
+    .ctrls .btn-shift-big{min-width:54px;min-height:42px;padding:8px 16px;font-size:18px;font-weight:800;flex:1 1 45%}
 
     .flt-bar{padding:7px 10px}
     .yr-list{max-height:64px;gap:4px 8px}
@@ -178,12 +179,15 @@ document.getElementById("root").innerHTML = `
     .grid{grid-template-columns:minmax(0,1fr);padding:6px 6px;gap:8px}
     .card{padding:8px 8px;border-radius:8px;width:100%;overflow:visible}
     .ch{font-size:11px;gap:4px}
-    .mchart{height:285px;width:100%}
+    .mchart{height:290px;width:100%}
     .sgrid{grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
     .schart{height:185px;width:100%}
     .twrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
     .rec-big{font-size:15.5px}
     .pat4y-list{max-height:380px}
+    .dnav{min-height:48px}
+    .dnav button{padding:12px 22px;min-width:64px;font-size:19px}
+    .dnav span{font-size:14px}
 
     .scr-banner{padding:12px 12px}
     .scr-banner h2{font-size:16px}
@@ -309,12 +313,12 @@ document.getElementById("root").innerHTML = `
         <span class="cyc-opt" data-cyc="mid" onclick="selectChartElectionCycle('mid')">Midterm years</span>
         <span class="cyc-opt" data-cyc="pre" onclick="selectChartElectionCycle('pre')">Pre-election years</span>
       </div>
-      <button class="btn act" id="bL" onclick="setDir('long')">▲ Long</button>
-      <button class="btn" id="bS" onclick="setDir('short')">▼ Short</button>
-      <button class="btn" onclick="shiftChart(-14)">&lt;</button><button class="btn" onclick="shiftChart(14)">&gt;</button>
+      <button class="btn btn-shift-big" onclick="shiftChart(-14)" title="Rotește graficul înapoi cu 14 zile">◀</button>
+      <button class="btn btn-shift-big" onclick="shiftChart(14)" title="Rotește graficul înainte cu 14 zile">▶</button>
       <button class="btn" id="bY" onclick="toggleDR()">10 years ▾</button>
       <button class="btn" id="bFlt" onclick="toggleFlt()">Filter ▾</button>
-      <button class="btn" onclick="resetOpt()">↺ Reset</button><button class="btn" onclick="expCSV()">⬇ Export CSV</button>
+      <button class="btn" onclick="resetOpt()">↺ Reset</button>
+      <button class="btn" onclick="expCSV()">⬇ Export CSV</button>
       <div class="dr-pop" id="drPop">
         <div class="dr-head">Date range for the Seasonal Chart</div>
         <div class="dr-body">
@@ -379,7 +383,7 @@ document.getElementById("root").innerHTML = `
     </div>
     <aside class="rcol">
       <div class="card">
-        <div class="dnav"><button onclick="shiftD(-1)">◀</button><span id="sW" onclick="togglePatPop()" title="Click pentru a alege data de start și final">01 Jan – 31 Dec ▾</span><button onclick="shiftD(1)">▶</button></div>
+        <div class="dnav"><button onclick="shiftD(-1)" title="Mută fereastra -1 zi">◀</button><span id="sW" onclick="togglePatPop()" title="Click pentru a alege data de start și final">01 Jan – 31 Dec ▾</span><button onclick="shiftD(1)" title="Mută fereastra +1 zi">▶</button></div>
         <div class="pat-pop" id="patPop">
           <div class="pat-cols">
             <div class="pat-box">
@@ -428,11 +432,9 @@ document.getElementById("root").innerHTML = `
 
         <div class="pat4y-wrap">
           <div class="pat4y-hdr">
-            <span style="font-weight:800;font-size:11px;color:#0f172a">📅 PATTERNS DE AZI (4Y • ≤ 3 LUNI)</span>
+            <span style="font-weight:800;font-size:11px;color:#0f172a">📅 PATTERNS DE AZI (BUY • ≤ 3 LUNI)</span>
             <select id="pat4yDirFilter" onchange="renderNext4YPatterns()" style="padding:2px 5px;border:1px solid #cbd5e1;border-radius:4px;font-size:10.5px;font-weight:700;color:#334155">
               <option value="long" selected>Doar Buy (Long) ▲</option>
-              <option value="both">Buy + Sell</option>
-              <option value="short">Doar Sell (Short) ▼</option>
             </select>
           </div>
           <div class="pat4y-tabs" id="pat4yYearTabs">
