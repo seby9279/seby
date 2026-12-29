@@ -445,8 +445,14 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   };
 }
 
-function getSelectedYearsWindow(allYrs, yrsCount, cycle){
-  const sorted = [...allYrs].sort((a, b) => a - b);
+function getSelectedYearsWindow(allYrs, yrsCount, cycle, wrapsYear){
+  let sorted = [...allYrs].sort((a, b) => a - b);
+  if(wrapsYear && sorted.length > 1){
+    const lastYr = sorted[sorted.length - 1];
+    if(!sorted.includes(lastYr + 1)){
+      sorted = sorted.slice(0, -1);
+    }
+  }
   let sliceYrs = sorted;
   if(yrsCount && yrsCount < 90 && sorted.length > 0){
     const maxYr = sorted[sorted.length - 1];
@@ -462,8 +468,7 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle){
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, maxShift){
   if(!pack || !pack.byYr) return null;
   const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
-  const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
-  if(sliceYrs.length < 2) return null;
+  if(allAvailYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
   const sign = dir === "long" ? 1 : -1;
@@ -476,6 +481,10 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
 
     for(let dur = minD; dur <= maxD; dur++){
       const eDoy = (sDoy + dur) % 365;
+      const wrapsYear = eDoy < sDoy;
+      const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle, wrapsYear);
+      if(sliceYrs.length < 2) continue;
+
       let sum = 0, wins = 0, cnt = 0;
 
       for(let k = 0; k < sliceYrs.length; k++){
@@ -484,7 +493,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
         if(!tCur) continue;
         let sP = 0, eP = 0;
 
-        if(eDoy >= sDoy){
+        if(!wrapsYear){
           if(sDoy > tCur.lastDoy) continue;
           if(tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
           sP = tCur.nextC[sDoy];
@@ -512,13 +521,13 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
       if(!best || score > best.score){
-        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrOffset };
+        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, yrOffset, sliceYrs };
       }
     }
   }
   if(!best) return null;
 
-  const bestTrades = extractExactTrades(pack, sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
+  const bestTrades = extractExactTrades(pack, best.sliceYrs, best.sDoy, best.eDoy, dir, best.yrOffset);
   if(bestTrades.length < 2) return null;
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
@@ -616,7 +625,8 @@ function validateCandidateWithChartEngine(cand){
     st.dir = cand.dir;
 
     const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a, b) => a - b);
-    const sliceYrs = getSelectedYearsWindow(allAvailYrs, cand.yrsCount, cand.cycle);
+    const wrapsYear = cand.eDoy < cand.sDoy;
+    const sliceYrs = getSelectedYearsWindow(allAvailYrs, cand.yrsCount, cand.cycle, wrapsYear);
     const recMode = document.getElementById("scrAcRec")?.value || "auto";
     const volMode = document.getElementById("scrAcVol")?.value || "on";
     const totalYrs = sliceYrs.length;
