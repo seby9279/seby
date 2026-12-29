@@ -28,6 +28,8 @@ function saveScreenerNoteForSym(sym, val){
   if(favItem && (favItem.comment || "") !== cleanVal){
     favItem.comment = cleanVal;
     saveScreenerFavorites(favs);
+  } else if(typeof saveStickyScreenerFilters === "function"){
+    saveStickyScreenerFilters();
   }
 }
 
@@ -350,7 +352,7 @@ function onScrColDragStart(e, colId){
 
 function onScrColDragEnd(e){
   if(e.currentTarget) e.currentTarget.style.opacity = "1";
-  document.querySelectorAll("#scrTHead th").forEach(th => {
+  document.querySelectorAll("#scrTHead th, #scrFavTHead th").forEach(th => {
     th.style.boxShadow = "";
   });
 }
@@ -362,7 +364,7 @@ function onScrColDragOver(e){
   if(!th) return;
   const rect = th.getBoundingClientRect();
   const isRightHalf = (e.clientX - rect.left) > (rect.width / 2);
-  document.querySelectorAll("#scrTHead th").forEach(el => { el.style.boxShadow = ""; });
+  document.querySelectorAll("#scrTHead th, #scrFavTHead th").forEach(el => { el.style.boxShadow = ""; });
   th.style.boxShadow = isRightHalf
     ? "inset -3px 0 0 #009bb0"
     : "inset 3px 0 0 #009bb0";
@@ -372,7 +374,7 @@ function onScrColDrop(e, targetColId){
   e.preventDefault();
   const srcId = draggedScrColId || (e.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
   draggedScrColId = null;
-  document.querySelectorAll("#scrTHead th").forEach(el => { el.style.boxShadow = ""; });
+  document.querySelectorAll("#scrTHead th, #scrFavTHead th").forEach(el => { el.style.boxShadow = ""; });
   if(!srcId || srcId === targetColId) return;
 
   const cols = getOrderedScreenerCols().map(c => c.id);
@@ -492,7 +494,15 @@ function renderScreenerFavoritesTable(cols){
   const favs = getScreenerFavorites();
   if(favLbl) favLbl.textContent = `⭐ Lista Favorite (${favs.length})`;
 
-  const headerCells = cols.map(c => `<th class="${c.thCls}" style="text-align:${c.align}">${c.label}</th>`).join("");
+  const headerCells = cols.map(c =>
+    `<th class="${c.thCls}" draggable="true" ` +
+    `ondragstart="onScrColDragStart(event,'${c.id}')" ` +
+    `ondragend="onScrColDragEnd(event)" ` +
+    `ondragover="onScrColDragOver(event)" ` +
+    `ondrop="onScrColDrop(event,'${c.id}')" ` +
+    `title="Trage cu mouse-ul pentru a muta coloana" ` +
+    `style="text-align:${c.align};cursor:grab;user-select:none">${c.label}</th>`
+  ).join("");
   favHead.innerHTML = `<tr>${headerCells}<th style="text-align:center;background:#fffbeb;color:#92400e">Acțiune</th><th style="text-align:left;min-width:190px">Comentarii</th></tr>`;
 
   if(!favs.length){
