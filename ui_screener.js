@@ -193,7 +193,7 @@ async function pullScreenerStickyFromGithub(forceApply){
   const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || "0");
   const remoteTs = Number(remoteSticky.updatedAt) || 0;
 
-  if(forceApply || remoteTs > localTs){
+  if(forceApply || remoteTs !== localTs){
     try{
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSticky));
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs || Date.now()));
@@ -229,7 +229,7 @@ function restoreStickyScreenerFilters(){
       : null;
 
     let chosen = localSaved;
-    if(remoteSaved && (!localSaved || (Number(remoteSaved.updatedAt) || 0) > (Number(localSaved.updatedAt) || 0))){
+    if(remoteSaved && (!localSaved || (Number(remoteSaved.updatedAt) || 0) !== (Number(localSaved.updatedAt) || 0))){
       chosen = remoteSaved;
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSaved));
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteSaved.updatedAt || Date.now()));
@@ -242,13 +242,42 @@ function refreshScrCloudButtonVisual(){
   try{
     const cfg = getScrGithubCfg();
     const btn = document.getElementById("btnGhSync");
+    const cfgBtn = document.getElementById("btnGhCfg");
     if(btn && cfg && cfg.repo && cfg.token){
-      btn.textContent = "✅ Cloud Sync ON";
+      btn.textContent = "🔄 Sync";
       btn.style.background = "#dcfce7";
       btn.style.color = "#166534";
       btn.style.borderColor = "#86efac";
+      btn.title = "Descarcă instant setările și profilurile de pe PC fără prompt";
+      if(cfgBtn) cfgBtn.style.display = "inline-block";
+    } else if(btn){
+      btn.textContent = "☁️ Cloud Sync";
+      if(cfgBtn) cfgBtn.style.display = "none";
     }
   }catch(e){}
+}
+
+async function onScrCloudSyncClick(){
+  const cfg = getScrGithubCfg();
+  if(!cfg || !cfg.repo || !cfg.token){
+    setupGithubToken();
+    return;
+  }
+  const badge = document.getElementById("statusBadge");
+  if(badge){
+    badge.style.background = "#e0f2fe";
+    badge.style.color = "#0369a1";
+    badge.textContent = "⏳ Descarc setările Screener din Cloud...";
+  }
+  const ok = await pullScreenerStickyFromGithub(true);
+  if(typeof syncProfilesFromGithub === "function"){
+    await syncProfilesFromGithub();
+  }
+  if(badge){
+    badge.style.background = ok ? "#dcfce7" : "#fef3c7";
+    badge.style.color = ok ? "#166534" : "#92400e";
+    badge.textContent = ok ? "✅ Setări Screener sincronizate din Cloud!" : "⚠️ Nu am găsit setări noi în Cloud.";
+  }
 }
 
 function setupGithubToken(){
@@ -304,7 +333,8 @@ function setupGithubToken(){
         <select id="scrProfileSel" onchange="applyScreenerProfile(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:600;min-width:165px"></select>
         <button class="btn teal-solid" style="padding:4px 9px;font-size:11px" onclick="saveCurrentProfile()">💾 Save Profile</button>
         <button class="btn" style="padding:4px 8px;font-size:11px;color:#e0483e" onclick="deleteCurrentProfile()" title="Șterge profilul selectat">🗑</button>
-        <button class="btn" id="btnGhSync" style="padding:4px 8px;font-size:11px" onclick="setupGithubToken()" title="Sincronizare automată pe GitHub pentru toate dispozitivele">☁️ Cloud Sync</button>
+        <button class="btn" id="btnGhSync" style="padding:4px 8px;font-size:11px" onclick="onScrCloudSyncClick()">☁️ Cloud Sync</button>
+        <button class="btn" id="btnGhCfg" style="display:none;padding:4px 7px;font-size:11px" onclick="setupGithubToken()" title="Schimbă Repository sau Token GitHub">⚙️</button>
       </div>
     </div>
     <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr))">
