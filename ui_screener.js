@@ -8,12 +8,15 @@ let scrCloudPushTimer = null;
 function collectScreenerStickyPayload(){
   let colOrder = null;
   try{ colOrder = JSON.parse(localStorage.getItem("seasonax_scr_col_order_v1") || "null"); }catch(e){}
+  const dirVal = document.querySelector("input[name='scrDir']:checked")?.value || "long";
   return {
     updatedAt: Date.now(),
     market: document.getElementById("scrMarket")?.value,
     years: document.getElementById("scrYears")?.value,
     days: document.getElementById("scrDays")?.value,
     startShift: document.getElementById("scrStartShift")?.value,
+    strictHist: document.getElementById("scrStrictHist")?.value,
+    dir: dirVal,
     cycle: document.getElementById("scrCycle")?.value,
     winFilter: document.getElementById("scrWinFilter")?.value,
     maxResults: document.getElementById("scrMaxResults")?.value,
@@ -50,6 +53,11 @@ function applyScreenerStickyObject(saved){
   }
 
   setVal("scrStartShift", saved.startShift);
+  setVal("scrStrictHist", saved.strictHist);
+  if(saved.dir === "short" || saved.dir === "long"){
+    const rad = document.querySelector(`input[name='scrDir'][value='${saved.dir}']`);
+    if(rad) rad.checked = true;
+  }
   setVal("scrCycle", saved.cycle);
   setVal("scrWinFilter", saved.winFilter);
   setVal("scrMaxResults", saved.maxResults);
@@ -298,7 +306,7 @@ function setupGithubToken(){
         <button class="btn" id="btnGhSync" style="padding:4px 8px;font-size:11px" onclick="setupGithubToken()" title="Sincronizare automată pe GitHub pentru toate dispozitivele">☁️ Cloud Sync</button>
       </div>
     </div>
-    <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+    <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(122px,1fr))">
       <div class="sf-grp">
         <label>Market ⓘ</label>
         <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener(false)">
@@ -343,6 +351,13 @@ function setupGithubToken(){
         </select>
       </div>
       <div class="sf-grp">
+        <label>Istoric ani ⓘ</label>
+        <select id="scrStrictHist" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+          <option value="1" selected>Doar complet (N/N)</option>
+          <option value="0">Orice (&gt;= 2 ani)</option>
+        </select>
+      </div>
+      <div class="sf-grp">
         <label>Time period ⓘ</label>
         <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener(false)">
           <option value="5-30" selected>5 - 30 days</option>
@@ -373,6 +388,13 @@ function setupGithubToken(){
           <option value="95">&gt;= 95%</option>
           <option value="100">100% (Toate pozitive)</option>
         </select>
+      </div>
+      <div class="sf-grp">
+        <label>Direction ⓘ</label>
+        <div class="dir-radios">
+          <label><input type="radio" name="scrDir" value="long" checked onchange="saveStickyScreenerFilters();runScreener(false)"> Long</label>
+          <label><input type="radio" name="scrDir" value="short" onchange="saveStickyScreenerFilters();runScreener(false)"> Short</label>
+        </div>
       </div>
       <div class="sf-grp" style="justify-content:flex-end">
         <label>&nbsp;</label>
