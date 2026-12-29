@@ -7,7 +7,11 @@ let scrCloudPushTimer = null;
 
 function collectScreenerStickyPayload(){
   let colOrder = null;
+  let favList = [];
+  let notesMap = {};
   try{ colOrder = JSON.parse(localStorage.getItem("seasonax_scr_col_order_v1") || "null"); }catch(e){}
+  try{ favList = JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]"); }catch(e){}
+  try{ notesMap = JSON.parse(localStorage.getItem("seasonax_scr_notes_v1") || "{}"); }catch(e){}
   return {
     updatedAt: Date.now(),
     market: document.getElementById("scrMarket")?.value,
@@ -30,7 +34,9 @@ function collectScreenerStickyPayload(){
     oddsFilter: document.getElementById("scrOddsFilter")?.value,
     minCycles: document.getElementById("scrMinCycles")?.value,
     pageSize: document.getElementById("scrPageSize")?.value,
-    colOrder: Array.isArray(colOrder) ? colOrder : null
+    colOrder: Array.isArray(colOrder) ? colOrder : null,
+    favorites: Array.isArray(favList) ? favList : [],
+    notes: (notesMap && typeof notesMap === "object") ? notesMap : {}
   };
 }
 
@@ -76,6 +82,12 @@ function applyScreenerStickyObject(saved){
 
   if(Array.isArray(saved.colOrder) && saved.colOrder.length){
     try{ localStorage.setItem("seasonax_scr_col_order_v1", JSON.stringify(saved.colOrder)); }catch(e){}
+  }
+  if(Array.isArray(saved.favorites)){
+    try{ localStorage.setItem("seasonax_scr_favorites_v1", JSON.stringify(saved.favorites)); }catch(e){}
+  }
+  if(saved.notes && typeof saved.notes === "object"){
+    try{ localStorage.setItem("seasonax_scr_notes_v1", JSON.stringify(saved.notes)); }catch(e){}
   }
 }
 
@@ -132,7 +144,7 @@ async function pushScreenerStickyToGithub(payload){
       method: "PUT",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: "Sync screener sticky filters",
+        message: "Sync screener sticky filters & favorites",
         content: btoa(binOut),
         ...(sha ? { sha } : {})
       })
@@ -248,7 +260,7 @@ function refreshScrCloudButtonVisual(){
       btn.style.background = "#dcfce7";
       btn.style.color = "#166534";
       btn.style.borderColor = "#86efac";
-      btn.title = "Descarcă instant setările și profilurile de pe PC fără prompt";
+      btn.title = "Descarcă instant setările, favoritele și profilurile de pe PC";
       if(cfgBtn) cfgBtn.style.display = "inline-block";
     } else if(btn){
       btn.textContent = "☁️ Cloud Sync";
@@ -267,7 +279,7 @@ async function onScrCloudSyncClick(){
   if(badge){
     badge.style.background = "#e0f2fe";
     badge.style.color = "#0369a1";
-    badge.textContent = "⏳ Descarc setările Screener din Cloud...";
+    badge.textContent = "⏳ Descarc setările și favoritele din Cloud...";
   }
   const ok = await pullScreenerStickyFromGithub(true);
   if(typeof syncProfilesFromGithub === "function"){
@@ -276,7 +288,7 @@ async function onScrCloudSyncClick(){
   if(badge){
     badge.style.background = ok ? "#dcfce7" : "#fef3c7";
     badge.style.color = ok ? "#166534" : "#92400e";
-    badge.textContent = ok ? "✅ Setări Screener sincronizate din Cloud!" : "⚠️ Nu am găsit setări noi în Cloud.";
+    badge.textContent = ok ? "✅ Setări & Favorite sincronizate din Cloud!" : "⚠️ Nu am găsit date noi în Cloud.";
   }
 }
 
@@ -289,7 +301,7 @@ function setupGithubToken(){
   if(!token) return;
 
   const cleanCfg = {
-    repo: repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
+    repo: repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+\$/, ""),
     token: token.trim()
   };
   try{
@@ -532,11 +544,26 @@ function setupGithubToken(){
       </div>
     </div>
     <div class="card" style="padding:0">
-      <div class="twrap" style="max-height:620px">
+      <div class="twrap" style="max-height:520px">
         <table id="scrTable">
           <thead id="scrTHead"></thead>
           <tbody id="scrTBody"></tbody>
         </table>
+      </div>
+    </div>
+
+    <div style="margin-top:18px">
+      <div class="scr-topbar" style="margin-bottom:8px">
+        <div class="scr-count" id="scrFavCountLbl" style="color:#92400e">⭐ Lista Favorite (0)</div>
+        <span style="font-size:11.5px;color:#64748b">Rămân salvate aici până apeși <b>+ Buy</b> (se mută automat în Portfolio cu tot cu comentariu) sau <b>✕ Remove</b></span>
+      </div>
+      <div class="card" style="padding:0;border:1.5px solid #fde68a">
+        <div class="twrap" style="max-height:360px">
+          <table id="scrFavTable">
+            <thead id="scrFavTHead"></thead>
+            <tbody id="scrFavTBody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
