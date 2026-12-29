@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798561226718,
+    "updatedAt": 1798561230023,
     "market": "sp_eu",
     "years": "99",
     "days": "5-30",
@@ -27,11 +27,11 @@ var SAVED_SCREENER_PROFILES = {
       "name",
       "avgTarget",
       "sDoy",
+      "months",
       "targetDivPct",
       "rOdds",
       "wins",
       "eDoy",
-      "months",
       "winPct",
       "avgRet",
       "quantRet",
