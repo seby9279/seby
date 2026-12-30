@@ -169,22 +169,14 @@ st.dbReady = Promise.resolve();
 
 (async ()=>{
   try{
-    indexedDB.deleteDatabase("SeasonaxDB_v1");
     const db = await openSeasonaxDB();
     const tx = db.transaction("symbols", "readonly");
-    const store = tx.objectStore("symbols");
-    const req = store.openCursor();
+    const req = tx.objectStore("symbols").get("__FILE_HANDLE__");
     req.onsuccess = e => {
-      const cursor = e.target.result;
-      if(cursor){
-        if(cursor.key === "__FILE_HANDLE__"){
-          linkedFileHandle = cursor.value;
-          const btn = document.getElementById("btnAutoFile");
-          if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
-        } else if(!st.cache[cursor.key] && cursor.key !== _urlInitSym){
-          st.cache[cursor.key] = slimToPack(cursor.value);
-        }
-        cursor.continue();
+      if(e.target.result){
+        linkedFileHandle = e.target.result;
+        const btn = document.getElementById("btnAutoFile");
+        if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
       }
     };
   }catch(e){}
@@ -227,7 +219,7 @@ function switchView(v){
     } else {
       let restored = false;
       try{
-        const saved = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v4") || "null");
+        const saved = JSON.parse(sessionStorage.getItem("seasonax_last_scr_results_v5") || "null");
         if(Array.isArray(saved) && saved.length > 0){
           st.scrResults = saved;
           if(typeof renderScreenerTable === "function") renderScreenerTable();
@@ -315,16 +307,20 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
 
-  if(typeof window.ensureEuDbLoaded === "function"){
-    await window.ensureEuDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  if(typeof ensureDbForSymbolIfNeeded === "function"){
+    await ensureDbForSymbolIfNeeded(sym);
     if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
-  }
-
-  if(typeof window.ensureIntlDbLoaded === "function"){
-    await window.ensureIntlDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
-    if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+  } else {
+    if(typeof window.ensureEuDbLoaded === "function"){
+      await window.ensureEuDbLoaded();
+      if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+      if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+    }
+    if(typeof window.ensureIntlDbLoaded === "function"){
+      await window.ensureIntlDbLoaded();
+      if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+      if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+    }
   }
 
   const pack = await fetchFromFreeWeb(sym);
