@@ -1,6 +1,9 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
 var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v3";
+var DB_ACTION_NEXT_CHECK_KEY = "seasonax_db_action_next_check_v1";
+var DB_ACTION_RETRY_15M_MS = 15 * 60 * 1000;
+var DB_ACTION_OK_24H_MS = 24 * 60 * 60 * 1000;
 
 function formatActionTimestampRo(isoStr){
   if(!isoStr) return "";
@@ -49,7 +52,31 @@ function initBadgeActionUpdateObserver(){
   appendDbActionUpdateToBadge();
 }
 
-async function fetchLastSuccessfulDbActionUpdate(){
+function scheduleNextDbActionCheck(delayMs){
+  if(window._dbActionTimer) clearTimeout(window._dbActionTimer);
+  try{
+    localStorage.setItem(DB_ACTION_NEXT_CHECK_KEY, String(Date.now() + delayMs));
+  }catch(e){}
+  window._dbActionTimer = setTimeout(() => {
+    checkAndEnsureDbWorkflowUpdate(true);
+  }, delayMs);
+}
+
+async function triggerDbWorkflowDispatch(baseApi, workflowId, headers){
+  try{
+    const dispUrl = baseApi + "/workflows/" + workflowId + "/dispatches";
+    const res = await fetch(dispUrl, {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, headers),
+      body: JSON.stringify({ ref: "main" })
+    });
+    return !!(res && (res.status === 204 || res.ok));
+  }catch(e){
+    return false;
+  }
+}
+
+async function checkAndEnsureDbWorkflowUpdate(forceCheck){
   let repo = "seby9279/seby";
   let token = "";
   try{
@@ -58,68 +85,93 @@ async function fetchLastSuccessfulDbActionUpdate(){
     if(cfg && cfg.token) token = cfg.token.trim();
   }catch(e){}
 
+  if(!forceCheck){
+    try{
+      const nextTs = Number(localStorage.getItem(DB_ACTION_NEXT_CHECK_KEY) || "0");
+      const cached = getCachedDbActionUpdateStr();
+      if(cached && nextTs > Date.now()){
+        appendDbActionUpdateToBadge();
+        scheduleNextDbActionCheck(nextTs - Date.now());
+        return cached;
+      }
+    }catch(e){}
+  }
+
   const headers = { "Accept": "application/vnd.github+json" };
   if(token) headers["Authorization"] = "Bearer " + token;
   const baseApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions";
 
   try{
     const wfRes = await fetch(baseApi + "/workflows?t=" + Date.now(), { headers, cache: "no-store" });
-    if(wfRes && wfRes.ok){
-      const wfData = await wfRes.json();
-      const workflows = wfData && Array.isArray(wfData.workflows) ? wfData.workflows : [];
-      const dbWf = workflows.find(w => {
-        const nm = String(w.name || "").toLowerCase();
-        const pt = String(w.path || "").toLowerCase();
-        if(nm.includes("pages") || pt.includes("pages")) return false;
-        return nm.includes("yahoo") || nm.includes("db") || nm.includes("update") || pt.includes(".github/workflows/");
-      });
-      if(dbWf && dbWf.id){
-        const rRes = await fetch(baseApi + "/workflows/" + dbWf.id + "/runs?status=success&per_page=1&t=" + Date.now(), { headers, cache: "no-store" });
-        if(rRes && rRes.ok){
-          const rData = await rRes.json();
-          const run = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs[0] : null;
-          if(run){
-            const rawIso = run.updated_at || run.run_started_at || run.created_at;
-            const formatted = formatActionTimestampRo(rawIso);
-            if(formatted){
-              window._lastDbActionUpdateStr = formatted;
-              try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
-              appendDbActionUpdateToBadge();
-              return formatted;
-            }
-          }
-        }
-      }
+    if(!wfRes || !wfRes.ok){
+      scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
+      return getCachedDbActionUpdateStr();
     }
 
-    const runsRes = await fetch(baseApi + "/runs?status=success&per_page=30&t=" + Date.now(), { headers, cache: "no-store" });
-    if(runsRes && runsRes.ok){
-      const data = await runsRes.json();
-      const runs = data && Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
-      const dbRun = runs.find(r => {
-        const wName = String(r.name || r.display_title || "").toLowerCase();
-        const wPath = String(r.path || "").toLowerCase();
-        if(wName.includes("pages") || wPath.includes("pages")) return false;
-        return wName.includes("yahoo") || wName.includes("db") || wName.includes("update") || wPath.includes(".github/workflows/");
-      });
-      if(dbRun){
-        const rawIso = dbRun.updated_at || dbRun.run_started_at || dbRun.created_at;
-        const formatted = formatActionTimestampRo(rawIso);
-        if(formatted){
-          window._lastDbActionUpdateStr = formatted;
-          try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
+    const wfData = await wfRes.json();
+    const workflows = wfData && Array.isArray(wfData.workflows) ? wfData.workflows : [];
+    const dbWf = workflows.find(w => {
+      const nm = String(w.name || "").toLowerCase();
+      const pt = String(w.path || "").toLowerCase();
+      if(nm.includes("pages") || pt.includes("pages")) return false;
+      return nm.includes("yahoo") || nm.includes("db") || nm.includes("update") || pt.includes(".github/workflows/");
+    });
+
+    if(!dbWf || !dbWf.id){
+      scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
+      return getCachedDbActionUpdateStr();
+    }
+
+    const rRes = await fetch(baseApi + "/workflows/" + dbWf.id + "/runs?per_page=5&t=" + Date.now(), { headers, cache: "no-store" });
+    if(!rRes || !rRes.ok){
+      scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
+      return getCachedDbActionUpdateStr();
+    }
+
+    const rData = await rRes.json();
+    const runs = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : [];
+    const latestRun = runs[0] || null;
+
+    if(latestRun && latestRun.status === "completed" && latestRun.conclusion === "success"){
+      const rawIso = latestRun.updated_at || latestRun.run_started_at || latestRun.created_at;
+      const formatted = formatActionTimestampRo(rawIso);
+      if(formatted){
+        window._lastDbActionUpdateStr = formatted;
+        try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
+        const badge = document.getElementById("statusBadge");
+        if(badge && badge.textContent.includes("DB Update:")){
+          badge.textContent = badge.textContent.replace(/• 🕒 DB Update:.*$/, "• 🕒 DB Update: " + formatted);
+        } else {
           appendDbActionUpdateToBadge();
-          return formatted;
         }
       }
+      scheduleNextDbActionCheck(DB_ACTION_OK_24H_MS);
+      return formatted;
     }
-  }catch(e){}
-  return getCachedDbActionUpdateStr();
+
+    if(latestRun && (latestRun.status === "in_progress" || latestRun.status === "queued" || latestRun.status === "waiting")){
+      scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
+      return getCachedDbActionUpdateStr();
+    }
+
+    if(token){
+      await triggerDbWorkflowDispatch(baseApi, dbWf.id, headers);
+    }
+    scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
+    return getCachedDbActionUpdateStr();
+  }catch(e){
+    scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
+    return getCachedDbActionUpdateStr();
+  }
+}
+
+async function fetchLastSuccessfulDbActionUpdate(){
+  return checkAndEnsureDbWorkflowUpdate(true);
 }
 
 setTimeout(() => {
   initBadgeActionUpdateObserver();
-  fetchLastSuccessfulDbActionUpdate();
+  checkAndEnsureDbWorkflowUpdate(false);
 }, 150);
 
 function getIntlList(){
@@ -931,7 +983,7 @@ async function runScreener(){
   renderScreenerTable();
   saveLastScreenerResults();
 
-  const updStr = await fetchLastSuccessfulDbActionUpdate();
+  const updStr = await checkAndEnsureDbWorkflowUpdate(true);
   const updSuffix = updStr ? (" • 🕒 DB Update: " + updStr) : "";
 
   st.scrScanning = false;
