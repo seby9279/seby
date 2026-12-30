@@ -9,11 +9,7 @@ function buildFavPatternKey(sym, sDoy, eDoy, cycle){
 }
 
 function getScreenerNotes(){
-  try{
-    return JSON.parse(localStorage.getItem(SCR_NOTES_LS_KEY) || "{}") || {};
-  }catch(e){
-    return {};
-  }
+  try{ return JSON.parse(localStorage.getItem(SCR_NOTES_LS_KEY) || "{}") || {}; }catch(e){ return {}; }
 }
 
 function getScreenerNoteForSym(sym){
@@ -25,20 +21,13 @@ function saveScreenerNoteForSym(sym, text){
   if(!sym) return;
   const notes = getScreenerNotes();
   const clean = String(text || "");
-  if(clean.trim()){
-    notes[sym] = clean;
-  } else {
-    delete notes[sym];
-  }
-  try{
-    localStorage.setItem(SCR_NOTES_LS_KEY, JSON.stringify(notes));
-  }catch(e){}
+  if(clean.trim()) notes[sym] = clean;
+  else delete notes[sym];
+  try{ localStorage.setItem(SCR_NOTES_LS_KEY, JSON.stringify(notes)); }catch(e){}
 
   if(typeof st !== "undefined" && st.sym === sym){
     const cmtInp = document.getElementById("chartFavCommentInp");
-    if(cmtInp && document.activeElement !== cmtInp){
-      cmtInp.value = clean;
-    }
+    if(cmtInp && document.activeElement !== cmtInp) cmtInp.value = clean;
   }
 }
 
@@ -47,9 +36,7 @@ function getScreenerFavorites(){
     const list = JSON.parse(localStorage.getItem(SCR_FAVS_LS_KEY) || "[]");
     if(!Array.isArray(list)) return [];
     return list.map(it => {
-      if(it && !it.favKey){
-        it.favKey = buildFavPatternKey(it.sym, it.sDoy, it.eDoy, it.cycle);
-      }
+      if(it && !it.favKey) it.favKey = buildFavPatternKey(it.sym, it.sDoy, it.eDoy, it.cycle);
       return it;
     });
   }catch(e){
@@ -58,9 +45,7 @@ function getScreenerFavorites(){
 }
 
 function saveScreenerFavorites(list){
-  try{
-    localStorage.setItem(SCR_FAVS_LS_KEY, JSON.stringify(list || []));
-  }catch(e){}
+  try{ localStorage.setItem(SCR_FAVS_LS_KEY, JSON.stringify(list || [])); }catch(e){}
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
 }
 
@@ -96,16 +81,13 @@ function toggleScreenerFavorite(sym, sDoy, eDoy, cycle){
   if(!row) return;
 
   const favKey = buildFavPatternKey(row.sym, row.sDoy, row.eDoy, row.cycle);
-  const patNote = (typeof getNoteForPattern === "function")
-    ? getNoteForPattern(row.sym, row.sDoy, row.eDoy, row.cycle)
-    : "";
+  const patNote = (typeof getNoteForPattern === "function") ? getNoteForPattern(row.sym, row.sDoy, row.eDoy, row.cycle) : "";
 
-  const copy = Object.assign({}, row, {
+  favs.unshift(Object.assign({}, row, {
     favKey,
     comment: patNote || row.comment || "",
     addedAt: Date.now()
-  });
-  favs.unshift(copy);
+  }));
   saveScreenerFavorites(favs);
   renderScreenerTable();
 }
@@ -208,7 +190,30 @@ function exportScreenerCSV(){
 }
 
 function openFromScreener(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
-  st.scrYrOffset = yrOffset || 0;
-  switchView("chart");
-  loadLive(sym, sDoy, eDoy, "long", yrsCount, cycle);
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("view", "chart");
+  url.searchParams.set("sym", sym);
+  if(sDoy !== undefined && sDoy !== null) url.searchParams.set("s", String(sDoy));
+  if(eDoy !== undefined && eDoy !== null) url.searchParams.set("e", String(eDoy));
+  url.searchParams.set("dir", "long");
+  if(yrsCount !== undefined && yrsCount !== null) url.searchParams.set("yrs", String(yrsCount));
+  if(cycle) url.searchParams.set("cyc", String(cycle));
+  if(yrOffset) url.searchParams.set("off", String(yrOffset));
+  window.open(url.toString(), "_blank");
 }
+
+(function optimizeChartTabStartup(){
+  const params = new URLSearchParams(window.location.search);
+  if(params.get("view") === "chart"){
+    window._skipAutoInitialScan = true;
+    const origRunScreener = window.runScreener;
+    if(typeof origRunScreener === "function"){
+      window.runScreener = function(forceRescan){
+        const cv = document.getElementById("chartView");
+        if(!forceRescan && cv && cv.style.display !== "none") return;
+        return origRunScreener.apply(this, arguments);
+      };
+    }
+  }
+})();
