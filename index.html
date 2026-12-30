@@ -36,7 +36,6 @@
     padding-left: 14px !important;
     padding-right: 14px !important;
   }
-
   #portfolioView table {
     table-layout: auto !important;
     width: 100% !important;
@@ -105,12 +104,26 @@ function checkAppAuth(){
   }
 }
 
+window.ensureEuDbLoaded = function(){
+  if(typeof EU600_PRELOADED_DB !== "undefined") return Promise.resolve(true);
+  if(window._euDbPromise) return window._euDbPromise;
+  window._euDbPromise = new Promise(resolve => {
+    const s = document.createElement("script");
+    s.src = "eu600_db.js?v=111";
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.body.appendChild(s);
+  });
+  return window._euDbPromise;
+};
+
 window.ensureIntlDbLoaded = function(){
   if(window._intlDbPromise) return window._intlDbPromise;
   window._intlDbPromise = new Promise(resolve => {
-    let left = 2;
+    const files = ["sp500_db.js?v=111", "intl_db.js?v=111"];
+    let left = files.length;
     const done = () => { left--; if(left <= 0) resolve(true); };
-    ["sp500_db.js?v=110", "intl_db.js?v=110"].forEach(src => {
+    files.forEach(src => {
       const s = document.createElement("script");
       s.src = src;
       s.onload = done;
@@ -122,65 +135,31 @@ window.ensureIntlDbLoaded = function(){
 };
 </script>
 
-<script src="sp500_a.js?v=110"></script>
-<script src="sp500_b.js?v=110"></script>
-<script src="eu600.js?v=110"></script>
-<script src="ftse_intl.js?v=110"></script>
-<script src="eu600_db.js?v=110"></script>
-<script src="profiles.js?v=110"></script>
-<script src="portfolio_data.js?v=110"></script>
+<script src="sp500_a.js?v=111"></script>
+<script src="sp500_b.js?v=111"></script>
+<script src="eu600.js?v=111"></script>
+<script src="ftse_intl.js?v=111"></script>
+<script src="profiles.js?v=111"></script>
+<script src="portfolio_data.js?v=111"></script>
 
-<script src="ui_chart.js?v=110"></script>
-<script src="ui_screener.js?v=110"></script>
-<script src="core.js?v=110"></script>
-<script src="chart_calc.js?v=110"></script>
-<script src="chart_svg.js?v=110"></script>
-<script src="chart_ui.js?v=110"></script>
-<script src="screener.js?v=110"></script>
-<script src="screener_tbl.js?v=110"></script>
-<script src="screener_io.js?v=110"></script>
-<script src="portfolio.js?v=110"></script>
-<script src="app.js?v=110"></script>
+<script src="ui_chart.js?v=111"></script>
+<script src="ui_screener.js?v=111"></script>
+<script src="core.js?v=111"></script>
+<script src="chart_calc.js?v=111"></script>
+<script src="chart_svg.js?v=111"></script>
+<script src="chart_ui.js?v=111"></script>
+<script src="screener.js?v=111"></script>
+<script src="screener_tbl.js?v=111"></script>
+<script src="screener_io.js?v=111"></script>
+<script src="portfolio.js?v=111"></script>
+<script src="app.js?v=111"></script>
 
 <script>
-(function(){
-  if(typeof window.renderScreenerTable === "function"){
-    const origRender = window.renderScreenerTable;
-    window.renderScreenerTable = function(){
-      if(typeof deduplicateScreenerResults === "function"){
-        deduplicateScreenerResults();
-      }
-      return origRender.apply(this, arguments);
-    };
-  }
-})();
-
 function bootSeasonaxApp(){
   if(window._appBooted) return;
   window._appBooted = true;
-
-  if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
-  if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
-  if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
-
-  const params = new URLSearchParams(window.location.search);
-  const qSym = params.get("sym");
-  const qView = params.get("view") || localStorage.getItem("seasonax_last_view_v1") || "screener";
-
-  if(qSym){
-    const s = params.get("s") ? parseInt(params.get("s"), 10) : undefined;
-    const e = params.get("e") ? parseInt(params.get("e"), 10) : undefined;
-    const dir = "long";
-    const yrs = params.get("yrs") ? parseInt(params.get("yrs"), 10) : undefined;
-    const cyc = params.get("cyc") || undefined;
-    switchView("chart");
-    loadLive(qSym, s, e, dir, yrs, cyc);
-  } else if(qView === "portfolio"){
-    switchView("portfolio");
-  } else if(qView === "chart"){
-    switchView("chart");
-  } else {
-    switchView("screener");
+  if(typeof startSeasonaxRouter === "function"){
+    startSeasonaxRouter();
   }
 }
 
@@ -197,7 +176,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=110").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=111").catch(() => {});
   });
 }
 </script>
