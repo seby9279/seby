@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798619569126,
+  "updatedAt": 1798620492677,
   "open": [
     {
       "id": "pos_1798619309196_455",
@@ -68,7 +68,9 @@ var SAVED_PORTFOLIO_DATA = {
       "eDoy": 66,
       "cycle": "mid",
       "yrsCount": 99
-    },
+    }
+  ],
+  "closed": [
     {
       "id": "pos_1798618680241_43",
       "sym": "HEXA-B.ST",
@@ -88,10 +90,13 @@ var SAVED_PORTFOLIO_DATA = {
       "sDoy": 363,
       "eDoy": 83,
       "cycle": "mid",
-      "yrsCount": 99
-    }
-  ],
-  "closed": [
+      "yrsCount": 99,
+      "exitDate": "2026-12-30",
+      "exitPriceEur": 101.99,
+      "retPct": 0.004804623420472337,
+      "pnlEur": 0.07206935130708504,
+      "reason": "End date"
+    },
     {
       "id": "pos_1798618591731_831",
       "sym": "MAERSK-B.CO",
