@@ -36,6 +36,14 @@ document.getElementById("root").innerHTML = `
   .btn:hover{border-color:var(--teal);color:var(--teal)}.btn.act{background:#e6f7f9;border-color:var(--teal);color:var(--teal)}
   .btn.teal-solid{background:var(--teal);border-color:var(--teal);color:#fff}
   .btn-shift-big{min-width:44px;min-height:34px;padding:6px 14px;font-size:15px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+  .btn-lock-big{padding:7px 15px;min-height:36px;font-size:13px;font-weight:800;border-radius:6px;display:none;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:all .15s;box-shadow:0 2px 6px rgba(15,23,42,.08)}
+  .btn-lock-big.android-visible{display:inline-flex}
+  .btn-lock-big.locked{background:#fee2e2;border:2px solid #ef4444;color:#991b1b}
+  .btn-lock-big.unlocked{background:#dcfce7;border:2px solid #16a34a;color:#166534}
+  .flt-bar.yrs-locked{opacity:.72;background:#f8fafc}
+  .flt-bar.yrs-locked .yr-list{pointer-events:none}
+  .flt-bar.yrs-locked .yr-act-lnk{pointer-events:none;opacity:.45}
+  .mchart.chart-locked{cursor:default;touch-action:pan-y pan-x}
   .cyc-strip{display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #d5dce6;border-radius:5px;padding:3px 9px;flex-wrap:wrap;max-width:100%}
   .cyc-strip-lbl{font-size:11px;font-weight:600;color:#334155}
   .cyc-strip select{border:1px solid #cbd5e1;background:#fff;border-radius:4px;padding:2px 6px;font-size:11.5px;font-weight:700;color:#0f172a;cursor:pointer;outline:none}
@@ -167,6 +175,7 @@ document.getElementById("root").innerHTML = `
     .cyc-opt{font-size:10.5px;padding:2px 4px}
     .ctrls .btn{padding:8px 10px;font-size:12px;flex:1 1 auto;text-align:center}
     .ctrls .btn-shift-big{min-width:54px;min-height:42px;padding:8px 16px;font-size:18px;font-weight:800;flex:1 1 45%}
+    .btn-lock-big.android-visible{padding:9px 16px;min-height:42px;font-size:14px;width:100%}
 
     .flt-bar{padding:7px 10px}
     .yr-list{max-height:64px;gap:4px 8px}
@@ -356,17 +365,18 @@ document.getElementById("root").innerHTML = `
       <div class="flt-grp"><b>2-year cycle:</b><span class="flt-lnk" onclick="filterCycle('even')">Even years</span><span class="flt-lnk" onclick="filterCycle('odd')">Odd years</span></div>
       <div class="flt-grp"><b>U.S. presidential elections:</b><span class="flt-lnk" data-cyc="all" onclick="selectChartElectionCycle('all')">All</span><span class="flt-lnk" data-cyc="elec" onclick="selectChartElectionCycle('elec')">Election years</span><span class="flt-lnk" data-cyc="post" onclick="selectChartElectionCycle('post')">Post-election years</span><span class="flt-lnk" data-cyc="mid" onclick="selectChartElectionCycle('mid')">Midterm years</span><span class="flt-lnk" data-cyc="pre" onclick="selectChartElectionCycle('pre')">Pre-election years</span></div>
     </div>
-    <div><b style="color:#334155">Select years to display (<span id="availCntLbl">0</span> ani disponibili):</b><span class="flt-lnk on" onclick="setAllYrs(true)">All</span><span class="flt-lnk" onclick="setAllYrs(false)">None</span><div class="yr-list" id="yrCheckboxes"></div></div>
+    <div><b style="color:#334155">Select years to display (<span id="availCntLbl">0</span> ani disponibili):</b><span class="flt-lnk yr-act-lnk on" onclick="setAllYrs(true)">All</span><span class="flt-lnk yr-act-lnk" onclick="setAllYrs(false)">None</span><div class="yr-list" id="yrCheckboxes"></div></div>
   </div>
   <div class="grid">
     <div class="lcol">
       <div class="card">
         <div class="ch">
           <span id="cSub">Seasonal trend (Real Daily Closes)</span>
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <span><i class="dot" style="background:#009bb0"></i><b style="color:#009bb0">Seasonax (Arith.)</b></span>
             <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#4f46e5;font-weight:700"><input type="checkbox" id="chkShow4yCurve" onchange="calc()" style="accent-color:#4f46e5;cursor:pointer"> <i class="dot" style="background:#4f46e5;margin-right:0"></i>4Y Alpha (Quant)</label>
             <span id="wLbl" style="color:var(--teal);font-weight:700">01 Jan – 31 Dec</span>
+            <button type="button" id="btnChartLock" class="btn-lock-big unlocked" onclick="toggleChartAndYearsLock()" title="Blochează/Deblochează graficul și lista de ani">🔓 Unlocked</button>
           </div>
         </div>
         <div class="mchart" id="mC"><div class="tip" id="tip"></div></div>
@@ -555,3 +565,68 @@ function selectChartElectionCycle(cyc){
   st.activeChartCycle = cyc;
   applyChartSelectionFromControls();
 }
+
+const CHART_LOCK_LS_KEY = "seasonax_chart_lock_v1";
+
+function isAndroidDevice(){
+  try{
+    return /Android/i.test(navigator.userAgent || "");
+  }catch(e){
+    return false;
+  }
+}
+
+function isChartAndYearsLocked(){
+  if(!isAndroidDevice()) return false;
+  if(typeof st !== "undefined" && st.chartLocked !== undefined){
+    return !!st.chartLocked;
+  }
+  try{
+    return localStorage.getItem(CHART_LOCK_LS_KEY) === "1";
+  }catch(e){
+    return false;
+  }
+}
+
+function applyChartAndYearsLockState(){
+  const onAndroid = isAndroidDevice();
+  const locked = onAndroid && isChartAndYearsLocked();
+  if(typeof st !== "undefined") st.chartLocked = locked;
+
+  const btn = document.getElementById("btnChartLock");
+  if(btn){
+    if(!onAndroid){
+      btn.style.display = "none";
+      btn.classList.remove("android-visible");
+    } else {
+      btn.style.display = "";
+      btn.className = "btn-lock-big android-visible " + (locked ? "locked" : "unlocked");
+      btn.innerHTML = locked ? "🔒 Locked (Grafic + Ani)" : "🔓 Unlocked (Grafic + Ani)";
+      btn.title = locked
+        ? "Blocat: atingerea graficului și a anilor este dezactivată la scroll. Apasă pentru a debloca."
+        : "Deblocat: poți selecta pe grafic și bifa ani. Apasă pentru a bloca la scroll.";
+    }
+  }
+
+  const mC = document.getElementById("mC");
+  if(mC) mC.classList.toggle("chart-locked", locked);
+
+  const fltBar = document.getElementById("fltBar");
+  if(fltBar) fltBar.classList.toggle("yrs-locked", locked);
+
+  document.querySelectorAll("#yrCheckboxes input[type='checkbox']").forEach(chk => {
+    chk.disabled = locked;
+  });
+}
+
+function toggleChartAndYearsLock(){
+  if(!isAndroidDevice()) return;
+  const next = !isChartAndYearsLocked();
+  if(typeof st !== "undefined") st.chartLocked = next;
+  try{
+    localStorage.setItem(CHART_LOCK_LS_KEY, next ? "1" : "0");
+  }catch(e){}
+  applyChartAndYearsLockState();
+}
+
+setTimeout(applyChartAndYearsLockState, 50);
