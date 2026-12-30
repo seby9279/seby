@@ -26,9 +26,11 @@ jobs:
       - name: Fetch S&P 500, STOXX Europe 600 & FTSE All-World historical data
         run: |
           python - << 'EOF'
-          import re, json, time, math
+          import os, re, json, time, math
           import yfinance as yf
           import pandas as pd
+
+          os.makedirs("db", exist_ok=True)
 
           def extract_symbols_from_js(filenames):
               syms = []
@@ -161,7 +163,13 @@ jobs:
                   f.write(f"var {var_name} = ")
                   json.dump(db, f, separators=(",", ":"))
                   f.write(";\n")
-              print(f"Saved {out_filename} with {len(db)} instruments.")
+
+              for sym_key, sym_val in db.items():
+                  safe_fn = sym_key.replace("/", "_")
+                  with open(f"db/{safe_fn}.json", "w", encoding="utf-8") as sf:
+                      json.dump(sym_val, sf, separators=(",", ":"))
+
+              print(f"Saved {out_filename} with {len(db)} instruments + individual JSONs.")
 
           sp_syms = extract_symbols_from_js(["sp500_a.js", "sp500_b.js"])
           eu_syms = extract_symbols_from_js(["eu600.js"])
@@ -177,6 +185,6 @@ jobs:
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
           git pull --rebase origin main || true
-          git add sp500_db.js eu600_db.js intl_db.js
+          git add sp500_db.js eu600_db.js intl_db.js db/
           git diff --staged --quiet || git commit -m "Auto-update daily historical market databases"
           git push
