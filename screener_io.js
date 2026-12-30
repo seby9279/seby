@@ -1,142 +1,214 @@
-const SCR_PROFILES_LS_KEY = "seasonax_scr_profiles_v1";
+const SCR_NOTES_LS_KEY = "seasonax_scr_notes_v1";
+const SCR_FAVS_LS_KEY  = "seasonax_scr_favorites_v1";
 
-function getAllScreenerProfiles(){
-  let merged = {};
-  if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object"){
-    Object.keys(SAVED_SCREENER_PROFILES).forEach(k => {
-      if(k !== "__STICKY_FILTERS__") merged[k] = SAVED_SCREENER_PROFILES[k];
-    });
+function buildFavPatternKey(sym, sDoy, eDoy, cycle){
+  if(typeof getPatternStorageKey === "function"){
+    return getPatternStorageKey(sym, sDoy, eDoy, cycle);
+  }
+  return String(sym || "").trim() + "_" + Number(sDoy || 0) + "_" + Number(eDoy || 0) + "_" + String(cycle || "all");
+}
+
+function getScreenerNotes(){
+  try{
+    return JSON.parse(localStorage.getItem(SCR_NOTES_LS_KEY) || "{}") || {};
+  }catch(e){
+    return {};
+  }
+}
+
+function getScreenerNoteForSym(sym){
+  const notes = getScreenerNotes();
+  return notes[sym] || "";
+}
+
+function saveScreenerNoteForSym(sym, text){
+  if(!sym) return;
+  const notes = getScreenerNotes();
+  const clean = String(text || "");
+  if(clean.trim()){
+    notes[sym] = clean;
+  } else {
+    delete notes[sym];
   }
   try{
-    const local = JSON.parse(localStorage.getItem(SCR_PROFILES_LS_KEY) || "null");
-    if(local && typeof local === "object"){
-      Object.keys(local).forEach(k => {
-        if(k !== "__STICKY_FILTERS__") merged[k] = local[k];
-      });
+    localStorage.setItem(SCR_NOTES_LS_KEY, JSON.stringify(notes));
+  }catch(e){}
+
+  if(typeof st !== "undefined" && st.sym === sym){
+    const cmtInp = document.getElementById("chartFavCommentInp");
+    if(cmtInp && document.activeElement !== cmtInp){
+      cmtInp.value = clean;
     }
-  }catch(e){}
-  return merged;
-}
-
-function populateScreenerProfileDropdown(selectedName){
-  const sel = document.getElementById("scrProfileSel");
-  if(!sel) return;
-  const profiles = getAllScreenerProfiles();
-  const names = Object.keys(profiles).sort((a, b) => a.localeCompare(b));
-  sel.innerHTML = `<option value="">-- Alege profil --</option>` +
-    names.map(n => `<option value="${n.replace(/"/g, "&quot;")}" ${n === selectedName ? "selected" : ""}>${n}</option>`).join("");
-}
-
-function applyScreenerProfile(name){
-  if(!name) return;
-  const profiles = getAllScreenerProfiles();
-  const p = profiles[name];
-  if(!p || typeof p !== "object") return;
-  if(typeof applyScreenerStickyObject === "function"){
-    applyScreenerStickyObject(p);
-  }
-  const curDate = document.getElementById("scrStartDate")?.value;
-  if(curDate && typeof syncScreenerCycleWithDate === "function") syncScreenerCycleWithDate(curDate);
-  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
-  if(typeof renderScreenerTable === "function") renderScreenerTable();
-  if(typeof runScreener === "function") runScreener(false);
-}
-
-async function saveCurrentProfile(){
-  const curSel = document.getElementById("scrProfileSel")?.value || "";
-  const name = prompt("Numele profilului de Screener:", curSel || "Strategia Mea");
-  if(!name || !name.trim()) return;
-  const cleanName = name.trim();
-
-  const payload = (typeof collectScreenerStickyPayload === "function") ? collectScreenerStickyPayload() : {};
-  const profiles = getAllScreenerProfiles();
-  profiles[cleanName] = payload;
-
-  try{
-    localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(profiles));
-  }catch(e){}
-  populateScreenerProfileDropdown(cleanName);
-
-  if(typeof getScrGithubCfg === "function" && getScrGithubCfg()){
-    await pushProfilesToGithub(profiles);
   }
 }
 
-async function deleteCurrentProfile(){
-  const sel = document.getElementById("scrProfileSel");
-  const name = sel ? sel.value : "";
-  if(!name){ alert("Selectează mai întâi un profil din listă."); return; }
-  if(!confirm(`Ștergi profilul "${name}"?`)) return;
-
-  const profiles = getAllScreenerProfiles();
-  delete profiles[name];
+function getScreenerFavorites(){
   try{
-    localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(profiles));
-  }catch(e){}
-  populateScreenerProfileDropdown("");
-
-  if(typeof getScrGithubCfg === "function" && getScrGithubCfg()){
-    await pushProfilesToGithub(profiles);
-  }
-}
-
-async function pushProfilesToGithub(profilesOnly){
-  const cfg = (typeof getScrGithubCfg === "function") ? getScrGithubCfg() : null;
-  if(!cfg || !cfg.repo || !cfg.token) return false;
-  try{
-    const apiUrl = "https://github.com" + cfg.repo + "/contents/profiles.js";
-    const headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" };
-    let sha = null;
-    let fullObj = Object.assign({}, profilesOnly);
-
-    const getRes = await fetch(apiUrl + "?t=" + Date.now(), { headers });
-    if(getRes.ok){
-      const j = await getRes.json();
-      sha = j.sha;
-      if(j.content){
-        const bin = atob(j.content.replace(/\s+/g, ""));
-        const bytes = new Uint8Array(bin.length);
-        for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const decoded = new TextDecoder().decode(bytes);
-        const eqIdx = decoded.indexOf("=");
-        if(eqIdx !== -1){
-          let jsStr = decoded.slice(eqIdx + 1).trim();
-          if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
-          const parsed = JSON.parse(jsStr);
-          if(parsed && parsed.__STICKY_FILTERS__) fullObj.__STICKY_FILTERS__ = parsed.__STICKY_FILTERS__;
-        }
+    const list = JSON.parse(localStorage.getItem(SCR_FAVS_LS_KEY) || "[]");
+    if(!Array.isArray(list)) return [];
+    return list.map(it => {
+      if(it && !it.favKey){
+        it.favKey = buildFavPatternKey(it.sym, it.sDoy, it.eDoy, it.cycle);
       }
-    }
-
-    const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(fullObj, null, 2) + ";\n";
-    const bytesOut = new TextEncoder().encode(fileTxt);
-    let binOut = "";
-    for(let i = 0; i < bytesOut.length; i++) binOut += String.fromCharCode(bytesOut[i]);
-
-    const putRes = await fetch(apiUrl, {
-      method: "PUT",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: "Update screener profiles",
-        content: btoa(binOut),
-        ...(sha ? { sha } : {})
-      })
+      return it;
     });
-    if(putRes.ok){
-      window.SAVED_SCREENER_PROFILES = fullObj;
-      return true;
-    }
-  }catch(e){}
-  return false;
-}
-
-async function syncProfilesFromGithub(){
-  if(typeof pullScreenerStickyFromGithub === "function"){
-    await pullScreenerStickyFromGithub(false);
+  }catch(e){
+    return [];
   }
-  populateScreenerProfileDropdown(document.getElementById("scrProfileSel")?.value || "");
 }
 
-(function(){
-  populateScreenerProfileDropdown("");
-})();
+function saveScreenerFavorites(list){
+  try{
+    localStorage.setItem(SCR_FAVS_LS_KEY, JSON.stringify(list || []));
+  }catch(e){}
+  if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
+}
+
+function toggleScreenerFavorite(sym, sDoy, eDoy, cycle){
+  const favs = getScreenerFavorites();
+  const hasExplicitWindow = (sDoy !== undefined && sDoy !== null);
+
+  let idx = -1;
+  if(hasExplicitWindow){
+    const targetKey = buildFavPatternKey(sym, sDoy, eDoy, cycle);
+    idx = favs.findIndex(f => f && (f.favKey === targetKey || buildFavPatternKey(f.sym, f.sDoy, f.eDoy, f.cycle) === targetKey));
+  } else {
+    const row = (st.scrResults || []).find(r => r.sym === sym);
+    if(row){
+      const targetKey = buildFavPatternKey(row.sym, row.sDoy, row.eDoy, row.cycle);
+      idx = favs.findIndex(f => f && (f.favKey === targetKey || buildFavPatternKey(f.sym, f.sDoy, f.eDoy, f.cycle) === targetKey));
+    } else {
+      idx = favs.findIndex(f => f && f.sym === sym);
+    }
+  }
+
+  if(idx !== -1){
+    favs.splice(idx, 1);
+    saveScreenerFavorites(favs);
+    renderScreenerTable();
+    return;
+  }
+
+  const row = (st.scrResults || []).find(r =>
+    r.sym === sym &&
+    (!hasExplicitWindow || (Number(r.sDoy) === Number(sDoy) && Number(r.eDoy) === Number(eDoy)))
+  ) || (st.scrResults || []).find(r => r.sym === sym);
+  if(!row) return;
+
+  const favKey = buildFavPatternKey(row.sym, row.sDoy, row.eDoy, row.cycle);
+  const patNote = (typeof getNoteForPattern === "function")
+    ? getNoteForPattern(row.sym, row.sDoy, row.eDoy, row.cycle)
+    : "";
+
+  const copy = Object.assign({}, row, {
+    favKey,
+    comment: patNote || row.comment || "",
+    addedAt: Date.now()
+  });
+  favs.unshift(copy);
+  saveScreenerFavorites(favs);
+  renderScreenerTable();
+}
+
+function removeFromScreenerFavorites(symOrFavKey, sDoy, eDoy, cycle){
+  let favs = getScreenerFavorites();
+  if(sDoy !== undefined && sDoy !== null){
+    const targetKey = buildFavPatternKey(symOrFavKey, sDoy, eDoy, cycle);
+    favs = favs.filter(f => f && f.favKey !== targetKey && buildFavPatternKey(f.sym, f.sDoy, f.eDoy, f.cycle) !== targetKey);
+  } else if(String(symOrFavKey).includes("_")){
+    favs = favs.filter(f => f && f.favKey !== symOrFavKey);
+  } else {
+    const idx = favs.findIndex(f => f && f.sym === symOrFavKey);
+    if(idx !== -1) favs.splice(idx, 1);
+  }
+  saveScreenerFavorites(favs);
+  renderScreenerTable();
+}
+
+function clearAllScreenerFavorites(){
+  if(!confirm("Sigur vrei să golești toată lista de favorite?")) return;
+  saveScreenerFavorites([]);
+  renderScreenerTable();
+}
+
+function updateFavoriteComment(symOrFavKey, text, sDoy, eDoy, cycle){
+  const favs = getScreenerFavorites();
+  const clean = String(text || "");
+  let targetItem = null;
+
+  if(sDoy !== undefined && sDoy !== null){
+    const targetKey = buildFavPatternKey(symOrFavKey, sDoy, eDoy, cycle);
+    targetItem = favs.find(f => f && (f.favKey === targetKey || buildFavPatternKey(f.sym, f.sDoy, f.eDoy, f.cycle) === targetKey));
+  } else if(String(symOrFavKey).includes("_")){
+    targetItem = favs.find(f => f && f.favKey === symOrFavKey);
+  } else {
+    targetItem = favs.find(f => f && f.sym === symOrFavKey);
+  }
+
+  if(targetItem){
+    targetItem.comment = clean;
+    saveScreenerFavorites(favs);
+    if(typeof saveNoteForPattern === "function"){
+      saveNoteForPattern(targetItem.sym, targetItem.sDoy, targetItem.eDoy, targetItem.cycle, clean);
+    }
+    if(typeof st !== "undefined" && st.sym === targetItem.sym && typeof updateChartFavButtonUI === "function"){
+      updateChartFavButtonUI();
+    }
+  }
+}
+
+function exportScreenerCSV(){
+  const rows = getFilteredScreenerRows();
+  if(!rows.length){ alert("Nu există rezultate de exportat."); return; }
+  const hdr = [
+    "Symbol","Company","Sector","Dir","Start","End","Days","Months",
+    "Avg Return %","Annualized %","Win %","Wins","Total",
+    "4Y Quant Target %","Combined Target %",
+    "Price Today USD","Price Today EUR","Target Price USD","Target Price EUR",
+    "Avg Drop %","Worst Drop %","4Y Vol Factor","Real Odds %","4Y Hit %",
+    "Comment"
+  ];
+  const lines = [hdr.join(",")];
+  rows.forEach(r => {
+    const rawCmt = (typeof getNoteForPattern === "function" ? getNoteForPattern(r.sym, r.sDoy, r.eDoy, r.cycle) : "") || r.comment || "";
+    const cmt = rawCmt.replace(/"/g, '""');
+    lines.push([
+      r.sym,
+      '"' + (r.name || "").replace(/"/g,'""') + '"',
+      '"' + (r.sec || "") + '"',
+      r.dir.toUpperCase(),
+      r.sStr,
+      r.eStr,
+      r.days,
+      (r.months || (r.days/30.4375)).toFixed(1),
+      r.avgRet.toFixed(2),
+      r.annRet.toFixed(2),
+      r.winPct.toFixed(1),
+      r.wins,
+      r.cnt,
+      (r.quantRet !== undefined ? r.quantRet : r.avgRet).toFixed(2),
+      (r.avgTarget !== undefined ? r.avgTarget : r.avgRet).toFixed(2),
+      (r.lastPriceUsd || 0).toFixed(2),
+      (r.lastPriceEur || 0).toFixed(2),
+      (r.targetPriceUsd || 0).toFixed(2),
+      (r.targetPriceEur || 0).toFixed(2),
+      (r.avgDropPct || 0).toFixed(2),
+      (r.worstDropPct || 0).toFixed(2),
+      (r.volFactor || 1).toFixed(2),
+      (r.rOdds !== undefined ? r.rOdds : r.winPct).toFixed(1),
+      (r.qHitRate !== undefined ? r.qHitRate : r.winPct).toFixed(1),
+      '"' + cmt + '"'
+    ].join(","));
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "seasonax_4y_screener_" + (document.getElementById("scrStartDate")?.value || "scan") + ".csv";
+  a.click();
+}
+
+function openFromScreener(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
+  st.scrYrOffset = yrOffset || 0;
+  switchView("chart");
+  loadLive(sym, sDoy, eDoy, "long", yrsCount, cycle);
+}
