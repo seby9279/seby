@@ -9,41 +9,36 @@ let pfCloudPushTimer = null;
 
 function normalizePortfolioObj(raw){
   if(!raw || typeof raw !== "object") return null;
-  const pos = Array.isArray(raw.positions) ? raw.positions : (Array.isArray(raw.items) ? raw.items : []);
-  const hist = Array.isArray(raw.history) ? raw.history : (Array.isArray(raw.closed) ? raw.closed : []);
+  if(Array.isArray(raw)){
+    return { updatedAt: 0, totalCapitalEur: 50000, maxAllocPct: 5, positions: raw, history: [] };
+  }
+  const pos = Array.isArray(raw.positions) ? raw.positions
+    : (Array.isArray(raw.activePositions) ? raw.activePositions
+    : (Array.isArray(raw.openPositions) ? raw.openPositions
+    : (Array.isArray(raw.items) ? raw.items : [])));
+  const hist = Array.isArray(raw.history) ? raw.history
+    : (Array.isArray(raw.closedPositions) ? raw.closedPositions
+    : (Array.isArray(raw.closed) ? raw.closed : []));
   return {
     updatedAt: Number(raw.updatedAt) || 0,
-    totalCapitalEur: Number(raw.totalCapitalEur || raw.budgetEur || raw.capitalEur) || 50000,
-    maxAllocPct: Number(raw.maxAllocPct || raw.allocPct) || 5,
+    totalCapitalEur: Number(raw.totalCapitalEur || raw.totalCapital || raw.budgetEur || raw.capitalEur) || 50000,
+    maxAllocPct: Number(raw.maxAllocPct || raw.allocPct || raw.positionPct) || 5,
     positions: pos,
     history: hist
   };
 }
 
-function getRemotePortfolioFromProfiles(){
+function getGlobalPortfolioVars(){
+  const list = [];
+  try{ if(typeof DEFAULT_PORTFOLIO_DATA !== "undefined") list.push(normalizePortfolioObj(DEFAULT_PORTFOLIO_DATA)); }catch(e){}
+  try{ if(typeof PORTFOLIO_DATA !== "undefined") list.push(normalizePortfolioObj(PORTFOLIO_DATA)); }catch(e){}
+  try{ if(typeof SAVED_PORTFOLIO !== "undefined") list.push(normalizePortfolioObj(SAVED_PORTFOLIO)); }catch(e){}
   try{
     if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object"){
-      return normalizePortfolioObj(SAVED_SCREENER_PROFILES.__PORTFOLIO__ || SAVED_SCREENER_PROFILES.__PORTFOLIO_DATA__);
+      list.push(normalizePortfolioObj(SAVED_SCREENER_PROFILES.__PORTFOLIO__ || SAVED_SCREENER_PROFILES.__PORTFOLIO_DATA__));
     }
   }catch(e){}
-  return null;
-}
-
-function getDefaultPortfolioState(){
-  const fromProf = getRemotePortfolioFromProfiles();
-  if(fromProf && (fromProf.positions.length > 0 || fromProf.history.length > 0 || fromProf.updatedAt > 0)){
-    return fromProf;
-  }
-  const base = (typeof DEFAULT_PORTFOLIO_DATA !== "undefined" && DEFAULT_PORTFOLIO_DATA)
-    ? normalizePortfolioObj(DEFAULT_PORTFOLIO_DATA)
-    : null;
-  return base || {
-    updatedAt: 0,
-    totalCapitalEur: 50000,
-    maxAllocPct: 5,
-    positions: [],
-    history: []
-  };
+  return list.filter(Boolean);
 }
 
 function loadPortfolioState(){
@@ -55,10 +50,7 @@ function loadPortfolioState(){
       if(norm) candidates.push(norm);
     }catch(e){}
   });
-  const fromProf = getRemotePortfolioFromProfiles();
-  if(fromProf) candidates.push(fromProf);
-  const def = getDefaultPortfolioState();
-  if(def) candidates.push(def);
+  candidates.push(...getGlobalPortfolioVars());
 
   const nonEmpty = candidates.filter(c => c.positions.length > 0 || c.history.length > 0);
   if(nonEmpty.length > 0){
@@ -82,40 +74,54 @@ function getPfGithubCfg(){
   return null;
 }
 
+function parseJsAssignedJson(decoded){
+  if(!decoded) return null;
+  const eqIdx = decoded.indexOf("=");
+  if(eqIdx === -1) return null;
+  let jsStr = decoded.slice(eqIdx + 1).trim();
+  if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
+  try{ return JSON.parse(jsStr); }catch(e){ return null; }
+}
+
+async function fetchGithubJsFile(repo, token, fileName){
+  let decoded = null;
+  if(token){
+    const res = await fetch(PF_GH_API + repo + "/contents/" + fileName + "?t=" + Date.now(), {
+      cache: "no-store",
+      headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" }
+    }).catch(() => null);
+    if(res && res.ok){
+      const j = await res.json();
+      if(j && j.content){
+        const bin = atob(j.content.replace(/\s+/g, ""));
+        const bytes = new Uint8Array(bin.length);
+        for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        decoded = new TextDecoder().decode(bytes);
+      }
+    }
+  }
+  if(!decoded){
+    const rawRes = await fetch(PF_GH_RAW + repo + "/main/" + fileName + "?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
+    if(rawRes && rawRes.ok) decoded = await rawRes.text();
+  }
+  return parseJsAssignedJson(decoded);
+}
+
 async function pushPortfolioToGithub(pf){
   const cfg = getPfGithubCfg();
   if(!cfg || !cfg.repo || !cfg.token) return false;
   try{
-    const apiUrl = PF_GH_API + cfg.repo + "/contents/profiles.js";
+    const apiUrl = PF_GH_API + cfg.repo + "/contents/portfolio_data.js";
     const headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" };
 
     for(let attempt = 0; attempt < 2; attempt++){
       let sha = null;
-      let profilesObj = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object")
-        ? Object.assign({}, SAVED_SCREENER_PROFILES)
-        : {};
-
       const getRes = await fetch(apiUrl + "?t=" + Date.now() + "_" + attempt, { headers, cache: "no-store" });
       if(getRes.ok){
         const j = await getRes.json();
         sha = j.sha;
-        if(j.content){
-          const bin = atob(j.content.replace(/\s+/g, ""));
-          const bytes = new Uint8Array(bin.length);
-          for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          const decoded = new TextDecoder().decode(bytes);
-          const eqIdx = decoded.indexOf("=");
-          if(eqIdx !== -1){
-            let jsStr = decoded.slice(eqIdx + 1).trim();
-            if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
-            const parsed = JSON.parse(jsStr);
-            if(parsed && typeof parsed === "object") profilesObj = parsed;
-          }
-        }
       }
-
-      profilesObj.__PORTFOLIO__ = pf;
-      const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(profilesObj, null, 2) + ";\n";
+      const fileTxt = "var DEFAULT_PORTFOLIO_DATA = " + JSON.stringify(pf, null, 2) + ";\n";
       const bytesOut = new TextEncoder().encode(fileTxt);
       let binOut = "";
       for(let i = 0; i < bytesOut.length; i++) binOut += String.fromCharCode(bytesOut[i]);
@@ -131,7 +137,7 @@ async function pushPortfolioToGithub(pf){
         })
       });
       if(putRes.ok){
-        window.SAVED_SCREENER_PROFILES = profilesObj;
+        window.DEFAULT_PORTFOLIO_DATA = pf;
         return true;
       }
     }
@@ -141,46 +147,31 @@ async function pushPortfolioToGithub(pf){
 
 async function pullPortfolioFromGithub(forceRender){
   const cfg = getPfGithubCfg();
-  let remotePf = getRemotePortfolioFromProfiles();
+  const candidates = [...getGlobalPortfolioVars()];
 
   if(cfg && cfg.repo){
-    try{
-      let decoded = null;
-      if(cfg.token){
-        const res = await fetch(PF_GH_API + cfg.repo + "/contents/profiles.js?t=" + Date.now(), {
-          cache: "no-store",
-          headers: { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" }
-        }).catch(() => null);
-        if(res && res.ok){
-          const j = await res.json();
-          if(j && j.content){
-            const bin = atob(j.content.replace(/\s+/g, ""));
-            const bytes = new Uint8Array(bin.length);
-            for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            decoded = new TextDecoder().decode(bytes);
-          }
-        }
-      }
-      if(!decoded){
-        const rawRes = await fetch(PF_GH_RAW + cfg.repo + "/main/profiles.js?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
-        if(rawRes && rawRes.ok) decoded = await rawRes.text();
-      }
-      if(decoded){
-        const eqIdx = decoded.indexOf("=");
-        if(eqIdx !== -1){
-          let jsStr = decoded.slice(eqIdx + 1).trim();
-          if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
-          const parsed = JSON.parse(jsStr);
-          if(parsed && typeof parsed === "object"){
-            window.SAVED_SCREENER_PROFILES = parsed;
-            remotePf = normalizePortfolioObj(parsed.__PORTFOLIO__ || parsed.__PORTFOLIO_DATA__);
-          }
-        }
-      }
-    }catch(e){}
+    const [pfFileObj, profFileObj] = await Promise.all([
+      fetchGithubJsFile(cfg.repo, cfg.token, "portfolio_data.js"),
+      fetchGithubJsFile(cfg.repo, cfg.token, "profiles.js")
+    ]);
+    if(pfFileObj){
+      window.DEFAULT_PORTFOLIO_DATA = pfFileObj;
+      const norm = normalizePortfolioObj(pfFileObj);
+      if(norm) candidates.push(norm);
+    }
+    if(profFileObj && typeof profFileObj === "object"){
+      window.SAVED_SCREENER_PROFILES = profFileObj;
+      const normP = normalizePortfolioObj(profFileObj.__PORTFOLIO__ || profFileObj.__PORTFOLIO_DATA__);
+      if(normP) candidates.push(normP);
+    }
   }
 
-  if(!remotePf || typeof remotePf !== "object") return false;
+  const nonEmpty = candidates.filter(c => c.positions.length > 0 || c.history.length > 0);
+  const remotePf = nonEmpty.length > 0
+    ? nonEmpty.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]
+    : (candidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null);
+
+  if(!remotePf) return false;
 
   const localPf = loadPortfolioState();
   const localTs = Number(localStorage.getItem(PORTFOLIO_TS_KEY) || localPf.updatedAt || 0);
@@ -608,5 +599,5 @@ function renderPortfolioView(){
 
 setTimeout(() => {
   updatePortfolioTabBadge();
-  pullPortfolioFromGithub(false);
-}, 200);
+  pullPortfolioFromGithub(true);
+}, 100);
