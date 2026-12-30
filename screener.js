@@ -507,7 +507,7 @@ function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
 
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const totalYrs = allTrades.length;
-  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, qHitRate: 0, qHitHits: 0, combHits: 0, hitTotal: 0 };
+  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, sxHitHits: 0, qHitRate: 0, qHitHits: 0, combHits: 0, hitTotal: 0 };
   const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);
   const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
   let wSumTotal = 0, wPos = 0, winCnt = 0;
@@ -539,20 +539,17 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   return {
     quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs,
     sxHitRate: evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0,
+    sxHitHits: hitCountSx,
     qHitRate: evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0,
     qHitHits: hitCount4y, combHits: hitCountComb, hitTotal: evalCount
   };
 }
 
-function getSelectedYearsWindow(allYrs, yrsCount, cycle, wrapsYear){
-  let sorted = [...allYrs];
-  if(wrapsYear && sorted.length > 1 && !sorted.includes(sorted[sorted.length - 1] + 1)){
-    sorted = sorted.slice(0, -1);
-  }
-  let sliceYrs = sorted;
-  if(yrsCount && yrsCount < 90 && sorted.length > 0){
-    const minYr = sorted[sorted.length - 1] - yrsCount + 1;
-    sliceYrs = sorted.filter(y => y >= minYr);
+function getSelectedYearsWindow(allYrs, yrsCount, cycle){
+  let sliceYrs = [...allYrs];
+  if(yrsCount && yrsCount < 90 && sliceYrs.length > 0){
+    const minYr = sliceYrs[sliceYrs.length - 1] - yrsCount + 1;
+    sliceYrs = sliceYrs.filter(y => y >= minYr);
   }
   if(cycle && cycle !== "all"){
     sliceYrs = sliceYrs.filter(y => matchesElectionCycle(y, cycle));
@@ -577,7 +574,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     for(let dur = minD; dur <= maxD; dur++){
       const eDoy = (sDoy + dur) % 365;
       const wrapsYear = eDoy < sDoy;
-      const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle, wrapsYear);
+      const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
       if(sliceYrs.length < 2) continue;
 
       let sum = 0, wins = 0, cnt = 0;
@@ -641,7 +638,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     cnt: bestTrades.length, dir: "long", yrsCount, cycle, yrOffset: 0, refDate: refDateStr || "",
     quantRet: alpha.quantRet, avgTarget, worstDropPct, avgDropPct,
     targetPriceUsd: targetUsd, targetPriceEur: targetUsd * rate, lastPriceUsd, lastPriceEur: lastPriceUsd * rate,
-    volFactor: alpha.volFactor, rOdds: alpha.rOdds, sxHitRate: alpha.sxHitRate, qHitRate: alpha.qHitRate,
+    volFactor: alpha.volFactor, rOdds: alpha.rOdds, sxHitRate: alpha.sxHitRate, sxHitHits: alpha.sxHitHits, qHitRate: alpha.qHitRate,
     qHitHits: alpha.qHitHits, combHits: alpha.combHits, qHitTotal: alpha.hitTotal, cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
   };
 }
