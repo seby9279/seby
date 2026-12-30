@@ -1,5 +1,77 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
+var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v1";
+
+function formatActionTimestampRo(isoStr){
+  if(!isoStr) return "";
+  const dt = new Date(isoStr);
+  if(isNaN(dt.getTime())) return "";
+  const dd = String(dt.getDate()).padStart(2, "0");
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const yyyy = dt.getFullYear();
+  const hh = String(dt.getHours()).padStart(2, "0");
+  const min = String(dt.getMinutes()).padStart(2, "0");
+  return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
+}
+
+function getCachedDbActionUpdateStr(){
+  if(window._lastDbActionUpdateStr) return window._lastDbActionUpdateStr;
+  try{
+    const saved = localStorage.getItem(LAST_DB_ACTION_UPDATE_KEY);
+    if(saved){
+      window._lastDbActionUpdateStr = saved;
+      return saved;
+    }
+  }catch(e){}
+  return "";
+}
+
+async function fetchLastSuccessfulDbActionUpdate(){
+  let repo = "seby9279/seby";
+  let token = "";
+  try{
+    const cfg = JSON.parse(localStorage.getItem("seasonax_4y_gh_cfg_v1") || "null");
+    if(cfg && cfg.repo) repo = cfg.repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, "");
+    if(cfg && cfg.token) token = cfg.token.trim();
+  }catch(e){}
+
+  try{
+    const apiUrl = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions/runs?status=success&per_page=1&t=" + Date.now();
+    const headers = { "Accept": "application/vnd.github+json" };
+    if(token) headers["Authorization"] = "Bearer " + token;
+
+    const res = await fetch(apiUrl, { headers, cache: "no-store" });
+    if(res && res.ok){
+      const data = await res.json();
+      const run = data && Array.isArray(data.workflow_runs) ? data.workflow_runs[0] : null;
+      const rawIso = run ? (run.updated_at || run.run_started_at || run.created_at) : "";
+      const formatted = formatActionTimestampRo(rawIso);
+      if(formatted){
+        window._lastDbActionUpdateStr = formatted;
+        try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
+        appendDbActionUpdateToBadge();
+        return formatted;
+      }
+    }
+  }catch(e){}
+  return getCachedDbActionUpdateStr();
+}
+
+function appendDbActionUpdateToBadge(){
+  const badge = document.getElementById("statusBadge");
+  const updStr = getCachedDbActionUpdateStr();
+  if(!badge || !updStr) return;
+  const curTxt = badge.textContent || "";
+  if(curTxt.includes("DB Update:")) return;
+  if(curTxt.includes("Screener:") || curTxt.includes("Screener Pregătit") || curTxt.includes("DB Online:")){
+    badge.textContent = curTxt + " • 🕒 DB Update: " + updStr;
+  }
+}
+
+setTimeout(() => {
+  fetchLastSuccessfulDbActionUpdate();
+}, 400);
+
 function getIntlList(){
   return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS))
     ? FTSE_INTL_LEADERS.filter(x => x && typeof x === "object" && x.s)
@@ -809,19 +881,22 @@ async function runScreener(){
   renderScreenerTable();
   saveLastScreenerResults();
 
+  const updStr = await fetchLastSuccessfulDbActionUpdate();
+  const updSuffix = updStr ? ` • 🕒 DB Update: ${updStr}` : "";
+
   st.scrScanning = false;
   if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
   if(progBar) progBar.style.display = "none";
   if(badge){
     if(st.scrStopFlag){
       badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-      badge.textContent = `⏹ Scanare oprită (${st.scrResults.length} companii scanate).`;
+      badge.textContent = `⏹ Scanare oprită (${st.scrResults.length} companii scanate).` + updSuffix;
     } else if(st.scrResults.length === 0){
       badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-      badge.textContent = "⚠️ 0 simboluri în DB pentru această piață. Rulează 'Run workflow' în GitHub Actions!";
+      badge.textContent = "⚠️ 0 simboluri în DB pentru această piață. Rulează 'Run workflow' în GitHub Actions!" + updSuffix;
     } else {
       badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din DB (" + totalUniv + " univers)";
+      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din DB (" + totalUniv + " univers)" + updSuffix;
     }
   }
 }
