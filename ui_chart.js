@@ -303,7 +303,7 @@ document.getElementById("root").innerHTML = `
       <div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:4px">
         <button class="btn" id="btnChartFav" style="padding:3px 9px;font-size:11.5px;color:#b45309;border-color:#fde68a;font-weight:700" onclick="toggleCurrentChartFavorite()" title="Adaugă sau scoate fereastra curentă din Lista Favorite">⭐ +Fav</button>
         <button class="btn teal-solid" style="padding:3px 9px;font-size:11.5px" onclick="quickAddCurrentChartToPortfolio()" title="Adaugă această companie în Portfolio">＋ Buy</button>
-        <input type="text" id="chartFavCommentInp" placeholder="Comentariu simbol..." onchange="saveCurrentChartComment(this.value)" onkeydown="if(event.key==='Enter')this.blur()" style="padding:3px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;width:185px;background:#f8fafc;color:#1e293b">
+        <input type="text" id="chartFavCommentInp" placeholder="Comentariu pattern..." onchange="saveCurrentChartComment(this.value)" onkeydown="if(event.key==='Enter')this.blur()" style="padding:3px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;width:185px;background:#f8fafc;color:#1e293b">
       </div>
     </div>
     <div class="ctrls">
@@ -495,6 +495,44 @@ document.addEventListener("click", function(e){
   }
 });
 
+function openChartInNewTab(sym, sDoy, eDoy, dir, yrsCount, cycle){
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("view", "chart");
+  url.searchParams.set("sym", sym);
+  if(sDoy !== undefined && sDoy !== null) url.searchParams.set("s", String(sDoy));
+  if(eDoy !== undefined && eDoy !== null) url.searchParams.set("e", String(eDoy));
+  url.searchParams.set("dir", dir || "long");
+  if(yrsCount !== undefined && yrsCount !== null) url.searchParams.set("yrs", String(yrsCount));
+  if(cycle) url.searchParams.set("cyc", String(cycle));
+  window.open(url.toString(), "_blank");
+}
+
+function resolveSearchTargetSymbol(rawInput){
+  const q = (rawInput || "").trim();
+  if(!q) return "";
+  const up = q.toUpperCase();
+  const allItems = [
+    ...(typeof getSp500CleanList === "function" ? getSp500CleanList() : (typeof SP500_ALL !== "undefined" ? SP500_ALL : [])),
+    ...(typeof getEu600List === "function" ? getEu600List() : (typeof STOXX_EU600_ALL !== "undefined" ? STOXX_EU600_ALL : [])),
+    ...(typeof getIntlList === "function" ? getIntlList() : (typeof FTSE_INTL_LEADERS !== "undefined" ? FTSE_INTL_LEADERS : []))
+  ];
+  const exact = allItems.find(x => x && x.s && x.s.toUpperCase() === up);
+  if(exact) return exact.s;
+  const byName = allItems.find(x => x && x.n && x.n.toLowerCase().includes(q.toLowerCase()));
+  if(byName) return byName.s;
+  return up;
+}
+
+window.resolveAndLoadSearch = function(rawInput){
+  const targetSym = resolveSearchTargetSymbol(rawInput);
+  if(!targetSym) return;
+  const inp = document.getElementById("customSym");
+  if(inp) inp.value = "";
+  const { yrs, cyc } = getScreenerSyncParams();
+  openChartInNewTab(targetSym, undefined, undefined, "long", yrs, cyc);
+};
+
 function handleSearchDatalistPick(val){
   const q = (val || "").trim();
   if(!q) return;
@@ -503,7 +541,7 @@ function handleSearchDatalistPick(val){
   for(let i = 0; i < dl.options.length; i++){
     if(dl.options[i].value === q){
       closeMobileMenu();
-      if(typeof resolveAndLoadSearch === "function") resolveAndLoadSearch(q);
+      window.resolveAndLoadSearch(q);
       return;
     }
   }
@@ -512,8 +550,8 @@ function handleSearchDatalistPick(val){
 function getScreenerSyncParams(){
   let saved = {};
   try{ saved = JSON.parse(localStorage.getItem("seasonax_scr_sticky_filters_v1") || "{}") || {}; }catch(e){}
-  const yrs = parseInt(document.getElementById("scrYears")?.value || saved.years || st.chartExamYears || "40", 10);
-  const cyc = document.getElementById("scrCycle")?.value || saved.cycle || st.activeChartCycle || "all";
+  const yrs = parseInt(document.getElementById("scrYears")?.value || saved.years || (typeof st !== "undefined" && st.chartExamYears) || "40", 10);
+  const cyc = document.getElementById("scrCycle")?.value || saved.cycle || (typeof st !== "undefined" && st.activeChartCycle) || "all";
   return { yrs, cyc };
 }
 
@@ -521,10 +559,97 @@ function pickPopularSym(sym){
   const menu = document.getElementById("popInstMenu");
   if(menu) menu.classList.remove("open");
   closeMobileMenu();
-  switchView("chart");
   const { yrs, cyc } = getScreenerSyncParams();
-  loadLive(sym, undefined, undefined, "long", yrs, cyc);
+  openChartInNewTab(sym, undefined, undefined, "long", yrs, cyc);
 }
+
+function syncBrowserHistoryForView(viewName){
+  if(window._isPopStateNav) return;
+  try{
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", viewName);
+    if(viewName === "chart" && typeof st !== "undefined" && st.sym){
+      url.searchParams.set("sym", st.sym);
+      if(!st.noSelection && st.sDoy !== undefined && st.eDoy !== undefined){
+        url.searchParams.set("s", String(st.sDoy));
+        url.searchParams.set("e", String(st.eDoy));
+      } else {
+        url.searchParams.delete("s");
+        url.searchParams.delete("e");
+      }
+      if(st.activeChartCycle) url.searchParams.set("cyc", st.activeChartCycle);
+    } else {
+      url.searchParams.delete("sym");
+      url.searchParams.delete("s");
+      url.searchParams.delete("e");
+      url.searchParams.delete("cyc");
+    }
+    const stateObj = {
+      view: viewName,
+      sym: (typeof st !== "undefined" && st.sym) ? st.sym : null,
+      sDoy: (typeof st !== "undefined") ? st.sDoy : undefined,
+      eDoy: (typeof st !== "undefined") ? st.eDoy : undefined,
+      noSelection: (typeof st !== "undefined") ? !!st.noSelection : true,
+      cycle: (typeof st !== "undefined") ? (st.activeChartCycle || "all") : "all"
+    };
+    const curState = window.history.state;
+    if(!curState || curState.view !== stateObj.view || curState.sym !== stateObj.sym || curState.sDoy !== stateObj.sDoy || curState.eDoy !== stateObj.eDoy){
+      window.history.pushState(stateObj, "", url.toString());
+    }
+  }catch(e){}
+}
+
+(function bindHistoryNavigation(){
+  let installed = false;
+  function wrapSwitchView(){
+    if(installed || typeof window.switchView !== "function") return;
+    installed = true;
+    const origSwitchView = window.switchView;
+    window.switchView = function(viewName){
+      const res = origSwitchView.apply(this, arguments);
+      syncBrowserHistoryForView(viewName);
+      return res;
+    };
+  }
+  wrapSwitchView();
+  window.addEventListener("DOMContentLoaded", wrapSwitchView);
+  window.addEventListener("load", wrapSwitchView);
+
+  window.addEventListener("popstate", function(ev){
+    const state = ev.state;
+    const params = new URLSearchParams(window.location.search);
+    const targetView = (state && state.view) || params.get("view") || "screener";
+    const targetSym = (state && state.sym) || params.get("sym");
+
+    window._isPopStateNav = true;
+    try{
+      if(typeof window.switchView === "function"){
+        window.switchView(targetView);
+      }
+      if(targetView === "chart" && targetSym && typeof loadLive === "function"){
+        const s = (state && state.sDoy !== undefined && !state.noSelection)
+          ? state.sDoy
+          : (params.get("s") ? parseInt(params.get("s"), 10) : undefined);
+        const e = (state && state.eDoy !== undefined && !state.noSelection)
+          ? state.eDoy
+          : (params.get("e") ? parseInt(params.get("e"), 10) : undefined);
+        const cyc = (state && state.cycle) || params.get("cyc") || undefined;
+        if(typeof st !== "undefined" && st.sym === targetSym){
+          if(s !== undefined && e !== undefined){
+            st.sDoy = s;
+            st.eDoy = e;
+            st.noSelection = false;
+          }
+          if(typeof calc === "function") calc();
+        } else {
+          loadLive(targetSym, s, e, "long", undefined, cyc);
+        }
+      }
+    } finally {
+      window._isPopStateNav = false;
+    }
+  });
+})();
 
 function applyChartSelectionFromControls(){
   if(typeof st === "undefined" || !st.availYrs || !st.availYrs.length) return;
