@@ -1,6 +1,6 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
-var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v1";
+var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v2";
 
 function formatActionTimestampRo(isoStr){
   if(!isoStr) return "";
@@ -11,7 +11,7 @@ function formatActionTimestampRo(isoStr){
   const yyyy = dt.getFullYear();
   const hh = String(dt.getHours()).padStart(2, "0");
   const min = String(dt.getMinutes()).padStart(2, "0");
-  return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
+  return dd + "." + mm + "." + yyyy + " " + hh + ":" + min;
 }
 
 function getCachedDbActionUpdateStr(){
@@ -36,21 +36,29 @@ async function fetchLastSuccessfulDbActionUpdate(){
   }catch(e){}
 
   try{
-    const apiUrl = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions/runs?status=success&per_page=1&t=" + Date.now();
+    const apiUrl = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions/runs?status=success&per_page=25&t=" + Date.now();
     const headers = { "Accept": "application/vnd.github+json" };
     if(token) headers["Authorization"] = "Bearer " + token;
 
     const res = await fetch(apiUrl, { headers, cache: "no-store" });
     if(res && res.ok){
       const data = await res.json();
-      const run = data && Array.isArray(data.workflow_runs) ? data.workflow_runs[0] : null;
-      const rawIso = run ? (run.updated_at || run.run_started_at || run.created_at) : "";
-      const formatted = formatActionTimestampRo(rawIso);
-      if(formatted){
-        window._lastDbActionUpdateStr = formatted;
-        try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
-        appendDbActionUpdateToBadge();
-        return formatted;
+      const runs = data && Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
+      const dbRun = runs.find(r => {
+        const wName = String(r.name || r.display_title || "").toLowerCase();
+        const wPath = String(r.path || "").toLowerCase();
+        if(wName.includes("pages") || wPath.includes("pages")) return false;
+        return wName.includes("yahoo") || wName.includes("db") || wName.includes("update") || wPath.includes(".github/workflows/");
+      });
+      if(dbRun){
+        const rawIso = dbRun.updated_at || dbRun.run_started_at || dbRun.created_at;
+        const formatted = formatActionTimestampRo(rawIso);
+        if(formatted){
+          window._lastDbActionUpdateStr = formatted;
+          try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
+          appendDbActionUpdateToBadge();
+          return formatted;
+        }
       }
     }
   }catch(e){}
@@ -177,7 +185,7 @@ function populateGlobalSearchDatalist(){
   [...getSp500CleanList(), ...getEu600List(), ...getIntlList()].forEach(it => {
     if(it && it.s && !seen.has(it.s)){
       seen.add(it.s);
-      opts.push(`<option value="${it.s}">${it.n || it.s} (${it.sec || ""})</option>`);
+      opts.push('<option value="' + it.s + '">' + (it.n || it.s) + ' (' + (it.sec || "") + ')</option>');
     }
   });
   dl.innerHTML = opts.join("");
@@ -828,10 +836,10 @@ async function runScreener(){
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
   if(progBar) progBar.style.display = "block";
   if(progFill) progFill.style.width = "5%";
-  if(countLbl) countLbl.textContent = `⏳ Scanez ${totalUniv} companii...`;
+  if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
   if(badge){
     badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1";
-    badge.textContent = `⏳ Scanez baza de date (0 / ${totalUniv})...`;
+    badge.textContent = "⏳ Scanez baza de date (0 / " + totalUniv + ")...";
   }
   await yieldFrame();
 
@@ -867,7 +875,7 @@ async function runScreener(){
 
     const pctDone = Math.round((end / Math.max(1, totalUniv)) * 100);
     if(progFill) progFill.style.width = pctDone + "%";
-    if(countLbl) countLbl.textContent = `⏳ Scanez: ${end} / ${totalUniv} (${pctDone}%)...`;
+    if(countLbl) countLbl.textContent = "⏳ Scanez: " + end + " / " + totalUniv + " (" + pctDone + "%)...";
     await yieldFrame();
   }
 
@@ -882,7 +890,7 @@ async function runScreener(){
   saveLastScreenerResults();
 
   const updStr = await fetchLastSuccessfulDbActionUpdate();
-  const updSuffix = updStr ? ` • 🕒 DB Update: ${updStr}` : "";
+  const updSuffix = updStr ? (" • 🕒 DB Update: " + updStr) : "";
 
   st.scrScanning = false;
   if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
@@ -890,7 +898,7 @@ async function runScreener(){
   if(badge){
     if(st.scrStopFlag){
       badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-      badge.textContent = `⏹ Scanare oprită (${st.scrResults.length} companii scanate).` + updSuffix;
+      badge.textContent = "⏹ Scanare oprită (" + st.scrResults.length + " companii scanate)." + updSuffix;
     } else if(st.scrResults.length === 0){
       badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
       badge.textContent = "⚠️ 0 simboluri în DB pentru această piață. Rulează 'Run workflow' în GitHub Actions!" + updSuffix;
