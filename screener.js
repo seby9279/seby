@@ -1,6 +1,6 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
-var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v2";
+var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v3";
 
 function formatActionTimestampRo(isoStr){
   if(!isoStr) return "";
@@ -26,6 +26,29 @@ function getCachedDbActionUpdateStr(){
   return "";
 }
 
+function appendDbActionUpdateToBadge(){
+  const badge = document.getElementById("statusBadge");
+  const updStr = getCachedDbActionUpdateStr();
+  if(!badge || !updStr) return;
+  const curTxt = badge.textContent || "";
+  if(curTxt.includes("DB Update:")) return;
+  if(curTxt.includes("Screener:") || curTxt.includes("Screener Pregătit") || curTxt.includes("DB Online:")){
+    badge.textContent = curTxt + " • 🕒 DB Update: " + updStr;
+  }
+}
+
+function initBadgeActionUpdateObserver(){
+  if(window._badgeActionObserverSet) return;
+  const badge = document.getElementById("statusBadge");
+  if(!badge) return;
+  window._badgeActionObserverSet = true;
+  const obs = new MutationObserver(() => {
+    appendDbActionUpdateToBadge();
+  });
+  obs.observe(badge, { childList: true, characterData: true, subtree: true });
+  appendDbActionUpdateToBadge();
+}
+
 async function fetchLastSuccessfulDbActionUpdate(){
   let repo = "seby9279/seby";
   let token = "";
@@ -35,14 +58,43 @@ async function fetchLastSuccessfulDbActionUpdate(){
     if(cfg && cfg.token) token = cfg.token.trim();
   }catch(e){}
 
-  try{
-    const apiUrl = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions/runs?status=success&per_page=25&t=" + Date.now();
-    const headers = { "Accept": "application/vnd.github+json" };
-    if(token) headers["Authorization"] = "Bearer " + token;
+  const headers = { "Accept": "application/vnd.github+json" };
+  if(token) headers["Authorization"] = "Bearer " + token;
+  const baseApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions";
 
-    const res = await fetch(apiUrl, { headers, cache: "no-store" });
-    if(res && res.ok){
-      const data = await res.json();
+  try{
+    const wfRes = await fetch(baseApi + "/workflows?t=" + Date.now(), { headers, cache: "no-store" });
+    if(wfRes && wfRes.ok){
+      const wfData = await wfRes.json();
+      const workflows = wfData && Array.isArray(wfData.workflows) ? wfData.workflows : [];
+      const dbWf = workflows.find(w => {
+        const nm = String(w.name || "").toLowerCase();
+        const pt = String(w.path || "").toLowerCase();
+        if(nm.includes("pages") || pt.includes("pages")) return false;
+        return nm.includes("yahoo") || nm.includes("db") || nm.includes("update") || pt.includes(".github/workflows/");
+      });
+      if(dbWf && dbWf.id){
+        const rRes = await fetch(baseApi + "/workflows/" + dbWf.id + "/runs?status=success&per_page=1&t=" + Date.now(), { headers, cache: "no-store" });
+        if(rRes && rRes.ok){
+          const rData = await rRes.json();
+          const run = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs[0] : null;
+          if(run){
+            const rawIso = run.updated_at || run.run_started_at || run.created_at;
+            const formatted = formatActionTimestampRo(rawIso);
+            if(formatted){
+              window._lastDbActionUpdateStr = formatted;
+              try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
+              appendDbActionUpdateToBadge();
+              return formatted;
+            }
+          }
+        }
+      }
+    }
+
+    const runsRes = await fetch(baseApi + "/runs?status=success&per_page=30&t=" + Date.now(), { headers, cache: "no-store" });
+    if(runsRes && runsRes.ok){
+      const data = await runsRes.json();
       const runs = data && Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
       const dbRun = runs.find(r => {
         const wName = String(r.name || r.display_title || "").toLowerCase();
@@ -65,20 +117,10 @@ async function fetchLastSuccessfulDbActionUpdate(){
   return getCachedDbActionUpdateStr();
 }
 
-function appendDbActionUpdateToBadge(){
-  const badge = document.getElementById("statusBadge");
-  const updStr = getCachedDbActionUpdateStr();
-  if(!badge || !updStr) return;
-  const curTxt = badge.textContent || "";
-  if(curTxt.includes("DB Update:")) return;
-  if(curTxt.includes("Screener:") || curTxt.includes("Screener Pregătit") || curTxt.includes("DB Online:")){
-    badge.textContent = curTxt + " • 🕒 DB Update: " + updStr;
-  }
-}
-
 setTimeout(() => {
+  initBadgeActionUpdateObserver();
   fetchLastSuccessfulDbActionUpdate();
-}, 400);
+}, 150);
 
 function getIntlList(){
   return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS))
