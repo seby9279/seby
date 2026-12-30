@@ -56,18 +56,27 @@ async function startSeasonaxRouter(){
       if(typeof window.ensureEuDbLoaded === "function") window.ensureEuDbLoaded();
     }, 600);
   } else if(viewParam === "portfolio"){
-    if(typeof window.ensureEuDbLoaded === "function") await window.ensureEuDbLoaded();
+    try{ localStorage.setItem("seasonax_last_view_v1", "portfolio"); }catch(e){}
     if(typeof switchView === "function") switchView("portfolio");
     if(typeof renderPortfolioView === "function") renderPortfolioView();
     if(typeof pullPortfolioFromGithub === "function") pullPortfolioFromGithub(true);
+    setTimeout(() => {
+      if(typeof window.ensureEuDbLoaded === "function") window.ensureEuDbLoaded();
+    }, 500);
   } else if(viewParam === "chart"){
+    try{ localStorage.setItem("seasonax_last_view_v1", "chart"); }catch(e){}
     st.chartExamYears = defYrs;
     st.activeChartCycle = defCyc;
     if(typeof switchView === "function") switchView("chart");
   } else {
+    try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
     if(typeof switchView === "function") switchView("screener");
-    if(typeof window.ensureEuDbLoaded === "function") await window.ensureEuDbLoaded();
-    if(typeof runScreener === "function") runScreener();
+    if(typeof runScreener === "function") runScreener(true);
+    if(typeof window.ensureEuDbLoaded === "function"){
+      window.ensureEuDbLoaded().then(ok => {
+        if(ok && typeof runScreener === "function") runScreener(true);
+      });
+    }
   }
 
   setTimeout(() => {
