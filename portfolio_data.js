@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "",
-  "updatedAt": 1798619309196,
+  "updatedAt": 1798619335630,
   "open": [
     {
       "id": "pos_1798619309196_455",
@@ -89,7 +89,9 @@ var SAVED_PORTFOLIO_DATA = {
       "eDoy": 83,
       "cycle": "mid",
       "yrsCount": 99
-    },
+    }
+  ],
+  "closed": [
     {
       "id": "pos_1798618591731_831",
       "sym": "MAERSK-B.CO",
@@ -109,10 +111,13 @@ var SAVED_PORTFOLIO_DATA = {
       "sDoy": 363,
       "eDoy": 80,
       "cycle": "mid",
-      "yrsCount": 99
-    }
-  ],
-  "closed": [
+      "yrsCount": 99,
+      "exitDate": "2026-12-30",
+      "exitPriceEur": 20792.17,
+      "retPct": 2.2632795593153565,
+      "pnlEur": 33.94919338973035,
+      "reason": "End date"
+    },
     {
       "id": "pos_1798618638899_688",
       "sym": "ENEL.MI",
