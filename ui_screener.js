@@ -634,6 +634,21 @@ function setupGithubToken(){
   syncScreenerCycleWithDate(initDate);
   refreshScrCloudButtonVisual();
 
+  const tabScrBtn = document.getElementById("tabScreener");
+  if(tabScrBtn){
+    tabScrBtn.addEventListener("click", function(){
+      const savedSessDate = sessionStorage.getItem(SCR_SESSION_DATE_KEY);
+      const inp = document.getElementById("scrStartDate");
+      if(savedSessDate && inp && inp.value !== savedSessDate){
+        inp.value = savedSessDate;
+        syncScreenerCycleWithDate(savedSessDate);
+      }
+      if(!Array.isArray(st.scrResults) || st.scrResults.length === 0){
+        if(typeof runScreener === "function") runScreener(true);
+      }
+    });
+  }
+
   window.addEventListener("load", () => {
     setTimeout(() => {
       pullScreenerStickyFromGithub(false);
@@ -668,5 +683,5 @@ function onScreenerStartDateChange(dateStr){
   }
   syncScreenerCycleWithDate(dateStr);
   saveStickyScreenerFilters();
-  if(typeof runScreener === "function") runScreener();
+  if(typeof runScreener === "function") runScreener(true);
 }
