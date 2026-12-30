@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798652951111,
+    "updatedAt": 1798652954319,
     "market": "sp_eu",
     "years": "40",
     "days": "31-60",
@@ -26,7 +26,6 @@ var SAVED_SCREENER_PROFILES = {
       "name",
       "avgTarget",
       "worstDropPct",
-      "avgDropPct",
       "sDoy",
       "eDoy",
       "rOdds",
@@ -42,6 +41,7 @@ var SAVED_SCREENER_PROFILES = {
       "sxHitRate",
       "qHitHits",
       "combHits",
+      "avgDropPct",
       "comment"
     ],
     "favorites": [],
