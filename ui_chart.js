@@ -376,7 +376,7 @@ document.getElementById("root").innerHTML = `
             <span><i class="dot" style="background:#009bb0"></i><b style="color:#009bb0">Seasonax (Arith.)</b></span>
             <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#4f46e5;font-weight:700"><input type="checkbox" id="chkShow4yCurve" onchange="calc()" style="accent-color:#4f46e5;cursor:pointer"> <i class="dot" style="background:#4f46e5;margin-right:0"></i>4Y Alpha (Quant)</label>
             <span id="wLbl" style="color:var(--teal);font-weight:700">01 Jan – 31 Dec</span>
-            <button type="button" id="btnChartLock" class="btn-lock-big unlocked" onclick="toggleChartAndYearsLock()" title="Blochează/Deblochează graficul și lista de ani">🔓 Unlocked</button>
+            <button type="button" id="btnChartLock" class="btn-lock-big locked" onclick="toggleChartAndYearsLock()" title="Blocat implicit pe Android. Apasă pentru a debloca.">🔒 Locked (Grafic + Ani)</button>
           </div>
         </div>
         <div class="mchart" id="mC"><div class="tip" id="tip"></div></div>
@@ -566,26 +566,31 @@ function selectChartElectionCycle(cyc){
   applyChartSelectionFromControls();
 }
 
-const CHART_LOCK_LS_KEY = "seasonax_chart_lock_v1";
-
 function isAndroidDevice(){
   try{
-    return /Android/i.test(navigator.userAgent || "");
+    const ua = navigator.userAgent || "";
+    if(/Android/i.test(ua)) return true;
+    const isWinOrMac = /Windows|Macintosh|iPhone|iPad|iPod/i.test(ua);
+    const hasTouch = (navigator.maxTouchPoints || 0) > 1 || ("ontouchstart" in window);
+    return !isWinOrMac && hasTouch;
   }catch(e){
     return false;
   }
 }
 
+let _androidDefaultLockInitialized = false;
+
 function isChartAndYearsLocked(){
   if(!isAndroidDevice()) return false;
+  if(!_androidDefaultLockInitialized){
+    _androidDefaultLockInitialized = true;
+    if(typeof st !== "undefined") st.chartLocked = true;
+    return true;
+  }
   if(typeof st !== "undefined" && st.chartLocked !== undefined){
     return !!st.chartLocked;
   }
-  try{
-    return localStorage.getItem(CHART_LOCK_LS_KEY) === "1";
-  }catch(e){
-    return false;
-  }
+  return true;
 }
 
 function applyChartAndYearsLockState(){
@@ -623,9 +628,6 @@ function toggleChartAndYearsLock(){
   if(!isAndroidDevice()) return;
   const next = !isChartAndYearsLocked();
   if(typeof st !== "undefined") st.chartLocked = next;
-  try{
-    localStorage.setItem(CHART_LOCK_LS_KEY, next ? "1" : "0");
-  }catch(e){}
   applyChartAndYearsLockState();
 }
 
