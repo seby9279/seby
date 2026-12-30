@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798622043544,
+    "updatedAt": 1798622406740,
     "market": "sp_eu",
     "years": "99",
     "days": "31-60",
@@ -12,7 +12,7 @@ var SAVED_SCREENER_PROFILES = {
     "maxResults": "9999",
     "minMarketCap": "25",
     "maxDivPct": "25",
-    "combHitStrict": "0",
+    "combHitStrict": "1",
     "minTargetAvg": "1",
     "maxDropLimit": "8",
     "dataSrc": "auto",
