@@ -237,11 +237,8 @@ async function pullScreenerStickyFromGithub(forceApply){
 
   const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || "0");
   const remoteTs = Number(remoteSticky.updatedAt) || 0;
-  let localFavLen = 0;
-  try{ localFavLen = (JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []).length; }catch(e){}
-  const remoteFavLen = Array.isArray(remoteSticky.favorites) ? remoteSticky.favorites.length : 0;
 
-  if(forceApply || remoteTs > localTs || (localFavLen === 0 && remoteFavLen > 0)){
+  if(forceApply || remoteTs > localTs){
     const prevMarket = document.getElementById("scrMarket")?.value;
     const prevYears = document.getElementById("scrYears")?.value;
     const prevDays = document.getElementById("scrDays")?.value;
@@ -294,15 +291,17 @@ function saveStickyScreenerFilters(immediate){
 function restoreStickyScreenerFilters(){
   try{
     const localSaved = JSON.parse(localStorage.getItem(SCR_STICKY_LS_KEY) || "null");
+    const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || (localSaved && localSaved.updatedAt) || "0");
     const remoteSaved = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__)
       ? SAVED_SCREENER_PROFILES.__STICKY_FILTERS__
       : null;
+    const remoteTs = Number(remoteSaved && remoteSaved.updatedAt) || 0;
 
     let chosen = localSaved;
-    if(remoteSaved && (!localSaved || (Number(remoteSaved.updatedAt) || 0) > (Number(localSaved.updatedAt) || 0))){
+    if(remoteSaved && remoteTs > localTs){
       chosen = remoteSaved;
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSaved));
-      localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteSaved.updatedAt || Date.now()));
+      localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs));
     }
     if(chosen) applyScreenerStickyObject(chosen);
   }catch(e){}
@@ -340,12 +339,10 @@ async function onScrCloudSyncClick(){
     badge.textContent = "⏳ Sincronizez cu Cloud...";
   }
 
-  let localFavs = [];
-  try{ localFavs = JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []; }catch(e){}
-
+  const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || "0");
+  const payload = collectScreenerStickyPayload();
   let pushedOk = true;
-  if(localFavs.length > 0){
-    const payload = collectScreenerStickyPayload();
+  if(localTs > 0){
     pushedOk = await pushScreenerStickyToGithub(payload);
   }
 
@@ -357,7 +354,7 @@ async function onScrCloudSyncClick(){
     renderScreenerTable();
   }
   if(badge){
-    const favCnt = typeof getScreenerFavorites === "function" ? getScreenerFavorites().length : localFavs.length;
+    const favCnt = typeof getScreenerFavorites === "function" ? getScreenerFavorites().length : 0;
     if(!pushedOk){
       badge.style.background = "#fee2e2";
       badge.style.color = "#991b1b";
@@ -646,7 +643,7 @@ function setupGithubToken(){
         syncScreenerCycleWithDate(savedSessDate);
       }
       if(!Array.isArray(st.scrResults) || st.scrResults.length === 0){
-        if(typeof runScreener === "function") runScreener(true);
+        if(typeof runScreener === "function") runScreener(false);
       }
     });
   }
