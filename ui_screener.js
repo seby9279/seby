@@ -246,6 +246,7 @@ async function pullScreenerStickyFromGithub(forceApply){
     const prevYears = document.getElementById("scrYears")?.value;
     const prevDays = document.getElementById("scrDays")?.value;
     const prevCycle = document.getElementById("scrCycle")?.value;
+    const prevMiss = document.getElementById("scrCombHitStrict")?.value;
 
     try{
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSticky));
@@ -262,10 +263,11 @@ async function pullScreenerStickyFromGithub(forceApply){
       prevMarket !== document.getElementById("scrMarket")?.value ||
       prevYears !== document.getElementById("scrYears")?.value ||
       prevDays !== document.getElementById("scrDays")?.value ||
-      prevCycle !== document.getElementById("scrCycle")?.value;
+      prevCycle !== document.getElementById("scrCycle")?.value ||
+      prevMiss !== document.getElementById("scrCombHitStrict")?.value;
 
     if((forceApply || scanParamsChanged) && typeof runScreener === "function"){
-      runScreener();
+      runScreener(true);
     }
     return true;
   }
@@ -411,7 +413,7 @@ function setupGithubToken(){
     <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr))">
       <div class="sf-grp">
         <label>Market ⓘ</label>
-        <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener()">
+        <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener(true)">
           <option value="sp_eu" selected>🇺🇸🇪🇺 S&amp;P 500 + STOXX Europe 600</option>
           <option value="sp500">🇺🇸 S&amp;P 500 (500 Companii)</option>
           <option value="eu600">🇪🇺 STOXX Europe 600 (~600 EU)</option>
@@ -432,7 +434,7 @@ function setupGithubToken(){
       </div>
       <div class="sf-grp">
         <label>Start flex. ⓘ</label>
-        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener()">
+        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener(true)">
           <option value="0" selected>Exact (0 zile)</option>
           <option value="1">± 1 zi</option>
           <option value="2">± 2 zile</option>
@@ -441,7 +443,7 @@ function setupGithubToken(){
       </div>
       <div class="sf-grp">
         <label>Examination period ⓘ</label>
-        <select id="scrYears" onchange="saveStickyScreenerFilters();runScreener()">
+        <select id="scrYears" onchange="saveStickyScreenerFilters();runScreener(true)">
           <option value="10">10 years</option>
           <option value="15">15 years</option>
           <option value="20">20 years</option>
@@ -460,7 +462,7 @@ function setupGithubToken(){
       </div>
       <div class="sf-grp">
         <label>Time period ⓘ</label>
-        <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener()">
+        <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener(true)">
           <option value="5-30" selected>5 - 30 days</option>
           <option value="31-60">31 - 60 days</option>
           <option value="61-90">61 - 90 days</option>
@@ -468,7 +470,7 @@ function setupGithubToken(){
       </div>
       <div class="sf-grp">
         <label>U.S. election cycle ⓘ</label>
-        <select id="scrCycle" onchange="saveStickyScreenerFilters();runScreener()">
+        <select id="scrCycle" onchange="saveStickyScreenerFilters();runScreener(true)">
           <option value="all">All years</option>
           <option value="elec">Election years (2024, 2020, 2016...)</option>
           <option value="post">Post-election years (2025, 2021, 2017...)</option>
@@ -499,7 +501,7 @@ function setupGithubToken(){
   <div class="scr-alpha-bar">
     <span class="tag-al">ALPHA 4Y FILTERS</span>
     <span><b>Max Ratări:</b>
-      <select id="scrCombHitStrict" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+      <select id="scrCombHitStrict" onchange="saveStickyScreenerFilters();runScreener(true)">
         <option value="0" selected>0</option>
         <option value="1">1</option>
         <option value="2">2</option>
@@ -524,7 +526,7 @@ function setupGithubToken(){
       </select>
     </span>
     <span><b>Min. Market Cap:</b>
-      <select id="scrMinMarketCap" onchange="saveStickyScreenerFilters();runScreener()">
+      <select id="scrMinMarketCap" onchange="saveStickyScreenerFilters();runScreener(true)">
         <option value="0">Toate</option>
         <option value="10">&gt;= 10 B$</option>
         <option value="25">&gt;= 25 B$</option>
@@ -550,13 +552,13 @@ function setupGithubToken(){
       </select>
     </span>
     <span><b>Recency:</b>
-      <select id="scrAcRec" onchange="saveStickyScreenerFilters();runScreener()">
+      <select id="scrAcRec" onchange="saveStickyScreenerFilters();runScreener(true)">
         <option value="auto" selected>Auto (Quant 35%)</option>
         <option value="off">Off (Equal Weight)</option>
       </select>
     </span>
     <span><b>Auto Vol:</b>
-      <select id="scrAcVol" onchange="saveStickyScreenerFilters();runScreener()">
+      <select id="scrAcVol" onchange="saveStickyScreenerFilters();runScreener(true)">
         <option value="on" selected>ON (Decay)</option>
         <option value="off">OFF (1.00x)</option>
       </select>
