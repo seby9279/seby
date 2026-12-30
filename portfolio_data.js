@@ -1,43 +1,32 @@
-var SAVED_PORTFOLIO_DATA = {
-  "budgetEur": 30000,
-  "maxSlots": 20,
-  "taxFreeEur": 2000,
-  "autoClose": true,
-  "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798569027657,
-  "open": [
+var DEFAULT_PORTFOLIO_DATA = {
+  "updatedAt": 1798617745373,
+  "totalCapitalEur": 30000,
+  "maxAllocPct": 5,
+  "positions": [
     {
-      "id": "pos_1798569027657_991",
-      "sym": "VPL",
-      "name": "Vanguard FTSE Pacific ETF",
-      "dir": "long",
+      "id": "pos_1798617745373_itoq",
+      "favKey": "HEXA-B.ST_363_83_mid",
+      "sym": "HEXA-B.ST",
+      "name": "Hexagon AB (Sweden)",
+      "sec": "EU Tech",
+      "sDoy": 363,
+      "eDoy": 83,
+      "sStr": "30 Dec",
+      "eStr": "25 Mar",
+      "days": 85,
+      "cycle": "mid",
+      "yrsCount": 99,
+      "buyDate": "2026-12-30",
+      "entryUsd": 108.4,
+      "entryEur": 101.985135007997,
+      "targetUsd": 117.37843394075469,
+      "targetEur": 110.43224568703988,
+      "expectedPct": 8.28268813722756,
+      "allocPct": 5,
       "investedEur": 1500,
-      "entryDate": "2026-12-29",
-      "endDate": "2027-01-27",
-      "entryPriceEur": 94.1706,
-      "targetPriceEur": 98.5026,
-      "targetPct": 4.6,
-      "hitPct": 100,
-      "comment": "",
-      "sDoy": 362,
-      "eDoy": 26
-    },
-    {
-      "id": "pos_1798374085203_277",
-      "sym": "GOOG",
-      "name": "Alphabet Inc C",
-      "dir": "long",
-      "investedEur": 1500,
-      "entryDate": "2026-12-27",
-      "endDate": "2027-02-03",
-      "entryPriceEur": 270,
-      "targetPriceEur": 300.024,
-      "targetPct": 11.12,
-      "hitPct": 100,
-      "sDoy": 357,
-      "eDoy": 33,
-      "comment": "sadasdasssssssssssssssssssssssssssssssssssssssss"
+      "shares": 14.7080258302583,
+      "comment": ""
     }
   ],
-  "closed": []
+  "history": []
 };
