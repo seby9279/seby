@@ -1,47 +1,72 @@
-const PORTFOLIO_LS_KEY = "seasonax_portfolio_v1";
-const PORTFOLIO_TS_KEY = "seasonax_portfolio_ts_v1";
+const PORTFOLIO_LS_KEY = "seasonax_4y_portfolio_v1";
+const PORTFOLIO_LS_KEY_ALT = "seasonax_portfolio_v1";
+const PORTFOLIO_TS_KEY = "seasonax_4y_portfolio_ts_v1";
 const MAX_PORTFOLIO_POSITIONS = 20;
 const PF_GH_API = ["https://api", "github", "com"].join(".") + "/repos/";
 const PF_GH_RAW = ["https://raw", "githubusercontent", "com"].join(".") + "/";
 
 let pfCloudPushTimer = null;
 
-function getDefaultPortfolioState(){
-  const base = (typeof DEFAULT_PORTFOLIO_DATA !== "undefined" && DEFAULT_PORTFOLIO_DATA)
-    ? JSON.parse(JSON.stringify(DEFAULT_PORTFOLIO_DATA))
-    : {};
+function normalizePortfolioObj(raw){
+  if(!raw || typeof raw !== "object") return null;
+  const pos = Array.isArray(raw.positions) ? raw.positions : (Array.isArray(raw.items) ? raw.items : []);
+  const hist = Array.isArray(raw.history) ? raw.history : (Array.isArray(raw.closed) ? raw.closed : []);
   return {
-    updatedAt: Number(base.updatedAt) || 0,
-    totalCapitalEur: Number(base.totalCapitalEur) || 50000,
-    maxAllocPct: Number(base.maxAllocPct) || 5,
-    positions: Array.isArray(base.positions) ? base.positions : [],
-    history: Array.isArray(base.history) ? base.history : []
+    updatedAt: Number(raw.updatedAt) || 0,
+    totalCapitalEur: Number(raw.totalCapitalEur || raw.budgetEur || raw.capitalEur) || 50000,
+    maxAllocPct: Number(raw.maxAllocPct || raw.allocPct) || 5,
+    positions: pos,
+    history: hist
+  };
+}
+
+function getRemotePortfolioFromProfiles(){
+  try{
+    if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object"){
+      return normalizePortfolioObj(SAVED_SCREENER_PROFILES.__PORTFOLIO__ || SAVED_SCREENER_PROFILES.__PORTFOLIO_DATA__);
+    }
+  }catch(e){}
+  return null;
+}
+
+function getDefaultPortfolioState(){
+  const fromProf = getRemotePortfolioFromProfiles();
+  if(fromProf && (fromProf.positions.length > 0 || fromProf.history.length > 0 || fromProf.updatedAt > 0)){
+    return fromProf;
+  }
+  const base = (typeof DEFAULT_PORTFOLIO_DATA !== "undefined" && DEFAULT_PORTFOLIO_DATA)
+    ? normalizePortfolioObj(DEFAULT_PORTFOLIO_DATA)
+    : null;
+  return base || {
+    updatedAt: 0,
+    totalCapitalEur: 50000,
+    maxAllocPct: 5,
+    positions: [],
+    history: []
   };
 }
 
 function loadPortfolioState(){
-  try{
-    const raw = localStorage.getItem(PORTFOLIO_LS_KEY);
-    if(raw){
-      const parsed = JSON.parse(raw);
-      if(parsed && typeof parsed === "object"){
-        const def = getDefaultPortfolioState();
-        const localPos = Array.isArray(parsed.positions) ? parsed.positions : [];
-        const localHist = Array.isArray(parsed.history) ? parsed.history : [];
-        if(localPos.length === 0 && localHist.length === 0 && (def.positions.length > 0 || def.history.length > 0)){
-          return def;
-        }
-        return {
-          updatedAt: Number(parsed.updatedAt) || 0,
-          totalCapitalEur: Number(parsed.totalCapitalEur) || 50000,
-          maxAllocPct: Number(parsed.maxAllocPct) || 5,
-          positions: localPos,
-          history: localHist
-        };
-      }
-    }
-  }catch(e){}
-  return getDefaultPortfolioState();
+  const candidates = [];
+  [PORTFOLIO_LS_KEY, PORTFOLIO_LS_KEY_ALT].forEach(k => {
+    try{
+      const raw = JSON.parse(localStorage.getItem(k) || "null");
+      const norm = normalizePortfolioObj(raw);
+      if(norm) candidates.push(norm);
+    }catch(e){}
+  });
+  const fromProf = getRemotePortfolioFromProfiles();
+  if(fromProf) candidates.push(fromProf);
+  const def = getDefaultPortfolioState();
+  if(def) candidates.push(def);
+
+  const nonEmpty = candidates.filter(c => c.positions.length > 0 || c.history.length > 0);
+  if(nonEmpty.length > 0){
+    nonEmpty.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return nonEmpty[0];
+  }
+  candidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  return candidates[0] || { updatedAt: 0, totalCapitalEur: 50000, maxAllocPct: 5, positions: [], history: [] };
 }
 
 function getPfGithubCfg(){
@@ -61,17 +86,36 @@ async function pushPortfolioToGithub(pf){
   const cfg = getPfGithubCfg();
   if(!cfg || !cfg.repo || !cfg.token) return false;
   try{
-    const apiUrl = PF_GH_API + cfg.repo + "/contents/portfolio_data.js";
+    const apiUrl = PF_GH_API + cfg.repo + "/contents/profiles.js";
     const headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" };
 
     for(let attempt = 0; attempt < 2; attempt++){
       let sha = null;
+      let profilesObj = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object")
+        ? Object.assign({}, SAVED_SCREENER_PROFILES)
+        : {};
+
       const getRes = await fetch(apiUrl + "?t=" + Date.now() + "_" + attempt, { headers, cache: "no-store" });
       if(getRes.ok){
         const j = await getRes.json();
         sha = j.sha;
+        if(j.content){
+          const bin = atob(j.content.replace(/\s+/g, ""));
+          const bytes = new Uint8Array(bin.length);
+          for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const decoded = new TextDecoder().decode(bytes);
+          const eqIdx = decoded.indexOf("=");
+          if(eqIdx !== -1){
+            let jsStr = decoded.slice(eqIdx + 1).trim();
+            if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
+            const parsed = JSON.parse(jsStr);
+            if(parsed && typeof parsed === "object") profilesObj = parsed;
+          }
+        }
       }
-      const fileTxt = "var DEFAULT_PORTFOLIO_DATA = " + JSON.stringify(pf, null, 2) + ";\n";
+
+      profilesObj.__PORTFOLIO__ = pf;
+      const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(profilesObj, null, 2) + ";\n";
       const bytesOut = new TextEncoder().encode(fileTxt);
       let binOut = "";
       for(let i = 0; i < bytesOut.length; i++) binOut += String.fromCharCode(bytesOut[i]);
@@ -87,7 +131,7 @@ async function pushPortfolioToGithub(pf){
         })
       });
       if(putRes.ok){
-        window.DEFAULT_PORTFOLIO_DATA = pf;
+        window.SAVED_SCREENER_PROFILES = profilesObj;
         return true;
       }
     }
@@ -97,13 +141,13 @@ async function pushPortfolioToGithub(pf){
 
 async function pullPortfolioFromGithub(forceRender){
   const cfg = getPfGithubCfg();
-  let remotePf = null;
+  let remotePf = getRemotePortfolioFromProfiles();
 
   if(cfg && cfg.repo){
     try{
       let decoded = null;
       if(cfg.token){
-        const res = await fetch(PF_GH_API + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now(), {
+        const res = await fetch(PF_GH_API + cfg.repo + "/contents/profiles.js?t=" + Date.now(), {
           cache: "no-store",
           headers: { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" }
         }).catch(() => null);
@@ -118,7 +162,7 @@ async function pullPortfolioFromGithub(forceRender){
         }
       }
       if(!decoded){
-        const rawRes = await fetch(PF_GH_RAW + cfg.repo + "/main/portfolio_data.js?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
+        const rawRes = await fetch(PF_GH_RAW + cfg.repo + "/main/profiles.js?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
         if(rawRes && rawRes.ok) decoded = await rawRes.text();
       }
       if(decoded){
@@ -128,14 +172,12 @@ async function pullPortfolioFromGithub(forceRender){
           if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
           const parsed = JSON.parse(jsStr);
           if(parsed && typeof parsed === "object"){
-            remotePf = parsed;
-            window.DEFAULT_PORTFOLIO_DATA = parsed;
+            window.SAVED_SCREENER_PROFILES = parsed;
+            remotePf = normalizePortfolioObj(parsed.__PORTFOLIO__ || parsed.__PORTFOLIO_DATA__);
           }
         }
       }
     }catch(e){}
-  } else if(typeof DEFAULT_PORTFOLIO_DATA !== "undefined" && DEFAULT_PORTFOLIO_DATA){
-    remotePf = DEFAULT_PORTFOLIO_DATA;
   }
 
   if(!remotePf || typeof remotePf !== "object") return false;
@@ -144,18 +186,14 @@ async function pullPortfolioFromGithub(forceRender){
   const localTs = Number(localStorage.getItem(PORTFOLIO_TS_KEY) || localPf.updatedAt || 0);
   const remoteTs = Number(remotePf.updatedAt) || 0;
   const localEmpty = localPf.positions.length === 0 && localPf.history.length === 0;
-  const remoteHasData = (Array.isArray(remotePf.positions) && remotePf.positions.length > 0) || (Array.isArray(remotePf.history) && remotePf.history.length > 0);
+  const remoteHasData = remotePf.positions.length > 0 || remotePf.history.length > 0;
 
   if(remoteTs > localTs || (localEmpty && remoteHasData)){
-    const merged = {
-      updatedAt: remoteTs || Date.now(),
-      totalCapitalEur: Number(remotePf.totalCapitalEur) || 50000,
-      maxAllocPct: Number(remotePf.maxAllocPct) || 5,
-      positions: Array.isArray(remotePf.positions) ? remotePf.positions : [],
-      history: Array.isArray(remotePf.history) ? remotePf.history : []
-    };
+    const merged = Object.assign({}, remotePf, { updatedAt: remoteTs || Date.now() });
     try{
-      localStorage.setItem(PORTFOLIO_LS_KEY, JSON.stringify(merged));
+      const jsonStr = JSON.stringify(merged);
+      localStorage.setItem(PORTFOLIO_LS_KEY, jsonStr);
+      localStorage.setItem(PORTFOLIO_LS_KEY_ALT, jsonStr);
       localStorage.setItem(PORTFOLIO_TS_KEY, String(merged.updatedAt));
     }catch(e){}
     updatePortfolioTabBadge(merged);
@@ -170,7 +208,9 @@ async function pullPortfolioFromGithub(forceRender){
 function savePortfolioState(pf, immediate){
   pf.updatedAt = Date.now();
   try{
-    localStorage.setItem(PORTFOLIO_LS_KEY, JSON.stringify(pf));
+    const jsonStr = JSON.stringify(pf);
+    localStorage.setItem(PORTFOLIO_LS_KEY, jsonStr);
+    localStorage.setItem(PORTFOLIO_LS_KEY_ALT, jsonStr);
     localStorage.setItem(PORTFOLIO_TS_KEY, String(pf.updatedAt));
   }catch(e){}
   updatePortfolioTabBadge(pf);
@@ -206,11 +246,7 @@ function getLivePriceAndFxForSym(sym, precomputedFx){
   if(!priceUsd && typeof st !== "undefined" && st.sym === sym && typeof getChartLatestPriceUsd === "function"){
     priceUsd = getChartLatestPriceUsd();
   }
-  return {
-    priceUsd,
-    priceEur: priceUsd * usdToEur,
-    usdToEur
-  };
+  return { priceUsd, priceEur: priceUsd * usdToEur, usdToEur };
 }
 
 function resolvePatternCommentForBuy(sym, sDoy, eDoy, cycle, explicitComment){
@@ -226,15 +262,11 @@ function resolvePatternCommentForBuy(sym, sDoy, eDoy, cycle, explicitComment){
       Number(f.eDoy) === Number(eDoy) &&
       String(f.cycle || "all") === String(cycle || "all")
     );
-    if(match && match.comment && String(match.comment).trim() !== ""){
-      return String(match.comment).trim();
-    }
+    if(match && match.comment && String(match.comment).trim() !== "") return String(match.comment).trim();
   }
   if(typeof getNoteForPattern === "function"){
     const patNote = getNoteForPattern(sym, sDoy, eDoy, cycle);
-    if(patNote && String(patNote).trim() !== ""){
-      return String(patNote).trim();
-    }
+    if(patNote && String(patNote).trim() !== "") return String(patNote).trim();
   }
   return "";
 }
@@ -577,4 +609,4 @@ function renderPortfolioView(){
 setTimeout(() => {
   updatePortfolioTabBadge();
   pullPortfolioFromGithub(false);
-}, 400);
+}, 200);
