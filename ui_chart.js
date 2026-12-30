@@ -163,7 +163,6 @@ document.getElementById("root").innerHTML = `
     .pop-menu{position:static;width:100%;box-shadow:none;border:1px solid #e2e8f0;margin-top:4px;padding:10px}
     #statusBadge{display:none;width:100%;text-align:center;font-size:11px;padding:5px;order:5}
     .top.mob-open #statusBadge{display:block}
-
     .sub{padding:8px 10px;gap:6px}
     .ttl{width:100%}
     .ttl h1{font-size:17px}
@@ -176,15 +175,12 @@ document.getElementById("root").innerHTML = `
     .ctrls .btn{padding:8px 10px;font-size:12px;flex:1 1 auto;text-align:center}
     .ctrls .btn-shift-big{min-width:54px;min-height:42px;padding:8px 16px;font-size:18px;font-weight:800;flex:1 1 45%}
     .btn-lock-big.android-visible{padding:9px 16px;min-height:42px;font-size:14px;width:100%}
-
     .flt-bar{padding:7px 10px}
     .yr-list{max-height:64px;gap:4px 8px}
     .yr-item{min-width:46px;font-size:11px}
-
     .dr-body{grid-template-columns:1fr}
     .cal-col{border-right:none;border-bottom:1px solid #e2e8f0}
     .pat-cols{grid-template-columns:1fr}
-
     .grid{grid-template-columns:minmax(0,1fr);padding:6px 6px;gap:8px}
     .card{padding:8px 8px;border-radius:8px;width:100%;overflow:visible}
     .ch{font-size:11px;gap:4px}
@@ -197,7 +193,6 @@ document.getElementById("root").innerHTML = `
     .dnav{min-height:48px}
     .dnav button{padding:12px 22px;min-width:64px;font-size:19px}
     .dnav span{font-size:14px}
-
     .scr-banner{padding:12px 12px}
     .scr-banner h2{font-size:16px}
     .scr-sx-wrap{padding:10px 10px}
@@ -419,7 +414,6 @@ document.getElementById("root").innerHTML = `
             <button class="btn-cancel" style="padding:5px 14px" onclick="closePatPop()">Cancel</button>
           </div>
         </div>
-
         <div class="rec-card">
           <div class="rec-hdr">
             <span style="font-weight:800;font-size:11px;color:#0f172a">AVERAGE RETURN &amp; TARGET</span>
@@ -446,7 +440,6 @@ document.getElementById("root").innerHTML = `
             <div class="rec-prob" id="recAvgProb">Avg Prob: 0% • 0 Trades</div>
           </div>
         </div>
-
         <div class="pat4y-wrap">
           <div class="pat4y-hdr">
             <span style="font-weight:800;font-size:11px;color:#0f172a">📅 PATTERNS DE AZI (BUY • ≤ 3 LUNI)</span>
@@ -472,13 +465,13 @@ document.getElementById("root").innerHTML = `
 `;
 
 function toggleMobileMenu(){
-  const hdr = document.getElementById("topHeader");
-  if(hdr) hdr.classList.toggle("mob-open");
+  const h = document.getElementById("topHeader");
+  if(h) h.classList.toggle("mob-open");
 }
 
 function closeMobileMenu(){
-  const hdr = document.getElementById("topHeader");
-  if(hdr) hdr.classList.remove("mob-open");
+  const h = document.getElementById("topHeader");
+  if(h) h.classList.remove("mob-open");
 }
 
 function togglePopularMenu(e){
@@ -488,11 +481,9 @@ function togglePopularMenu(e){
 }
 
 document.addEventListener("click", function(e){
-  const wrap = document.getElementById("popInstWrap");
-  const menu = document.getElementById("popInstMenu");
-  if(wrap && menu && !wrap.contains(e.target)){
-    menu.classList.remove("open");
-  }
+  const w = document.getElementById("popInstWrap");
+  const m = document.getElementById("popInstMenu");
+  if(w && m && !w.contains(e.target)) m.classList.remove("open");
 });
 
 function openChartInNewTab(sym, sDoy, eDoy, dir, yrsCount, cycle){
@@ -620,19 +611,12 @@ function syncBrowserHistoryForView(viewName){
     const params = new URLSearchParams(window.location.search);
     const targetView = (state && state.view) || params.get("view") || "screener";
     const targetSym = (state && state.sym) || params.get("sym");
-
     window._isPopStateNav = true;
     try{
-      if(typeof window.switchView === "function"){
-        window.switchView(targetView);
-      }
+      if(typeof window.switchView === "function") window.switchView(targetView);
       if(targetView === "chart" && targetSym && typeof loadLive === "function"){
-        const s = (state && state.sDoy !== undefined && !state.noSelection)
-          ? state.sDoy
-          : (params.get("s") ? parseInt(params.get("s"), 10) : undefined);
-        const e = (state && state.eDoy !== undefined && !state.noSelection)
-          ? state.eDoy
-          : (params.get("e") ? parseInt(params.get("e"), 10) : undefined);
+        const s = (state && state.sDoy !== undefined && !state.noSelection) ? state.sDoy : (params.get("s") ? parseInt(params.get("s"), 10) : undefined);
+        const e = (state && state.eDoy !== undefined && !state.noSelection) ? state.eDoy : (params.get("e") ? parseInt(params.get("e"), 10) : undefined);
         const cyc = (state && state.cycle) || params.get("cyc") || undefined;
         if(typeof st !== "undefined" && st.sym === targetSym){
           if(s !== undefined && e !== undefined){
@@ -654,14 +638,11 @@ function syncBrowserHistoryForView(viewName){
 function applyChartSelectionFromControls(){
   if(typeof st === "undefined" || !st.availYrs || !st.availYrs.length) return;
   st.scrYrOffset = 0;
-
   const examYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
   const cyc = st.activeChartCycle || "all";
-
-  const baseYrs = examYrs >= 99 ? [...st.availYrs] : st.availYrs.slice(-examYrs);
-  const filtered = (cyc === "all")
-    ? baseYrs
-    : baseYrs.filter(y => typeof matchesElectionCycle === "function" && matchesElectionCycle(y, cyc));
+  const maxYr = st.availYrs[st.availYrs.length - 1] || 2026;
+  const baseYrs = examYrs >= 90 ? [...st.availYrs] : st.availYrs.filter(y => y >= maxYr - examYrs + 1);
+  const filtered = (cyc === "all") ? baseYrs : baseYrs.filter(y => typeof matchesElectionCycle === "function" && matchesElectionCycle(y, cyc));
 
   st.activeYearsSpan = baseYrs.length;
   st.selectedYrs = new Set(filtered);
@@ -698,9 +679,7 @@ function isAndroidDevice(){
     const isWinOrMac = /Windows|Macintosh|iPhone|iPad|iPod/i.test(ua);
     const hasTouch = (navigator.maxTouchPoints || 0) > 1 || ("ontouchstart" in window);
     return !isWinOrMac && hasTouch;
-  }catch(e){
-    return false;
-  }
+  }catch(e){ return false; }
 }
 
 let _androidDefaultLockInitialized = false;
@@ -712,9 +691,7 @@ function isChartAndYearsLocked(){
     if(typeof st !== "undefined") st.chartLocked = true;
     return true;
   }
-  if(typeof st !== "undefined" && st.chartLocked !== undefined){
-    return !!st.chartLocked;
-  }
+  if(typeof st !== "undefined" && st.chartLocked !== undefined) return !!st.chartLocked;
   return true;
 }
 
@@ -732,9 +709,7 @@ function applyChartAndYearsLockState(){
       btn.style.display = "";
       btn.className = "btn-lock-big android-visible " + (locked ? "locked" : "unlocked");
       btn.innerHTML = locked ? "🔒 Locked (Grafic + Ani)" : "🔓 Unlocked (Grafic + Ani)";
-      btn.title = locked
-        ? "Blocat: atingerea graficului și a anilor este dezactivată la scroll. Apasă pentru a debloca."
-        : "Deblocat: poți selecta pe grafic și bifa ani. Apasă pentru a bloca la scroll.";
+      btn.title = locked ? "Blocat: atingerea graficului și a anilor este dezactivată la scroll. Apasă pentru a debloca." : "Deblocat: poți selecta pe grafic și bifa ani. Apasă pentru a bloca la scroll.";
     }
   }
 
@@ -744,9 +719,7 @@ function applyChartAndYearsLockState(){
   const fltBar = document.getElementById("fltBar");
   if(fltBar) fltBar.classList.toggle("yrs-locked", locked);
 
-  document.querySelectorAll("#yrCheckboxes input[type='checkbox']").forEach(chk => {
-    chk.disabled = locked;
-  });
+  document.querySelectorAll("#yrCheckboxes input[type='checkbox']").forEach(chk => { chk.disabled = locked; });
 }
 
 function toggleChartAndYearsLock(){
