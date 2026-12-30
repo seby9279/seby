@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798652645809,
+    "updatedAt": 1798652936736,
     "market": "sp_eu",
     "years": "40",
     "days": "31-60",
@@ -22,16 +22,13 @@ var SAVED_SCREENER_PROFILES = {
     "minCycles": "3",
     "pageSize": "100",
     "colOrder": [
-      "rank",
       "sym",
       "name",
       "avgTarget",
+      "avgDropPct",
       "sDoy",
       "eDoy",
-      "months",
-      "targetDivPct",
       "rOdds",
-      "wins",
       "winPct",
       "avgRet",
       "quantRet",
@@ -39,10 +36,13 @@ var SAVED_SCREENER_PROFILES = {
       "targetPriceUsd",
       "annRet",
       "days",
-      "cyCnt",
       "marketCapB",
-      "combHit",
-      "worstDropPct"
+      "worstDropPct",
+      "actions",
+      "sxHitRate",
+      "qHitHits",
+      "combHits",
+      "comment"
     ],
     "favorites": [],
     "notes": {
