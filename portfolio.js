@@ -1,5 +1,4 @@
 const PORTFOLIO_LS_KEY = "seasonax_4y_portfolio_v1";
-const PORTFOLIO_LS_KEY_ALT = "seasonax_portfolio_v1";
 const PORTFOLIO_TS_KEY = "seasonax_4y_portfolio_ts_v1";
 const MAX_PORTFOLIO_POSITIONS = 20;
 const PF_GH_API = ["https://api", "github", "com"].join(".") + "/repos/";
@@ -7,58 +6,54 @@ const PF_GH_RAW = ["https://raw", "githubusercontent", "com"].join(".") + "/";
 
 let pfCloudPushTimer = null;
 
-function normalizePortfolioObj(raw){
+function normalizeSavedPortfolio(raw){
   if(!raw || typeof raw !== "object") return null;
-  if(Array.isArray(raw)){
-    return { updatedAt: 0, totalCapitalEur: 50000, maxAllocPct: 5, positions: raw, history: [] };
-  }
-  const pos = Array.isArray(raw.positions) ? raw.positions
-    : (Array.isArray(raw.activePositions) ? raw.activePositions
-    : (Array.isArray(raw.openPositions) ? raw.openPositions
-    : (Array.isArray(raw.items) ? raw.items : [])));
-  const hist = Array.isArray(raw.history) ? raw.history
-    : (Array.isArray(raw.closedPositions) ? raw.closedPositions
-    : (Array.isArray(raw.closed) ? raw.closed : []));
+  const openArr = Array.isArray(raw.open) ? raw.open : (Array.isArray(raw.positions) ? raw.positions : []);
+  const closedArr = Array.isArray(raw.closed) ? raw.closed : (Array.isArray(raw.history) ? raw.history : []);
   return {
+    budgetEur: Number(raw.budgetEur || raw.totalCapitalEur) || 30000,
+    maxSlots: Number(raw.maxSlots) || 20,
+    taxFreeEur: raw.taxFreeEur !== undefined ? Number(raw.taxFreeEur) : 2000,
+    autoClose: raw.autoClose !== undefined ? !!raw.autoClose : true,
+    ntfyTopic: raw.ntfyTopic || "",
     updatedAt: Number(raw.updatedAt) || 0,
-    totalCapitalEur: Number(raw.totalCapitalEur || raw.totalCapital || raw.budgetEur || raw.capitalEur) || 50000,
-    maxAllocPct: Number(raw.maxAllocPct || raw.allocPct || raw.positionPct) || 5,
-    positions: pos,
-    history: hist
+    open: openArr,
+    closed: closedArr
   };
 }
 
-function getGlobalPortfolioVars(){
-  const list = [];
-  try{ if(typeof DEFAULT_PORTFOLIO_DATA !== "undefined") list.push(normalizePortfolioObj(DEFAULT_PORTFOLIO_DATA)); }catch(e){}
-  try{ if(typeof PORTFOLIO_DATA !== "undefined") list.push(normalizePortfolioObj(PORTFOLIO_DATA)); }catch(e){}
-  try{ if(typeof SAVED_PORTFOLIO !== "undefined") list.push(normalizePortfolioObj(SAVED_PORTFOLIO)); }catch(e){}
+function getFilePortfolioData(){
   try{
-    if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object"){
-      list.push(normalizePortfolioObj(SAVED_SCREENER_PROFILES.__PORTFOLIO__ || SAVED_SCREENER_PROFILES.__PORTFOLIO_DATA__));
+    if(typeof SAVED_PORTFOLIO_DATA !== "undefined" && SAVED_PORTFOLIO_DATA && typeof SAVED_PORTFOLIO_DATA === "object"){
+      return normalizeSavedPortfolio(SAVED_PORTFOLIO_DATA);
     }
   }catch(e){}
-  return list.filter(Boolean);
+  return null;
 }
 
 function loadPortfolioState(){
-  const candidates = [];
-  [PORTFOLIO_LS_KEY, PORTFOLIO_LS_KEY_ALT].forEach(k => {
-    try{
-      const raw = JSON.parse(localStorage.getItem(k) || "null");
-      const norm = normalizePortfolioObj(raw);
-      if(norm) candidates.push(norm);
-    }catch(e){}
-  });
-  candidates.push(...getGlobalPortfolioVars());
+  const filePf = getFilePortfolioData();
+  let localPf = null;
+  try{
+    const raw = JSON.parse(localStorage.getItem(PORTFOLIO_LS_KEY) || "null");
+    localPf = normalizeSavedPortfolio(raw);
+  }catch(e){}
 
-  const nonEmpty = candidates.filter(c => c.positions.length > 0 || c.history.length > 0);
-  if(nonEmpty.length > 0){
-    nonEmpty.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    return nonEmpty[0];
+  if(filePf && localPf){
+    if((filePf.updatedAt || 0) >= (localPf.updatedAt || 0)) return filePf;
+    if(localPf.open.length === 0 && localPf.closed.length === 0 && (filePf.open.length > 0 || filePf.closed.length > 0)) return filePf;
+    return localPf;
   }
-  candidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  return candidates[0] || { updatedAt: 0, totalCapitalEur: 50000, maxAllocPct: 5, positions: [], history: [] };
+  return localPf || filePf || {
+    budgetEur: 30000,
+    maxSlots: 20,
+    taxFreeEur: 2000,
+    autoClose: true,
+    ntfyTopic: "",
+    updatedAt: 0,
+    open: [],
+    closed: []
+  };
 }
 
 function getPfGithubCfg(){
@@ -72,39 +67,6 @@ function getPfGithubCfg(){
     }
   }catch(e){}
   return null;
-}
-
-function parseJsAssignedJson(decoded){
-  if(!decoded) return null;
-  const eqIdx = decoded.indexOf("=");
-  if(eqIdx === -1) return null;
-  let jsStr = decoded.slice(eqIdx + 1).trim();
-  if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
-  try{ return JSON.parse(jsStr); }catch(e){ return null; }
-}
-
-async function fetchGithubJsFile(repo, token, fileName){
-  let decoded = null;
-  if(token){
-    const res = await fetch(PF_GH_API + repo + "/contents/" + fileName + "?t=" + Date.now(), {
-      cache: "no-store",
-      headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" }
-    }).catch(() => null);
-    if(res && res.ok){
-      const j = await res.json();
-      if(j && j.content){
-        const bin = atob(j.content.replace(/\s+/g, ""));
-        const bytes = new Uint8Array(bin.length);
-        for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        decoded = new TextDecoder().decode(bytes);
-      }
-    }
-  }
-  if(!decoded){
-    const rawRes = await fetch(PF_GH_RAW + repo + "/main/" + fileName + "?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
-    if(rawRes && rawRes.ok) decoded = await rawRes.text();
-  }
-  return parseJsAssignedJson(decoded);
 }
 
 async function pushPortfolioToGithub(pf){
@@ -121,7 +83,8 @@ async function pushPortfolioToGithub(pf){
         const j = await getRes.json();
         sha = j.sha;
       }
-      const fileTxt = "var DEFAULT_PORTFOLIO_DATA = " + JSON.stringify(pf, null, 2) + ";\n";
+
+      const fileTxt = "var SAVED_PORTFOLIO_DATA = " + JSON.stringify(pf, null, 2) + ";\n";
       const bytesOut = new TextEncoder().encode(fileTxt);
       let binOut = "";
       for(let i = 0; i < bytesOut.length; i++) binOut += String.fromCharCode(bytesOut[i]);
@@ -137,7 +100,7 @@ async function pushPortfolioToGithub(pf){
         })
       });
       if(putRes.ok){
-        window.DEFAULT_PORTFOLIO_DATA = pf;
+        window.SAVED_PORTFOLIO_DATA = pf;
         return true;
       }
     }
@@ -147,44 +110,57 @@ async function pushPortfolioToGithub(pf){
 
 async function pullPortfolioFromGithub(forceRender){
   const cfg = getPfGithubCfg();
-  const candidates = [...getGlobalPortfolioVars()];
+  let remotePf = getFilePortfolioData();
 
   if(cfg && cfg.repo){
-    const [pfFileObj, profFileObj] = await Promise.all([
-      fetchGithubJsFile(cfg.repo, cfg.token, "portfolio_data.js"),
-      fetchGithubJsFile(cfg.repo, cfg.token, "profiles.js")
-    ]);
-    if(pfFileObj){
-      window.DEFAULT_PORTFOLIO_DATA = pfFileObj;
-      const norm = normalizePortfolioObj(pfFileObj);
-      if(norm) candidates.push(norm);
-    }
-    if(profFileObj && typeof profFileObj === "object"){
-      window.SAVED_SCREENER_PROFILES = profFileObj;
-      const normP = normalizePortfolioObj(profFileObj.__PORTFOLIO__ || profFileObj.__PORTFOLIO_DATA__);
-      if(normP) candidates.push(normP);
-    }
+    try{
+      let decoded = null;
+      if(cfg.token){
+        const res = await fetch(PF_GH_API + cfg.repo + "/contents/portfolio_data.js?t=" + Date.now(), {
+          cache: "no-store",
+          headers: { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" }
+        }).catch(() => null);
+        if(res && res.ok){
+          const j = await res.json();
+          if(j && j.content){
+            const bin = atob(j.content.replace(/\s+/g, ""));
+            const bytes = new Uint8Array(bin.length);
+            for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            decoded = new TextDecoder().decode(bytes);
+          }
+        }
+      }
+      if(!decoded){
+        const rawRes = await fetch(PF_GH_RAW + cfg.repo + "/main/portfolio_data.js?t=" + Date.now(), { cache: "no-store" }).catch(() => null);
+        if(rawRes && rawRes.ok) decoded = await rawRes.text();
+      }
+      if(decoded){
+        const eqIdx = decoded.indexOf("=");
+        if(eqIdx !== -1){
+          let jsStr = decoded.slice(eqIdx + 1).trim();
+          if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
+          const parsed = JSON.parse(jsStr);
+          if(parsed && typeof parsed === "object"){
+            window.SAVED_PORTFOLIO_DATA = parsed;
+            remotePf = normalizeSavedPortfolio(parsed);
+          }
+        }
+      }
+    }catch(e){}
   }
-
-  const nonEmpty = candidates.filter(c => c.positions.length > 0 || c.history.length > 0);
-  const remotePf = nonEmpty.length > 0
-    ? nonEmpty.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]
-    : (candidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null);
 
   if(!remotePf) return false;
 
   const localPf = loadPortfolioState();
   const localTs = Number(localStorage.getItem(PORTFOLIO_TS_KEY) || localPf.updatedAt || 0);
   const remoteTs = Number(remotePf.updatedAt) || 0;
-  const localEmpty = localPf.positions.length === 0 && localPf.history.length === 0;
-  const remoteHasData = remotePf.positions.length > 0 || remotePf.history.length > 0;
+  const localEmpty = localPf.open.length === 0 && localPf.closed.length === 0;
+  const remoteHasData = remotePf.open.length > 0 || remotePf.closed.length > 0;
 
   if(remoteTs > localTs || (localEmpty && remoteHasData)){
     const merged = Object.assign({}, remotePf, { updatedAt: remoteTs || Date.now() });
     try{
-      const jsonStr = JSON.stringify(merged);
-      localStorage.setItem(PORTFOLIO_LS_KEY, jsonStr);
-      localStorage.setItem(PORTFOLIO_LS_KEY_ALT, jsonStr);
+      localStorage.setItem(PORTFOLIO_LS_KEY, JSON.stringify(merged));
       localStorage.setItem(PORTFOLIO_TS_KEY, String(merged.updatedAt));
     }catch(e){}
     updatePortfolioTabBadge(merged);
@@ -198,10 +174,9 @@ async function pullPortfolioFromGithub(forceRender){
 
 function savePortfolioState(pf, immediate){
   pf.updatedAt = Date.now();
+  window.SAVED_PORTFOLIO_DATA = pf;
   try{
-    const jsonStr = JSON.stringify(pf);
-    localStorage.setItem(PORTFOLIO_LS_KEY, jsonStr);
-    localStorage.setItem(PORTFOLIO_LS_KEY_ALT, jsonStr);
+    localStorage.setItem(PORTFOLIO_LS_KEY, JSON.stringify(pf));
     localStorage.setItem(PORTFOLIO_TS_KEY, String(pf.updatedAt));
   }catch(e){}
   updatePortfolioTabBadge(pf);
@@ -210,15 +185,16 @@ function savePortfolioState(pf, immediate){
   if(immediate){
     pushPortfolioToGithub(pf);
   } else {
-    pfCloudPushTimer = setTimeout(() => { pushPortfolioToGithub(pf); }, 800);
+    pfCloudPushTimer = setTimeout(() => { pushPortfolioToGithub(pf); }, 700);
   }
 }
 
 function updatePortfolioTabBadge(pfArg){
   const pf = pfArg || loadPortfolioState();
+  const maxS = pf.maxSlots || MAX_PORTFOLIO_POSITIONS;
   const tab = document.getElementById("tabPortfolio");
   if(tab){
-    tab.textContent = "💼 Portfolio (" + pf.positions.length + "/" + MAX_PORTFOLIO_POSITIONS + ")";
+    tab.textContent = "💼 Portfolio (" + pf.open.length + "/" + maxS + ")";
   }
 }
 
@@ -250,8 +226,7 @@ function resolvePatternCommentForBuy(sym, sDoy, eDoy, cycle, explicitComment){
       f &&
       f.sym === sym &&
       Number(f.sDoy) === Number(sDoy) &&
-      Number(f.eDoy) === Number(eDoy) &&
-      String(f.cycle || "all") === String(cycle || "all")
+      Number(f.eDoy) === Number(eDoy)
     );
     if(match && match.comment && String(match.comment).trim() !== "") return String(match.comment).trim();
   }
@@ -262,11 +237,23 @@ function resolvePatternCommentForBuy(sym, sDoy, eDoy, cycle, explicitComment){
   return "";
 }
 
+function computeEndIsoDateFromDoys(sDoy, eDoy){
+  const now = new Date();
+  const yr = now.getFullYear();
+  const endYr = Number(eDoy) < Number(sDoy) ? (yr + 1) : yr;
+  const mDaysArr = [31,28,31,30,31,30,31,31,30,31,30,31];
+  let d = ((Number(eDoy) % 365) + 365) % 365;
+  let m = 0;
+  while(m < 11 && d >= mDaysArr[m]){ d -= mDaysArr[m]; m++; }
+  return endYr + "-" + String(m + 1).padStart(2, "0") + "-" + String(d + 1).padStart(2, "0");
+}
+
 function addPatternObjectToPortfolio(item){
   if(!item || !item.sym) return;
   const pf = loadPortfolioState();
-  if(pf.positions.length >= MAX_PORTFOLIO_POSITIONS){
-    alert("Portofoliul a atins limita maximă de " + MAX_PORTFOLIO_POSITIONS + " poziții active!");
+  const maxS = pf.maxSlots || MAX_PORTFOLIO_POSITIONS;
+  if(pf.open.length >= maxS){
+    alert("Portofoliul a atins limita maximă de " + maxS + " poziții active!");
     return;
   }
 
@@ -282,10 +269,11 @@ function addPatternObjectToPortfolio(item){
   const targetUsd = Number(item.targetPriceUsd) > 0
     ? Number(item.targetPriceUsd)
     : (curUsd > 0 ? curUsd * (1 + avgPct / 100) : 0);
-  const targetEur = targetUsd > 0 ? (targetUsd * usdToEur) : (Number(item.targetPriceEur) || 0);
+  const targetEur = Number(item.targetPriceEur) > 0
+    ? Number(item.targetPriceEur)
+    : (targetUsd > 0 ? targetUsd * usdToEur : (curEur > 0 ? curEur * (1 + avgPct / 100) : 0));
 
-  const allocEur = (pf.totalCapitalEur * (pf.maxAllocPct || 5)) / 100;
-  const shares = curEur > 0 ? (allocEur / curEur) : 0;
+  const slotEur = Math.round((pf.budgetEur || 30000) / maxS);
   const patComment = resolvePatternCommentForBuy(sym, sDoy, eDoy, cycle, item.comment);
 
   if(patComment && typeof saveNoteForPattern === "function"){
@@ -293,31 +281,25 @@ function addPatternObjectToPortfolio(item){
   }
 
   const pos = {
-    id: "pos_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-    favKey: sym + "_" + sDoy + "_" + eDoy + "_" + cycle,
+    id: "pos_" + Date.now() + "_" + Math.floor(Math.random() * 900 + 100),
     sym,
     name: item.name || sym,
-    sec: item.sec || "",
+    dir: "long",
+    investedEur: slotEur,
+    entryDate: new Date().toISOString().slice(0, 10),
+    endDate: computeEndIsoDateFromDoys(sDoy, eDoy),
+    entryPriceEur: Number(curEur.toFixed(4)),
+    targetPriceEur: Number(targetEur.toFixed(4)),
+    targetPct: Number(avgPct.toFixed(2)),
+    hitPct: Math.round(Number(item.qHitRate || item.winPct || 100)),
+    comment: patComment,
     sDoy,
     eDoy,
-    sStr: item.sStr || (typeof doyToStr === "function" ? doyToStr(sDoy) : ""),
-    eStr: item.eStr || (typeof doyToStr === "function" ? doyToStr(eDoy) : ""),
-    days: Number(item.days) || (((eDoy - sDoy + 365) % 365) || 1),
     cycle,
-    yrsCount: Number(item.yrsCount) || 40,
-    buyDate: new Date().toISOString().slice(0, 10),
-    entryUsd: curUsd,
-    entryEur: curEur,
-    targetUsd,
-    targetEur,
-    expectedPct: avgPct,
-    allocPct: pf.maxAllocPct || 5,
-    investedEur: allocEur,
-    shares,
-    comment: patComment
+    yrsCount: Number(item.yrsCount) || 99
   };
 
-  pf.positions.unshift(pos);
+  pf.open.unshift(pos);
   savePortfolioState(pf, true);
   renderPortfolioView();
 
@@ -325,7 +307,7 @@ function addPatternObjectToPortfolio(item){
   if(badge){
     badge.style.background = "#dcfce7";
     badge.style.color = "#166534";
-    badge.textContent = "✅ " + sym + " (" + pos.sStr + " – " + pos.eStr + ") adăugat în Portfolio (" + pf.positions.length + "/" + MAX_PORTFOLIO_POSITIONS + ")!";
+    badge.textContent = "✅ " + sym + " adăugat în Portfolio (" + pf.open.length + "/" + maxS + ")!";
   }
 }
 
@@ -347,7 +329,7 @@ function quickAddCurrentChartToPortfolio(){
   const eDoy = isDeselected ? 364 : st.eDoy;
   const dur = ((eDoy - sDoy + 365) % 365) || 1;
   const cycle = st.activeChartCycle || "all";
-  const yrsCount = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "40", 10);
+  const yrsCount = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
 
   const spItem = (typeof SP500_ALL !== "undefined") ? SP500_ALL.find(x => x.s === st.sym) : null;
   const euItem = (typeof STOXX_EU600_ALL !== "undefined") ? STOXX_EU600_ALL.find(x => x.s === st.sym) : null;
@@ -366,8 +348,7 @@ function quickAddCurrentChartToPortfolio(){
     const { priceUsd, priceEur } = getLivePriceAndFxForSym(st.sym);
     patObj = {
       sym: st.sym, name: metaItem.n || st.sym, sec: metaItem.sec || "",
-      sDoy, eDoy, sStr: typeof doyToStr === "function" ? doyToStr(sDoy) : "", eStr: typeof doyToStr === "function" ? doyToStr(eDoy) : "",
-      days: dur, cycle, yrsCount, avgRet, avgTarget: avgRet,
+      sDoy, eDoy, days: dur, cycle, yrsCount, avgRet, avgTarget: avgRet,
       lastPriceUsd: priceUsd, lastPriceEur: priceEur,
       targetPriceUsd: priceUsd > 0 ? priceUsd * (1 + avgRet / 100) : 0,
       targetPriceEur: priceEur > 0 ? priceEur * (1 + avgRet / 100) : 0
@@ -382,42 +363,52 @@ function quickAddCurrentChartToPortfolio(){
 function updatePortfolioConfig(field, val){
   const pf = loadPortfolioState();
   const num = parseFloat(val);
-  if(field === "totalCapitalEur" && num > 0) pf.totalCapitalEur = num;
-  else if(field === "maxAllocPct" && num > 0 && num <= 100) pf.maxAllocPct = num;
-  savePortfolioState(pf);
+  if(field === "budgetEur" && num > 0) pf.budgetEur = num;
+  else if(field === "maxSlots" && num >= 1 && num <= 100) pf.maxSlots = Math.round(num);
+  savePortfolioState(pf, true);
   renderPortfolioView();
 }
 
 function updatePortfolioPositionComment(posId, text){
   const pf = loadPortfolioState();
-  const pos = pf.positions.find(p => p.id === posId);
+  const pos = pf.open.find(p => p.id === posId);
   if(!pos) return;
   const clean = String(text || "");
   pos.comment = clean;
-  savePortfolioState(pf);
+  savePortfolioState(pf, false);
 
-  if(typeof saveNoteForPattern === "function") saveNoteForPattern(pos.sym, pos.sDoy, pos.eDoy, pos.cycle, clean);
-  if(typeof updateFavoriteComment === "function") updateFavoriteComment(pos.sym, clean, pos.sDoy, pos.eDoy, pos.cycle);
+  if(typeof saveNoteForPattern === "function") saveNoteForPattern(pos.sym, pos.sDoy, pos.eDoy, pos.cycle || "all", clean);
+  if(typeof updateFavoriteComment === "function") updateFavoriteComment(pos.sym, clean, pos.sDoy, pos.eDoy, pos.cycle || "all");
   if(typeof renderScreenerTable === "function") renderScreenerTable();
 }
 
 function closePortfolioPosition(posId){
   const pf = loadPortfolioState();
-  const idx = pf.positions.findIndex(p => p.id === posId);
+  const idx = pf.open.findIndex(p => p.id === posId);
   if(idx === -1) return;
-  const pos = pf.positions[idx];
+  const pos = pf.open[idx];
 
-  const { priceUsd, priceEur } = getLivePriceAndFxForSym(pos.sym);
-  const exitUsd = priceUsd > 0 ? priceUsd : (pos.entryUsd || 0);
-  const exitEur = priceEur > 0 ? priceEur : (pos.entryEur || 0);
-  const pnlEur = pos.entryEur > 0 ? ((exitEur - pos.entryEur) / pos.entryEur) * pos.investedEur : 0;
-  const pnlPct = pos.entryEur > 0 ? ((exitEur - pos.entryEur) / pos.entryEur) * 100 : 0;
+  const { priceEur } = getLivePriceAndFxForSym(pos.sym);
+  const entryEur = Number(pos.entryPriceEur) || 0;
+  const exitEur = priceEur > 0 ? priceEur : entryEur;
+  const invEur = Number(pos.investedEur) || 0;
+  const pnlEur = entryEur > 0 ? ((exitEur - entryEur) / entryEur) * invEur : 0;
+  const pnlPct = entryEur > 0 ? ((exitEur - entryEur) / entryEur) * 100 : 0;
 
-  pf.positions.splice(idx, 1);
-  pf.history.unshift({
-    id: pos.id, sym: pos.sym, name: pos.name, sStr: pos.sStr, eStr: pos.eStr,
-    buyDate: pos.buyDate, sellDate: new Date().toISOString().slice(0, 10),
-    entryUsd: pos.entryUsd, exitUsd, investedEur: pos.investedEur, pnlEur, pnlPct,
+  pf.open.splice(idx, 1);
+  pf.closed.unshift({
+    id: pos.id,
+    sym: pos.sym,
+    name: pos.name,
+    sDoy: pos.sDoy,
+    eDoy: pos.eDoy,
+    entryDate: pos.entryDate,
+    sellDate: new Date().toISOString().slice(0, 10),
+    entryPriceEur: entryEur,
+    exitPriceEur: Number(exitEur.toFixed(4)),
+    investedEur: invEur,
+    pnlEur: Number(pnlEur.toFixed(2)),
+    pnlPct: Number(pnlPct.toFixed(2)),
     comment: pos.comment || ""
   });
 
@@ -427,7 +418,7 @@ function closePortfolioPosition(posId){
 
 function removePortfolioPosition(posId){
   const pf = loadPortfolioState();
-  pf.positions = pf.positions.filter(p => p.id !== posId);
+  pf.open = pf.open.filter(p => p.id !== posId);
   savePortfolioState(pf, true);
   renderPortfolioView();
 }
@@ -435,7 +426,7 @@ function removePortfolioPosition(posId){
 function clearPortfolioHistory(){
   if(!confirm("Sigur vrei să ștergi istoricul tranzacțiilor închise?")) return;
   const pf = loadPortfolioState();
-  pf.history = [];
+  pf.closed = [];
   savePortfolioState(pf, true);
   renderPortfolioView();
 }
@@ -445,6 +436,7 @@ function renderPortfolioView(){
   if(!wrap) return;
 
   const pf = loadPortfolioState();
+  const maxS = pf.maxSlots || MAX_PORTFOLIO_POSITIONS;
   updatePortfolioTabBadge(pf);
 
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand("EUR/USD");
@@ -453,26 +445,29 @@ function renderPortfolioView(){
   let totalInvestedEur = 0;
   let totalCurrentValEur = 0;
 
-  const enriched = pf.positions.map(pos => {
-    const { priceUsd, priceEur } = getLivePriceAndFxForSym(pos.sym, sharedFx);
-    const curUsd = priceUsd > 0 ? priceUsd : (pos.entryUsd || 0);
-    const curEur = priceEur > 0 ? priceEur : (pos.entryEur || 0);
+  const enriched = pf.open.map(pos => {
+    const { priceEur } = getLivePriceAndFxForSym(pos.sym, sharedFx);
+    const entryEur = Number(pos.entryPriceEur) || 0;
+    const curEur = priceEur > 0 ? priceEur : entryEur;
     const invEur = Number(pos.investedEur) || 0;
-    const curValEur = (pos.entryEur > 0 && curEur > 0) ? (invEur * (curEur / pos.entryEur)) : invEur;
+    const curValEur = (entryEur > 0 && curEur > 0) ? (invEur * (curEur / entryEur)) : invEur;
     const pnlEur = curValEur - invEur;
     const pnlPct = invEur > 0 ? (pnlEur / invEur) * 100 : 0;
 
     totalInvestedEur += invEur;
     totalCurrentValEur += curValEur;
 
-    return Object.assign({}, pos, { curUsd, curEur, curValEur, pnlEur, pnlPct });
+    const sStr = (pos.sDoy !== undefined && typeof doyToStr === "function") ? doyToStr(pos.sDoy) : (pos.entryDate || "");
+    const eStr = (pos.eDoy !== undefined && typeof doyToStr === "function") ? doyToStr(pos.eDoy) : (pos.endDate || "");
+
+    return Object.assign({}, pos, { curEur, curValEur, pnlEur, pnlPct, sStr, eStr });
   });
 
-  const realizedPnlEur = pf.history.reduce((acc, h) => acc + (Number(h.pnlEur) || 0), 0);
+  const realizedPnlEur = pf.closed.reduce((acc, h) => acc + (Number(h.pnlEur) || 0), 0);
   const openPnlEur = totalCurrentValEur - totalInvestedEur;
-  const freeCashEur = Math.max(0, pf.totalCapitalEur - totalInvestedEur);
+  const freeCashEur = Math.max(0, (pf.budgetEur || 30000) - totalInvestedEur);
   const fmtE = v => v.toLocaleString("ro-RO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-  const fmtP = v => Math.abs(v) < 10 ? v.toFixed(3) : v.toFixed(2);
+  const fmtP = v => Math.abs(v) < 10 ? Number(v).toFixed(3) : Number(v).toFixed(2);
   const escAttr = s => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   const posRowsHtml = enriched.length === 0
@@ -481,7 +476,7 @@ function renderPortfolioView(){
         const pnlCls = p.pnlEur >= 0 ? "pos" : "neg";
         const escSym = String(p.sym || "").replace(/'/g, "\\'");
         const escCyc = String(p.cycle || "all").replace(/'/g, "\\'");
-        return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + escSym + '\',' + (p.sDoy || 0) + ',' + (p.eDoy || 0) + ',\'long\',' + (p.yrsCount || 40) + ',\'' + escCyc + '\',0)">' +
+        return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + escSym + '\',' + (p.sDoy || 0) + ',' + (p.eDoy || 0) + ',\'long\',' + (p.yrsCount || 99) + ',\'' + escCyc + '\',0)">' +
           '<td style="text-align:center" onclick="event.stopPropagation()">' +
             '<div style="display:inline-flex;gap:4px">' +
               '<button type="button" onclick="closePortfolioPosition(\'' + p.id + '\')" title="Închide poziția la prețul curent" style="background:#009bb0;color:#fff;border:none;border-radius:3px;padding:3px 7px;font-size:10.5px;font-weight:700;cursor:pointer">Sell</button>' +
@@ -490,14 +485,14 @@ function renderPortfolioView(){
           '</td>' +
           '<td style="text-align:left"><b style="color:#009bb0">' + p.sym + '</b></td>' +
           '<td style="text-align:left">' + (p.name || p.sym) + '</td>' +
-          '<td>' + (p.sStr || "") + ' – ' + (p.eStr || "") + '</td>' +
-          '<td>' + (p.buyDate || "") + '</td>' +
-          '<td>' + fmtP(p.entryUsd || 0) + ' $ / ' + fmtP(p.entryEur || 0) + ' €</td>' +
-          '<td><b>' + fmtP(p.curUsd || 0) + ' $ / ' + fmtP(p.curEur || 0) + ' €</b></td>' +
-          '<td style="color:#0f766e;font-weight:700">' + fmtP(p.targetUsd || 0) + ' $ / ' + fmtP(p.targetEur || 0) + ' €</td>' +
+          '<td>' + p.sStr + ' – ' + p.eStr + '</td>' +
+          '<td>' + (p.entryDate || "") + ' → ' + (p.endDate || "") + '</td>' +
+          '<td>' + fmtP(p.entryPriceEur || 0) + ' €</td>' +
+          '<td><b>' + fmtP(p.curEur || 0) + ' €</b></td>' +
+          '<td style="color:#0f766e;font-weight:700">' + fmtP(p.targetPriceEur || 0) + ' €</td>' +
           '<td>' + fmtE(p.investedEur || 0) + '</td>' +
           '<td class="' + pnlCls + '"><b>' + (p.pnlEur >= 0 ? "+" : "") + fmtE(p.pnlEur) + ' (' + (p.pnlPct >= 0 ? "+" : "") + p.pnlPct.toFixed(2) + '%)</b></td>' +
-          '<td>' + (p.expectedPct >= 0 ? "+" : "") + Number(p.expectedPct || 0).toFixed(2) + '%</td>' +
+          '<td>' + (Number(p.targetPct || 0) >= 0 ? "+" : "") + Number(p.targetPct || 0).toFixed(2) + '%</td>' +
           '<td style="text-align:left" onclick="event.stopPropagation()">' +
             '<input type="text" value="' + escAttr(p.comment || "") + '" placeholder="Comentariu pattern..." ' +
             'onchange="updatePortfolioPositionComment(\'' + p.id + '\',this.value)" ' +
@@ -507,16 +502,18 @@ function renderPortfolioView(){
         '</tr>';
       }).join("");
 
-  const histRowsHtml = pf.history.length === 0
+  const histRowsHtml = pf.closed.length === 0
     ? '<tr><td colspan="8" style="text-align:center;padding:16px;color:#94a3b8">Nicio tranzacție închisă încă.</td></tr>'
-    : pf.history.map(h => {
+    : pf.closed.map(h => {
         const cls = (h.pnlEur || 0) >= 0 ? "pos" : "neg";
+        const sStr = (h.sDoy !== undefined && typeof doyToStr === "function") ? doyToStr(h.sDoy) : "";
+        const eStr = (h.eDoy !== undefined && typeof doyToStr === "function") ? doyToStr(h.eDoy) : "";
         return '<tr>' +
           '<td style="text-align:left"><b>' + h.sym + '</b> (' + (h.name || h.sym) + ')</td>' +
-          '<td>' + (h.sStr || "") + ' – ' + (h.eStr || "") + '</td>' +
-          '<td>' + (h.buyDate || "") + ' → ' + (h.sellDate || "") + '</td>' +
-          '<td>' + fmtP(h.entryUsd || 0) + ' $</td>' +
-          '<td>' + fmtP(h.exitUsd || 0) + ' $</td>' +
+          '<td>' + sStr + ' – ' + eStr + '</td>' +
+          '<td>' + (h.entryDate || "") + ' → ' + (h.sellDate || "") + '</td>' +
+          '<td>' + fmtP(h.entryPriceEur || 0) + ' €</td>' +
+          '<td>' + fmtP(h.exitPriceEur || 0) + ' €</td>' +
           '<td>' + fmtE(h.investedEur || 0) + '</td>' +
           '<td class="' + cls + '"><b>' + ((h.pnlEur || 0) >= 0 ? "+" : "") + fmtE(h.pnlEur || 0) + ' (' + ((h.pnlPct || 0) >= 0 ? "+" : "") + Number(h.pnlPct || 0).toFixed(2) + '%)</b></td>' +
           '<td style="text-align:left;color:#475569">' + escAttr(h.comment || "") + '</td>' +
@@ -525,18 +522,18 @@ function renderPortfolioView(){
 
   wrap.innerHTML =
     '<div class="scr-banner">' +
-      '<h2>💼 Seasonax 4Y Alpha Portfolio (' + pf.positions.length + ' / ' + MAX_PORTFOLIO_POSITIONS + ' Poziții)</h2>' +
+      '<h2>💼 Seasonax 4Y Alpha Portfolio (' + pf.open.length + ' / ' + maxS + ' Poziții)</h2>' +
       '<p>Fiecare poziție păstrează fereastra sezonieră și comentariul propriu al pattern-ului cumpărat.</p>' +
     '</div>' +
     '<div style="padding:14px">' +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px">' +
         '<div class="card">' +
-          '<div style="font-size:11px;color:#64748b;font-weight:700">CAPITAL TOTAL (€)</div>' +
-          '<input type="number" value="' + pf.totalCapitalEur + '" onchange="updatePortfolioConfig(\'totalCapitalEur\',this.value)" style="margin-top:4px;width:100%;padding:5px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:15px;font-weight:800;color:#0f172a">' +
+          '<div style="font-size:11px;color:#64748b;font-weight:700">BUGET TOTAL (€)</div>' +
+          '<input type="number" value="' + (pf.budgetEur || 30000) + '" onchange="updatePortfolioConfig(\'budgetEur\',this.value)" style="margin-top:4px;width:100%;padding:5px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:15px;font-weight:800;color:#0f172a">' +
         '</div>' +
         '<div class="card">' +
-          '<div style="font-size:11px;color:#64748b;font-weight:700">ALOCARE PER POZIȚIE (%)</div>' +
-          '<input type="number" step="0.5" min="1" max="100" value="' + pf.maxAllocPct + '" onchange="updatePortfolioConfig(\'maxAllocPct\',this.value)" style="margin-top:4px;width:100%;padding:5px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:15px;font-weight:800;color:#009bb0">' +
+          '<div style="font-size:11px;color:#64748b;font-weight:700">SLOTURI MAXIME</div>' +
+          '<input type="number" step="1" min="1" max="100" value="' + maxS + '" onchange="updatePortfolioConfig(\'maxSlots\',this.value)" style="margin-top:4px;width:100%;padding:5px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:15px;font-weight:800;color:#009bb0">' +
         '</div>' +
         '<div class="card">' +
           '<div style="font-size:11px;color:#64748b;font-weight:700">CAPITAL INVESTIT / LIBER</div>' +
@@ -552,7 +549,7 @@ function renderPortfolioView(){
         '</div>' +
       '</div>' +
       '<div class="card" style="margin-bottom:14px">' +
-        '<div style="font-weight:800;font-size:13px;color:#0f172a;margin-bottom:8px">📈 Poziții Active (' + pf.positions.length + ' / ' + MAX_PORTFOLIO_POSITIONS + ')</div>' +
+        '<div style="font-weight:800;font-size:13px;color:#0f172a;margin-bottom:8px">📈 Poziții Active (' + pf.open.length + ' / ' + maxS + ')</div>' +
         '<div class="twrap" style="max-height:520px">' +
           '<table>' +
             '<thead><tr>' +
@@ -560,10 +557,10 @@ function renderPortfolioView(){
               '<th>Simbol</th>' +
               '<th>Companie</th>' +
               '<th>Fereastră</th>' +
-              '<th>Data Buy</th>' +
-              '<th>Preț Intrare</th>' +
-              '<th>Preț Curent</th>' +
-              '<th>Target (4Y+SX)</th>' +
+              '<th>Perioadă</th>' +
+              '<th>Intrare (€)</th>' +
+              '<th>Curent (€)</th>' +
+              '<th>Target (€)</th>' +
               '<th>Investit</th>' +
               '<th>P&amp;L Curent</th>' +
               '<th>Target %</th>' +
@@ -575,8 +572,8 @@ function renderPortfolioView(){
       '</div>' +
       '<div class="card">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-          '<span style="font-weight:800;font-size:13px;color:#0f172a">📜 Istoric Poziții Închise (' + pf.history.length + ')</span>' +
-          (pf.history.length ? '<button class="btn" onclick="clearPortfolioHistory()">🗑 Golește istoric</button>' : '') +
+          '<span style="font-weight:800;font-size:13px;color:#0f172a">📜 Istoric Poziții Închise (' + pf.closed.length + ')</span>' +
+          (pf.closed.length ? '<button class="btn" onclick="clearPortfolioHistory()">🗑 Golește istoric</button>' : '') +
         '</div>' +
         '<div class="twrap" style="max-height:320px">' +
           '<table>' +
@@ -584,8 +581,8 @@ function renderPortfolioView(){
               '<th>Simbol</th>' +
               '<th>Fereastră</th>' +
               '<th>Perioadă</th>' +
-              '<th>Intrare</th>' +
-              '<th>Ieșire</th>' +
+              '<th>Intrare (€)</th>' +
+              '<th>Ieșire (€)</th>' +
               '<th>Investit</th>' +
               '<th>P&amp;L Realizat</th>' +
               '<th style="text-align:left">Comentariu Pattern</th>' +
