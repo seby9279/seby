@@ -417,6 +417,7 @@ function getFastDayTables(pack){
   return tables;
 }
 
+// Identic 100% cu extractSeasonaxWindow din chart_calc.js
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   const off = yrOffset || 0;
   const trades = [];
@@ -503,9 +504,10 @@ function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
   return { quantRet: weightedRealAvg * volFactor, volFactor };
 }
 
+// Identic 100% cu calculul PiT (Point-in-Time) din chart_calc.js
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const totalYrs = allTrades.length;
-  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, sxHitHits: 0, qHitRate: 0, qHitHits: 0, combHits: 0, hitTotal: 0 };
+  if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, sxHitHits: 0, qHitRate: 0, qHitHits: 0, combHits: 0, combMisses: 0, hitTotal: 0 };
   const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);
   const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
   let wSumTotal = 0, wPos = 0, winCnt = 0;
@@ -517,7 +519,7 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
 
-  let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, evalCount = 0;
+  let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, missCountComb = 0, evalCount = 0;
   for(let idx = 1; idx < totalYrs; idx++){
     const priorTrades = allTrades.slice(0, idx);
     const cur = allTrades[idx];
@@ -533,13 +535,17 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
     if(hitSx) hitCountSx++;
     if(hit4y) hitCount4y++;
     if(hitComb) hitCountComb++;
+    else missCountComb++;
   }
   return {
     quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs,
     sxHitRate: evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0,
     sxHitHits: hitCountSx,
     qHitRate: evalCount > 0 ? (hitCount4y / evalCount) * 100 : 0,
-    qHitHits: hitCount4y, combHits: hitCountComb, hitTotal: evalCount
+    qHitHits: hitCount4y,
+    combHits: hitCountComb,
+    combMisses: missCountComb,
+    hitTotal: evalCount
   };
 }
 
@@ -565,6 +571,13 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
 
   const fast = getFastDayTables(pack);
   const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 0;
+  const maxMissAllowed = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
+  const recMode = document.getElementById("scrAcRec")?.value || "auto";
+  const volMode = document.getElementById("scrAcVol")?.value || "on";
+
+  const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
+  if(sliceYrs.length < 2) return null;
+
   let best = null;
 
   for(let shift = -shiftRange; shift <= shiftRange; shift++){
@@ -572,8 +585,6 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     for(let dur = minD; dur <= maxD; dur++){
       const eDoy = (sDoy + dur) % 365;
       const wrapsYear = eDoy < sDoy;
-      const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
-      if(sliceYrs.length < 2) continue;
 
       let sum = 0, wins = 0, cnt = 0;
       for(let k = 0; k < sliceYrs.length; k++){
@@ -598,6 +609,14 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
       const avgRet = sum / cnt;
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
+
+      if(!isNaN(maxMissAllowed) && maxMissAllowed < 900){
+        const candTrades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, "long", 0);
+        if(candTrades.length < 2) continue;
+        const candAlpha = calcAlphaMetricsFromTrades(candTrades, recMode, volMode);
+        if(candAlpha.combMisses > maxMissAllowed) continue;
+      }
+
       if(!best || score > best.score) best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, sliceYrs };
     }
   }
@@ -606,8 +625,6 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   const bestTrades = extractExactTrades(pack, best.sliceYrs, best.sDoy, best.eDoy, "long", 0);
   if(bestTrades.length < 2) return null;
 
-  const recMode = document.getElementById("scrAcRec")?.value || "auto";
-  const volMode = document.getElementById("scrAcVol")?.value || "on";
   const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
 
   const exactAvgRet = bestTrades.reduce((a, b) => a + b.pct, 0) / bestTrades.length;
@@ -637,7 +654,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     quantRet: alpha.quantRet, avgTarget, worstDropPct, avgDropPct,
     targetPriceUsd: targetUsd, targetPriceEur: targetUsd * rate, lastPriceUsd, lastPriceEur: lastPriceUsd * rate,
     volFactor: alpha.volFactor, rOdds: alpha.rOdds, sxHitRate: alpha.sxHitRate, sxHitHits: alpha.sxHitHits, qHitRate: alpha.qHitRate,
-    qHitHits: alpha.qHitHits, combHits: alpha.combHits, qHitTotal: alpha.hitTotal, cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
+    qHitHits: alpha.qHitHits, combHits: alpha.combHits, combMisses: alpha.combMisses, qHitTotal: alpha.hitTotal, cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
   };
 }
 
@@ -659,8 +676,8 @@ function deduplicateScreenerResults(){
 function saveLastScreenerResults(sig){
   deduplicateScreenerResults();
   try{
-    localStorage.setItem("seasonax_last_scr_results_v2", JSON.stringify(st.scrResults || []));
-    if(sig) localStorage.setItem("seasonax_last_scr_sig_v2", sig);
+    localStorage.setItem("seasonax_last_scr_results_v3", JSON.stringify(st.scrResults || []));
+    if(sig) localStorage.setItem("seasonax_last_scr_sig_v3", sig);
   }catch(e){}
 }
 
@@ -685,13 +702,14 @@ async function runScreener(forceRescan){
   const maxShift = parseInt(document.getElementById("scrStartShift")?.value ?? "0", 10);
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
+  const maxMiss = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
 
-  const scanSig = [mkt, sdVal, daysVal, yrsCount, cycle, minMc, maxShift, recMode, volMode].join("|");
+  const scanSig = [mkt, sdVal, daysVal, yrsCount, cycle, minMc, maxShift, recMode, volMode, maxMiss].join("|");
   if(!forceRescan){
     try{
-      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v2");
-      const savedArr = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v2") || "null");
-      if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0 && savedArr[0].sxHitHits !== undefined){
+      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v3");
+      const savedArr = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v3") || "null");
+      if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0 && savedArr[0].combMisses !== undefined){
         st.scrResults = savedArr;
         renderScreenerTable();
         return;
