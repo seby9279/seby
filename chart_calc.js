@@ -558,7 +558,6 @@ function setPat4YYearTab(yr){
   });
   renderNext4YPatterns();
 }
-
 function buildMiniBarsSVG(pcts){
   if(!pcts || !pcts.length) return "";
   const W = 270, H = 44, padX = 8, padY = 4;
@@ -978,33 +977,55 @@ function calc(){
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
 }
 
+function getCurrentChartFavoriteWindow(){
+  const isDeselected = !!st.noSelection || (st.sDoy === st.eDoy);
+  const sDoy = isDeselected ? 0 : st.sDoy;
+  const eDoy = isDeselected ? 364 : st.eDoy;
+  const cycle = st.activeChartCycle || "all";
+  const yrsCount = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "40", 10);
+  return { sDoy, eDoy, cycle, yrsCount };
+}
+
+function findMatchingFavoritePatternIndex(favs, sym, sDoy, eDoy, cycle){
+  if(!Array.isArray(favs)) return -1;
+  return favs.findIndex(f =>
+    f &&
+    f.sym === sym &&
+    Number(f.sDoy) === Number(sDoy) &&
+    Number(f.eDoy) === Number(eDoy) &&
+    String(f.cycle || "all") === String(cycle || "all")
+  );
+}
+
 function updateChartFavButtonUI(){
   const btn = document.getElementById("btnChartFav");
   const cmtInp = document.getElementById("chartFavCommentInp");
   if(typeof st === "undefined" || !st.sym) return;
 
+  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+  const { sDoy, eDoy, cycle } = getCurrentChartFavoriteWindow();
+  const matchIdx = findMatchingFavoritePatternIndex(favs, st.sym, sDoy, eDoy, cycle);
+
   if(cmtInp && document.activeElement !== cmtInp){
-    const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
-    const favItem = favs.find(f => f.sym === st.sym);
+    const favItem = matchIdx !== -1 ? favs[matchIdx] : favs.find(f => f.sym === st.sym);
     const note = (favItem && favItem.comment) ? favItem.comment : ((typeof getScreenerNoteForSym === "function") ? getScreenerNoteForSym(st.sym) : "");
     cmtInp.value = note || "";
   }
 
   if(!btn) return;
-  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
-  const isFav = favs.some(f => f.sym === st.sym);
-  if(isFav){
-    btn.textContent = "★ Salvat în Favorite";
+  if(matchIdx !== -1){
+    btn.textContent = "★ Pattern salvat";
     btn.style.background = "#fef3c7";
     btn.style.color = "#92400e";
     btn.style.borderColor = "#fcd34d";
-    btn.title = "Deja în Favorite (click pentru a scoate)";
+    btn.title = "Acest pattern (" + doyToStr(sDoy) + " – " + doyToStr(eDoy) + ") este salvat. Click pentru a-l șterge.";
   } else {
-    btn.textContent = "⭐ +Fav";
+    const symCount = favs.filter(f => f && f.sym === st.sym).length;
+    btn.textContent = symCount > 0 ? ("⭐ +Fav (" + symCount + " salvate)") : "⭐ +Fav";
     btn.style.background = "#fff";
     btn.style.color = "#b45309";
     btn.style.borderColor = "#fde68a";
-    btn.title = "Adaugă simbolul și fereastra curentă în Lista Favorite";
+    btn.title = "Adaugă pattern-ul curent (" + doyToStr(sDoy) + " – " + doyToStr(eDoy) + ") în Lista Favorite";
   }
 }
 
@@ -1021,26 +1042,24 @@ function toggleCurrentChartFavorite(){
   if(typeof getScreenerFavorites !== "function" || typeof saveScreenerFavorites !== "function") return;
 
   const favs = getScreenerFavorites();
-  const existingIdx = favs.findIndex(f => f.sym === st.sym);
+  const { sDoy, eDoy, cycle, yrsCount } = getCurrentChartFavoriteWindow();
+  const existingIdx = findMatchingFavoritePatternIndex(favs, st.sym, sDoy, eDoy, cycle);
 
   if(existingIdx !== -1){
-    if(typeof removeFromScreenerFavorites === "function") removeFromScreenerFavorites(st.sym);
+    favs.splice(existingIdx, 1);
+    saveScreenerFavorites(favs);
+    if(typeof renderScreenerTable === "function") renderScreenerTable();
     updateChartFavButtonUI();
     const badge = document.getElementById("statusBadge");
     if(badge){
       badge.style.background = "#f1f5f9";
       badge.style.color = "#475569";
-      badge.textContent = "✕ " + st.sym + " a fost eliminat din Lista Favorite.";
+      badge.textContent = "✕ Pattern-ul " + st.sym + " (" + doyToStr(sDoy) + " – " + doyToStr(eDoy) + ") a fost eliminat din Favorite.";
     }
     return;
   }
 
-  const isDeselected = !!st.noSelection || (st.sDoy === st.eDoy);
-  const sDoy = isDeselected ? 0 : st.sDoy;
-  const eDoy = isDeselected ? 364 : st.eDoy;
   const dur = ((eDoy - sDoy + 365) % 365) || 1;
-  const yrsCount = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "40", 10);
-  const cycle = st.activeChartCycle || "all";
 
   const spItem = (typeof SP500_ALL !== "undefined") ? SP500_ALL.find(x => x.s === st.sym) : null;
   const euItem = (typeof STOXX_EU600_ALL !== "undefined") ? STOXX_EU600_ALL.find(x => x.s === st.sym) : null;
@@ -1117,6 +1136,7 @@ function toggleCurrentChartFavorite(){
     };
   }
 
+  favObj.favKey = st.sym + "_" + sDoy + "_" + eDoy + "_" + cycle;
   const cmtVal = document.getElementById("chartFavCommentInp")?.value || "";
   favObj.comment = cmtVal || ((typeof getScreenerNoteForSym === "function") ? getScreenerNoteForSym(st.sym) : "");
   favObj.addedAt = Date.now();
@@ -1134,6 +1154,6 @@ function toggleCurrentChartFavorite(){
   if(badge){
     badge.style.background = "#fef3c7";
     badge.style.color = "#92400e";
-    badge.textContent = "⭐ " + st.sym + " (" + doyToStr(sDoy) + " – " + doyToStr(eDoy) + ") salvat în Favorite!";
+    badge.textContent = "⭐ Pattern " + st.sym + " (" + doyToStr(sDoy) + " – " + doyToStr(eDoy) + ") salvat în Favorite!";
   }
 }
