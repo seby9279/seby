@@ -1,43 +1,86 @@
 const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
 
+function readNumFilter(ids, fallback){
+  for(let i = 0; i < ids.length; i++){
+    const el = document.getElementById(ids[i]);
+    if(!el) continue;
+    const raw = String(el.value ?? "").trim();
+    if(raw === "" || raw.toLowerCase() === "all" || raw.toLowerCase() === "toate" || raw === "-" || raw === "—") continue;
+    const cleaned = raw.replace(/[^0-9.\-]/g, "");
+    if(cleaned === "" || cleaned === "-" || cleaned === ".") continue;
+    const num = parseFloat(cleaned);
+    if(!isNaN(num)) return num;
+  }
+  return fallback;
+}
+
+function readStrFilter(ids, fallback){
+  for(let i = 0; i < ids.length; i++){
+    const el = document.getElementById(ids[i]);
+    if(el && el.value !== undefined && el.value !== null) return String(el.value).trim();
+  }
+  return fallback;
+}
+
 function getFilteredScreenerRows(){
-  const maxMonths = parseFloat(document.getElementById("scrMaxMonths")?.value || "999");
-  const minWin = parseFloat(document.getElementById("scrMinWin")?.value || "0");
-  const minRet = parseFloat(document.getElementById("scrMinRet")?.value || "-999");
-  const minMc  = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
-  const maxDrop = parseFloat(document.getElementById("scrMaxDrop")?.value || "999");
-  const maxMiss = parseFloat(document.getElementById("scrMaxMiss")?.value || "999");
-  const minOdds = parseFloat(document.getElementById("scrMinOdds")?.value || "0");
-  const minCyc  = parseFloat(document.getElementById("scrMinCycles")?.value || "0");
-  const maxDiv  = parseFloat(document.getElementById("scrMaxDiv")?.value || "999");
-  const histMode = document.getElementById("scrHistMode")?.value || "all";
-  const q = (document.getElementById("scrSearch")?.value || "").trim().toLowerCase();
+  const maxMonths = readNumFilter(["scrMaxMonths"], 999);
+  const minWin    = readNumFilter(["scrMinWin", "scrWinFilter"], 0);
+  const minRet    = readNumFilter(["scrMinRet", "scrMinTarget", "scrMinCombTarget"], -999);
+  const minMc     = readNumFilter(["scrMinMarketCap", "scrMinMc"], 0);
+  const maxDrop   = readNumFilter(["scrMaxDrop", "scrDropFilter"], 999);
+  const maxMiss   = readNumFilter(["scrMaxMiss", "scrMissFilter", "scrMaxRatari"], 999);
+  const minOdds   = readNumFilter(["scrMinOdds", "scrOddsFilter"], 0);
+  const minCyc    = readNumFilter(["scrMinCycles", "scrCycFilter", "scrMinCyc"], 0);
+  const maxDiv    = readNumFilter(["scrMaxDiv", "scrDivFilter", "scrMaxTargetDiv"], 999);
+  const histMode  = readStrFilter(["scrHistMode", "scrHistFilter", "scrFullHist"], "all");
+  const q         = readStrFilter(["scrSearch", "scrSymSearch"], "").toLowerCase();
 
   let rows = (st.scrResults || []).filter(r => {
     const mVal = r.months !== undefined ? r.months : (r.days / 30.4375);
-    if(!isNaN(maxMonths) && mVal > maxMonths) return false;
-    if(!isNaN(minWin) && (r.winPct || 0) < minWin) return false;
+    if(mVal > maxMonths) return false;
+    if((r.winPct || 0) < minWin) return false;
+
     const combVal = r.avgTarget !== undefined ? r.avgTarget : (r.avgRet || 0);
-    if(!isNaN(minRet) && combVal < minRet) return false;
-    if(!isNaN(minMc) && minMc > 10){
+    if(combVal < minRet) return false;
+
+    if(minMc > 1){
       const mc = r.marketCapB || 0;
-      if(mc > 0 && mc < minMc) return false;
+      if(mc <= 0 || mc < minMc) return false;
     }
-    if(!isNaN(maxDrop) && maxDrop < 900 && (r.avgDropPct || 0) > maxDrop) return false;
-    if(!isNaN(minOdds) && minOdds > 0 && (r.rOdds !== undefined ? r.rOdds : r.winPct) < minOdds) return false;
-    if(!isNaN(minCyc) && minCyc > 0 && (r.cnt || 0) < minCyc) return false;
-    if(!isNaN(maxDiv) && maxDiv < 900){
-      const qR = r.quantRet !== undefined ? r.quantRet : r.avgRet;
-      if(Math.abs((r.avgRet || 0) - (qR || 0)) > maxDiv) return false;
+
+    if(maxDrop < 900){
+      const dropVal = Math.abs(r.avgDropPct || 0);
+      if(dropVal > maxDrop) return false;
     }
-    if(!isNaN(maxMiss) && maxMiss < 900){
-      const tot = r.qHitTotal || Math.max(0, (r.cnt || 1) - 1);
+
+    if(minOdds > 0){
+      const oddsVal = r.rOdds !== undefined ? r.rOdds : (r.winPct || 0);
+      if(oddsVal < minOdds) return false;
+    }
+
+    if(minCyc > 0){
+      if((r.cnt || 0) < minCyc) return false;
+    }
+
+    if(maxDiv < 900){
+      const qR = r.quantRet !== undefined ? r.quantRet : (r.avgRet || 0);
+      if(Math.abs((r.avgRet || 0) - qR) > maxDiv) return false;
+    }
+
+    if(maxMiss < 900){
+      const tot = r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, (r.cnt || 1) - 1);
       const hits = r.combHits !== undefined ? r.combHits : (r.qHitHits || 0);
-      if(Math.max(0, tot - hits) > maxMiss) return false;
+      const misses = Math.max(0, tot - hits);
+      if(misses > maxMiss) return false;
     }
-    if(histMode === "full" && (r.yrsCount || 40) < 90 && (r.availYrsCount || 40) < (r.yrsCount || 40)){
-      return false;
+
+    if(histMode === "full" || histMode === "complete"){
+      const reqYrs = r.yrsCount || 40;
+      const availYrs = r.availYrsCount || 40;
+      if(reqYrs < 90 && availYrs < reqYrs) return false;
+      if(r.cnt !== undefined && r.cyCnt !== undefined && r.cnt < r.cyCnt) return false;
     }
+
     if(q && !r.sym.toLowerCase().includes(q) && !(r.name || "").toLowerCase().includes(q) && !(r.sec || "").toLowerCase().includes(q)) return false;
     return true;
   });
@@ -58,6 +101,12 @@ function getFilteredScreenerRows(){
     if(typeof va === "string") return asc ? va.localeCompare(vb) : vb.localeCompare(va);
     return asc ? ((va || 0) - (vb || 0)) : ((vb || 0) - (va || 0));
   });
+
+  const maxResults = readNumFilter(["scrMaxResults", "scrLimit"], 0);
+  if(maxResults > 0 && rows.length > maxResults){
+    rows = rows.slice(0, maxResults);
+  }
+
   return rows;
 }
 
@@ -111,24 +160,27 @@ function renderScreenerTable(){
   const pgBtns = document.getElementById("scrPgBtns");
   if(!tbody) return;
 
-  const perPage = Number(document.getElementById("scrPerPageSel")?.value || st.scrPerPage) || 100;
+  const selVal = parseInt(document.getElementById("scrPerPageSel")?.value || "", 10);
+  const stVal = parseInt(st.scrPerPage || "", 10);
+  const perPage = (!isNaN(selVal) && selVal > 0) ? selVal : ((!isNaN(stVal) && stVal > 0) ? stVal : 100);
   st.scrPerPage = perPage;
 
   const allFiltered = getFilteredScreenerRows();
   const total = allFiltered.length;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
-  let curPage = Number(st.scrPage) || 1;
-  if(curPage < 1) curPage = 1;
+  let curPage = parseInt(st.scrPage || "", 10);
+  if(isNaN(curPage) || curPage < 1) curPage = 1;
   if(curPage > totalPages) curPage = totalPages;
   st.scrPage = curPage;
 
   const startIdx = (curPage - 1) * perPage;
-  const slice = allFiltered.slice(startIdx, startIdx + perPage);
+  const endIdx = Math.min(total, startIdx + perPage);
+  const slice = allFiltered.slice(startIdx, endIdx);
 
   if(countLbl){
     countLbl.textContent = total === 0
-      ? "0 pattern-uri găsite (apasă Scan Market pentru a scana baza de date)"
-      : "Showing " + (startIdx + 1) + " – " + Math.min(total, startIdx + perPage) + " of " + total + " seasonal patterns";
+      ? "0 pattern-uri găsite (ajustează filtrele sau apasă Scan Market)"
+      : "Showing " + (startIdx + 1) + " – " + endIdx + " of " + total + " seasonal patterns";
   }
 
   const favList = typeof getScreenerFavorites === "function" ? getScreenerFavorites() : [];
@@ -192,6 +244,7 @@ function renderScreenerTable(){
       '</td>' +
     '</tr>';
   }).join("");
+
   if(pgBtns){
     let html = "";
     if(totalPages > 1){
@@ -207,12 +260,8 @@ function renderScreenerTable(){
 
 function saveScreenerPatternNote(sym, sDoy, eDoy, cycle, val){
   const clean = String(val || "");
-  if(typeof saveNoteForPattern === "function"){
-    saveNoteForPattern(sym, sDoy, eDoy, cycle, clean);
-  }
-  if(typeof updateFavoriteComment === "function"){
-    updateFavoriteComment(sym, clean, sDoy, eDoy, cycle);
-  }
+  if(typeof saveNoteForPattern === "function") saveNoteForPattern(sym, sDoy, eDoy, cycle, clean);
+  if(typeof updateFavoriteComment === "function") updateFavoriteComment(sym, clean, sDoy, eDoy, cycle);
 }
 
 function addPatternToPortfolioFromScreener(sym, sDoy, eDoy, cycle){
