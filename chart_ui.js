@@ -191,11 +191,14 @@ function renderYearCheckboxes(){
       ? (allAvail.length + " (" + allAvail[allAvail.length - 1] + "–" + allAvail[0] + ")")
       : "0";
   }
+  const locked = (typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked());
   box.innerHTML = allAvail.map(y =>
-    `<label class="yr-item"><input type="checkbox" value="${y}" ${st.selectedYrs.has(y) ? "checked" : ""} onchange="toggleYr(${y},this.checked)"> ${y}</label>`
+    `<label class="yr-item"><input type="checkbox" value="${y}" ${st.selectedYrs.has(y) ? "checked" : ""} ${locked ? "disabled" : ""} onchange="toggleYr(${y},this.checked)"> ${y}</label>`
   ).join("");
+  if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
 }
 function toggleYr(y, chk){
+  if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
   if(!(st.selectedYrs instanceof Set)) st.selectedYrs = new Set(st.selectedYrs || []);
   if(chk) st.selectedYrs.add(y);
   else st.selectedYrs.delete(y);
@@ -204,6 +207,7 @@ function toggleYr(y, chk){
   calc();
 }
 function setAllYrs(all){
+  if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
   st.scrYrOffset = 0;
   st.selectedYrs = all ? new Set(st.availYrs) : new Set();
   st.activeChartCycle = all ? "all" : "custom";
