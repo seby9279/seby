@@ -4,29 +4,8 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "",
-  "updatedAt": 1798618638899,
+  "updatedAt": 1798618643007,
   "open": [
-    {
-      "id": "pos_1798618638899_688",
-      "sym": "ENEL.MI",
-      "name": "Enel SpA (Italy)",
-      "dir": "long",
-      "investedEur": 1500,
-      "entryDate": "2026-12-30",
-      "endDate": "2027-09-06",
-      "entryPriceEur": 9.5211,
-      "entryPriceUsd": 10.12,
-      "targetPriceEur": 9.3955,
-      "targetPriceUsd": 9.9864,
-      "targetPct": -1.32,
-      "worstDropPct": 15.06,
-      "hitPct": 60,
-      "comment": "",
-      "sDoy": 220,
-      "eDoy": 248,
-      "cycle": "pre",
-      "yrsCount": 99
-    },
     {
       "id": "pos_1798618591731_831",
       "sym": "MAERSK-B.CO",
@@ -49,7 +28,34 @@ var SAVED_PORTFOLIO_DATA = {
       "yrsCount": 99
     }
   ],
-  "closed": [],
+  "closed": [
+    {
+      "id": "pos_1798618638899_688",
+      "sym": "ENEL.MI",
+      "name": "Enel SpA (Italy)",
+      "dir": "long",
+      "investedEur": 1500,
+      "entryDate": "2026-12-30",
+      "endDate": "2027-09-06",
+      "entryPriceEur": 9.5211,
+      "entryPriceUsd": 10.12,
+      "targetPriceEur": 9.3955,
+      "targetPriceUsd": 9.9864,
+      "targetPct": -1.32,
+      "worstDropPct": 15.06,
+      "hitPct": 60,
+      "comment": "",
+      "sDoy": 220,
+      "eDoy": 248,
+      "cycle": "pre",
+      "yrsCount": 99,
+      "exitDate": "2026-12-30",
+      "exitPriceEur": 9.3955,
+      "retPct": -1.3191753053743829,
+      "pnlEur": -19.787629580615743,
+      "reason": "⚡ Auto-TP atins"
+    }
+  ],
   "totalCapitalEur": 30000,
   "maxAllocPct": 5,
   "positions": [
