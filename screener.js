@@ -1,7 +1,7 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
-var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v3";
-var DB_ACTION_NEXT_CHECK_KEY = "seasonax_db_action_next_check_v1";
+var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v4";
+var DB_ACTION_NEXT_CHECK_KEY = "seasonax_db_action_next_check_v2";
 var DB_ACTION_RETRY_15M_MS = 15 * 60 * 1000;
 var DB_ACTION_OK_24H_MS = 24 * 60 * 60 * 1000;
 
@@ -17,26 +17,75 @@ function formatActionTimestampRo(isoStr){
   return dd + "." + mm + "." + yyyy + " " + hh + ":" + min;
 }
 
-function getCachedDbActionUpdateStr(){
-  if(window._lastDbActionUpdateStr) return window._lastDbActionUpdateStr;
+function getGhRepoAndToken(){
+  let repo = "seby9279/seby";
+  let token = "";
+  try{
+    const cfg = JSON.parse(localStorage.getItem("seasonax_4y_gh_cfg_v1") || "null");
+    if(cfg && cfg.repo) repo = cfg.repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, "");
+    if(cfg && cfg.token) token = cfg.token.trim();
+  }catch(e){}
+  if(!token){
+    try{
+      const alt = localStorage.getItem("gh_pat_token") || localStorage.getItem("github_token") || "";
+      if(alt) token = alt.trim();
+    }catch(e){}
+  }
+  return { repo, token };
+}
+
+function promptSaveGhActionToken(){
+  const cur = getGhRepoAndToken();
+  const val = window.prompt(
+    "Introdu GitHub Personal Access Token (cu permisiunile 'repo' și 'workflow') pentru auto-repornirea workflow-ului când eșuează:",
+    cur.token || ""
+  );
+  if(val === null) return;
+  const clean = val.trim();
+  try{
+    const prev = JSON.parse(localStorage.getItem("seasonax_4y_gh_cfg_v1") || "{}") || {};
+    prev.repo = cur.repo || "seby9279/seby";
+    prev.token = clean;
+    localStorage.setItem("seasonax_4y_gh_cfg_v1", JSON.stringify(prev));
+  }catch(e){}
+  checkAndEnsureDbWorkflowUpdate(true);
+}
+
+function getCachedDbActionStatusStr(){
+  if(window._lastDbActionStatusStr) return window._lastDbActionStatusStr;
   try{
     const saved = localStorage.getItem(LAST_DB_ACTION_UPDATE_KEY);
     if(saved){
-      window._lastDbActionUpdateStr = saved;
+      window._lastDbActionStatusStr = saved;
       return saved;
     }
   }catch(e){}
   return "";
 }
 
-function appendDbActionUpdateToBadge(){
+function setDbActionStatusStr(txt){
+  window._lastDbActionStatusStr = txt;
+  try{
+    if(txt) localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, txt);
+  }catch(e){}
+  refreshBadgeWithActionStatus();
+}
+
+function refreshBadgeWithActionStatus(){
   const badge = document.getElementById("statusBadge");
-  const updStr = getCachedDbActionUpdateStr();
-  if(!badge || !updStr) return;
-  const curTxt = badge.textContent || "";
-  if(curTxt.includes("DB Update:")) return;
-  if(curTxt.includes("Screener:") || curTxt.includes("Screener Pregătit") || curTxt.includes("DB Online:")){
-    badge.textContent = curTxt + " • 🕒 DB Update: " + updStr;
+  const statusStr = getCachedDbActionStatusStr();
+  if(!badge || !statusStr) return;
+
+  let baseTxt = badge.textContent || "";
+  const markerIdx = baseTxt.indexOf(" • 🕒");
+  if(markerIdx !== -1) baseTxt = baseTxt.slice(0, markerIdx);
+  const markerIdx2 = baseTxt.indexOf(" • ⚠️");
+  if(markerIdx2 !== -1) baseTxt = baseTxt.slice(0, markerIdx2);
+  const markerIdx3 = baseTxt.indexOf(" • ⏳");
+  if(markerIdx3 !== -1) baseTxt = baseTxt.slice(0, markerIdx3);
+
+  if(baseTxt.includes("Screener:") || baseTxt.includes("Screener Pregătit") || baseTxt.includes("DB Online:")){
+    badge.innerHTML = baseTxt + " " + statusStr;
   }
 }
 
@@ -46,10 +95,14 @@ function initBadgeActionUpdateObserver(){
   if(!badge) return;
   window._badgeActionObserverSet = true;
   const obs = new MutationObserver(() => {
-    appendDbActionUpdateToBadge();
+    const cur = badge.textContent || "";
+    const statusStr = getCachedDbActionStatusStr();
+    if(statusStr && !cur.includes("DB Update:") && !cur.includes("Auto-Update") && !cur.includes("DB Update în curs")){
+      refreshBadgeWithActionStatus();
+    }
   });
   obs.observe(badge, { childList: true, characterData: true, subtree: true });
-  appendDbActionUpdateToBadge();
+  refreshBadgeWithActionStatus();
 }
 
 function scheduleNextDbActionCheck(delayMs){
@@ -62,106 +115,135 @@ function scheduleNextDbActionCheck(delayMs){
   }, delayMs);
 }
 
-async function triggerDbWorkflowDispatch(baseApi, workflowId, headers){
+async function ghFetchWithFallback(url, token){
+  const baseHeaders = { "Accept": "application/vnd.github+json" };
+  if(token){
+    try{
+      const rAuth = await fetch(url, {
+        headers: Object.assign({ "Authorization": "Bearer " + token }, baseHeaders),
+        cache: "no-store"
+      });
+      if(rAuth && rAuth.ok) return rAuth;
+    }catch(e){}
+  }
+  return fetch(url, { headers: baseHeaders, cache: "no-store" });
+}
+
+async function triggerDbWorkflowDispatch(baseApi, workflowIdOrFile, token){
+  if(!token) return { ok: false, reason: "no_token" };
   try{
-    const dispUrl = baseApi + "/workflows/" + workflowId + "/dispatches";
+    const dispUrl = baseApi + "/workflows/" + workflowIdOrFile + "/dispatches";
     const res = await fetch(dispUrl, {
       method: "POST",
-      headers: Object.assign({ "Content-Type": "application/json" }, headers),
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json"
+      },
       body: JSON.stringify({ ref: "main" })
     });
-    return !!(res && (res.status === 204 || res.ok));
+    if(res && (res.status === 204 || res.ok)){
+      return { ok: true };
+    }
+    return { ok: false, reason: "http_" + (res ? res.status : "err") };
   }catch(e){
-    return false;
+    return { ok: false, reason: "network" };
   }
 }
 
 async function checkAndEnsureDbWorkflowUpdate(forceCheck){
-  let repo = "seby9279/seby";
-  let token = "";
-  try{
-    const cfg = JSON.parse(localStorage.getItem("seasonax_4y_gh_cfg_v1") || "null");
-    if(cfg && cfg.repo) repo = cfg.repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, "");
-    if(cfg && cfg.token) token = cfg.token.trim();
-  }catch(e){}
+  const { repo, token } = getGhRepoAndToken();
 
   if(!forceCheck){
     try{
       const nextTs = Number(localStorage.getItem(DB_ACTION_NEXT_CHECK_KEY) || "0");
-      const cached = getCachedDbActionUpdateStr();
+      const cached = getCachedDbActionStatusStr();
       if(cached && nextTs > Date.now()){
-        appendDbActionUpdateToBadge();
+        refreshBadgeWithActionStatus();
         scheduleNextDbActionCheck(nextTs - Date.now());
         return cached;
       }
     }catch(e){}
   }
 
-  const headers = { "Accept": "application/vnd.github+json" };
-  if(token) headers["Authorization"] = "Bearer " + token;
   const baseApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions";
 
   try{
-    const wfRes = await fetch(baseApi + "/workflows?t=" + Date.now(), { headers, cache: "no-store" });
-    if(!wfRes || !wfRes.ok){
-      scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
-      return getCachedDbActionUpdateStr();
+    let dbWf = null;
+    const wfRes = await ghFetchWithFallback(baseApi + "/workflows?t=" + Date.now(), token);
+    if(wfRes && wfRes.ok){
+      const wfData = await wfRes.json();
+      const workflows = wfData && Array.isArray(wfData.workflows) ? wfData.workflows : [];
+      dbWf = workflows.find(w => {
+        const nm = String(w.name || "").toLowerCase();
+        const pt = String(w.path || "").toLowerCase();
+        if(nm.includes("pages") || pt.includes("pages")) return false;
+        return nm.includes("yahoo") || nm.includes("db") || nm.includes("update") || pt.includes(".github/workflows/");
+      }) || null;
     }
 
-    const wfData = await wfRes.json();
-    const workflows = wfData && Array.isArray(wfData.workflows) ? wfData.workflows : [];
-    const dbWf = workflows.find(w => {
-      const nm = String(w.name || "").toLowerCase();
-      const pt = String(w.path || "").toLowerCase();
-      if(nm.includes("pages") || pt.includes("pages")) return false;
-      return nm.includes("yahoo") || nm.includes("db") || nm.includes("update") || pt.includes(".github/workflows/");
-    });
+    const runsEndpoint = (dbWf && dbWf.id)
+      ? (baseApi + "/workflows/" + dbWf.id + "/runs?per_page=10&t=" + Date.now())
+      : (baseApi + "/runs?per_page=25&t=" + Date.now());
 
-    if(!dbWf || !dbWf.id){
-      scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
-      return getCachedDbActionUpdateStr();
-    }
-
-    const rRes = await fetch(baseApi + "/workflows/" + dbWf.id + "/runs?per_page=5&t=" + Date.now(), { headers, cache: "no-store" });
+    const rRes = await ghFetchWithFallback(runsEndpoint, token);
     if(!rRes || !rRes.ok){
+      setDbActionStatusStr('• ⚠️ GitHub API indisponibil (recheck 15m)');
       scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
-      return getCachedDbActionUpdateStr();
+      return "";
     }
 
     const rData = await rRes.json();
-    const runs = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : [];
+    let runs = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : [];
+    if(!dbWf){
+      runs = runs.filter(r => {
+        const wName = String(r.name || r.display_title || "").toLowerCase();
+        const wPath = String(r.path || "").toLowerCase();
+        if(wName.includes("pages") || wPath.includes("pages")) return false;
+        return true;
+      });
+    }
+
     const latestRun = runs[0] || null;
+    const lastSuccessRun = runs.find(r => r.status === "completed" && r.conclusion === "success") || null;
+    const lastOkTime = lastSuccessRun
+      ? formatActionTimestampRo(lastSuccessRun.updated_at || lastSuccessRun.run_started_at || lastSuccessRun.created_at)
+      : "";
 
     if(latestRun && latestRun.status === "completed" && latestRun.conclusion === "success"){
-      const rawIso = latestRun.updated_at || latestRun.run_started_at || latestRun.created_at;
-      const formatted = formatActionTimestampRo(rawIso);
-      if(formatted){
-        window._lastDbActionUpdateStr = formatted;
-        try{ localStorage.setItem(LAST_DB_ACTION_UPDATE_KEY, formatted); }catch(e){}
-        const badge = document.getElementById("statusBadge");
-        if(badge && badge.textContent.includes("DB Update:")){
-          badge.textContent = badge.textContent.replace(/• 🕒 DB Update:.*$/, "• 🕒 DB Update: " + formatted);
-        } else {
-          appendDbActionUpdateToBadge();
-        }
-      }
+      const okStr = lastOkTime || formatActionTimestampRo(latestRun.updated_at || latestRun.created_at);
+      setDbActionStatusStr('• 🕒 DB Update: <b>' + okStr + '</b> ✅');
       scheduleNextDbActionCheck(DB_ACTION_OK_24H_MS);
-      return formatted;
+      return okStr;
     }
 
     if(latestRun && (latestRun.status === "in_progress" || latestRun.status === "queued" || latestRun.status === "waiting")){
+      const prevTxt = lastOkTime ? (' (ultimul OK: ' + lastOkTime + ')') : '';
+      setDbActionStatusStr('• ⏳ DB Update în curs...' + prevTxt + ' (recheck 15m)');
       scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
-      return getCachedDbActionUpdateStr();
+      return lastOkTime;
     }
 
-    if(token){
-      await triggerDbWorkflowDispatch(baseApi, dbWf.id, headers);
+    const wfTarget = (dbWf && dbWf.id) ? dbWf.id : (latestRun && latestRun.workflow_id ? latestRun.workflow_id : null);
+    let dispRes = { ok: false, reason: "no_wf" };
+    if(wfTarget){
+      dispRes = await triggerDbWorkflowDispatch(baseApi, wfTarget, token);
+    }
+
+    const okNote = lastOkTime ? (' | Ultimul OK: ' + lastOkTime) : '';
+    if(dispRes.ok){
+      setDbActionStatusStr('• ⚠️ Ultimul update eșuat → 🔄 <b>Auto-Update Pornit</b> (recheck 15m)' + okNote);
+    } else {
+      setDbActionStatusStr(
+        '• ⚠️ Ultimul update eșuat' + okNote +
+        ' <button type="button" onclick="event.stopPropagation();promptSaveGhActionToken()" style="margin-left:4px;padding:1px 6px;font-size:10px;font-weight:700;border:1px solid #b45309;background:#fffbeb;color:#92400e;border-radius:3px;cursor:pointer">🔑 Setează Token Auto-Run</button>'
+      );
     }
     scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
-    return getCachedDbActionUpdateStr();
+    return lastOkTime;
   }catch(e){
     scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
-    return getCachedDbActionUpdateStr();
+    return getCachedDbActionStatusStr();
   }
 }
 
@@ -171,8 +253,8 @@ async function fetchLastSuccessfulDbActionUpdate(){
 
 setTimeout(() => {
   initBadgeActionUpdateObserver();
-  checkAndEnsureDbWorkflowUpdate(false);
-}, 150);
+  checkAndEnsureDbWorkflowUpdate(true);
+}, 200);
 
 function getIntlList(){
   return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS))
@@ -983,8 +1065,7 @@ async function runScreener(){
   renderScreenerTable();
   saveLastScreenerResults();
 
-  const updStr = await checkAndEnsureDbWorkflowUpdate(true);
-  const updSuffix = updStr ? (" • 🕒 DB Update: " + updStr) : "";
+  await checkAndEnsureDbWorkflowUpdate(true);
 
   st.scrScanning = false;
   if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
@@ -992,13 +1073,14 @@ async function runScreener(){
   if(badge){
     if(st.scrStopFlag){
       badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-      badge.textContent = "⏹ Scanare oprită (" + st.scrResults.length + " companii scanate)." + updSuffix;
+      badge.textContent = "⏹ Scanare oprită (" + st.scrResults.length + " companii scanate).";
     } else if(st.scrResults.length === 0){
       badge.style.background = "#fef3c7"; badge.style.color = "#92400e";
-      badge.textContent = "⚠️ 0 simboluri în DB pentru această piață. Rulează 'Run workflow' în GitHub Actions!" + updSuffix;
+      badge.textContent = "⚠️ 0 simboluri în DB pentru această piață. Rulează 'Run workflow' în GitHub Actions!";
     } else {
       badge.style.background = "#dcfce7"; badge.style.color = "#166534";
-      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din DB (" + totalUniv + " univers)" + updSuffix;
+      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate din DB (" + totalUniv + " univers)";
     }
+    refreshBadgeWithActionStatus();
   }
 }
