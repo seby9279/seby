@@ -1,13 +1,32 @@
-function startSeasonaxRouter(){
+async function ensureDbForSymbolIfNeeded(sym){
+  if(!sym) return;
+  if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+  if(typeof window.ensureEuDbLoaded === "function"){
+    await window.ensureEuDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+  }
+  if(typeof window.ensureIntlDbLoaded === "function"){
+    await window.ensureIntlDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  }
+}
+
+async function startSeasonaxRouter(){
   if(window._routerStarted) return;
   window._routerStarted = true;
 
+  if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
   if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
-  if(typeof populateGlobalSearchDatalist === "function") populateGlobalSearchDatalist();
+  if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
   const qp = new URLSearchParams(window.location.search);
   const symParam = qp.get("sym");
-  const viewParam = qp.get("view") || "screener";
+  const viewParam = qp.get("view") || localStorage.getItem("seasonax_last_view_v1") || "screener";
+  const scrDateParam = qp.get("scrDate");
+
+  if(scrDateParam && /^\d{4}-\d{2}-\d{2}$/.test(scrDateParam)){
+    try{ sessionStorage.setItem("seasonax_scr_session_date_v1", scrDateParam); }catch(e){}
+  }
 
   let scrSaved = {};
   try{
@@ -29,22 +48,29 @@ function startSeasonaxRouter(){
     st.availYrs = [];
     st.selectedYrs = new Set();
 
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(symParam);
     if(typeof switchView === "function") switchView("chart");
+    await ensureDbForSymbolIfNeeded(symParam);
     if(typeof loadLive === "function") loadLive(symParam, s, e, d, yrs, cyc);
+
+    setTimeout(() => {
+      if(typeof window.ensureEuDbLoaded === "function") window.ensureEuDbLoaded();
+    }, 600);
   } else if(viewParam === "portfolio"){
+    if(typeof window.ensureEuDbLoaded === "function") await window.ensureEuDbLoaded();
     if(typeof switchView === "function") switchView("portfolio");
+    if(typeof renderPortfolioView === "function") renderPortfolioView();
+    if(typeof pullPortfolioFromGithub === "function") pullPortfolioFromGithub(true);
   } else if(viewParam === "chart"){
     st.chartExamYears = defYrs;
     st.activeChartCycle = defCyc;
     if(typeof switchView === "function") switchView("chart");
   } else {
     if(typeof switchView === "function") switchView("screener");
+    if(typeof window.ensureEuDbLoaded === "function") await window.ensureEuDbLoaded();
+    if(typeof runScreener === "function") runScreener();
   }
-}
 
-(function(){
-  if(typeof isUserAuthenticated !== "function" || isUserAuthenticated()){
-    startSeasonaxRouter();
-  }
-})();
+  setTimeout(() => {
+    if(typeof populateGlobalSearchDatalist === "function") populateGlobalSearchDatalist();
+  }, 400);
+}
