@@ -211,7 +211,7 @@ async function fetchLastSuccessfulDbActionUpdate(){
 setTimeout(() => {
   initBadgeActionUpdateObserver();
   checkAndEnsureDbWorkflowUpdate(false);
-}, 1200);
+}, 1500);
 
 function getIntlList(){
   return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS))
@@ -719,8 +719,9 @@ function deduplicateScreenerResults(){
 function saveLastScreenerResults(sig){
   deduplicateScreenerResults();
   try{
-    localStorage.setItem("seasonax_last_scr_results_v4", JSON.stringify(st.scrResults || []));
-    if(sig) localStorage.setItem("seasonax_last_scr_sig_v4", sig);
+    const sorted = [...(st.scrResults || [])].sort((a, b) => (b.qHitRate - a.qHitRate) || (b.avgTarget - a.avgTarget)).slice(0, 350);
+    sessionStorage.setItem("seasonax_last_scr_results_v5", JSON.stringify(sorted));
+    if(sig) sessionStorage.setItem("seasonax_last_scr_sig_v5", sig);
   }catch(e){}
 }
 
@@ -765,9 +766,9 @@ async function runScreener(forceRescan){
   const scanSig = [mkt, sdVal, daysVal, yrsCount, cycle, minMc, maxShift, recMode, volMode, maxMiss].join("|");
   if(!forceRescan){
     try{
-      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v4");
-      const savedArr = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v4") || "null");
-      if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0 && savedArr[0].combMisses !== undefined){
+      const savedSig = sessionStorage.getItem("seasonax_last_scr_sig_v5");
+      const savedArr = JSON.parse(sessionStorage.getItem("seasonax_last_scr_results_v5") || "null");
+      if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0){
         st.scrResults = savedArr;
         renderScreenerTable();
         return;
@@ -803,7 +804,7 @@ async function runScreener(forceRescan){
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const CHUNK_SIZE = 450;
+  const CHUNK_SIZE = 500;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
