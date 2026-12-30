@@ -4,28 +4,12 @@ const mFull=["January","February","March","April","May","June","July","August","
 const mDays=[31,28,31,30,31,30,31,31,30,31,30,31];
 
 const YAHOO_ALIAS_MAP = {
-  "EUR/USD": "EURUSD=X",
-  "GBP/USD": "GBPUSD=X",
-  "USD/JPY": "USDJPY=X",
-  "AUD/USD": "AUDUSD=X",
-  "USD/CHF": "USDCHF=X",
-  "USD/CAD": "USDCAD=X",
-  "NZD/USD": "NZDUSD=X",
-  "EUR/AUD": "EURAUD=X",
-  "GBP/JPY": "GBPJPY=X",
-  "EUR/GBP": "EURGBP=X",
-  "XAU/USD": "GC=F",
-  "XAG/USD": "SI=F",
-  "BTC/USD": "BTC-USD",
-  "ETH/USD": "ETH-USD",
-  "XRP/USD": "XRP-USD",
-  "BNB/USD": "BNB-USD",
-  "SOL/USD": "SOL-USD",
-  "DOGE/USD": "DOGE-USD",
-  "ADA/USD": "ADA-USD",
-  "TRX/USD": "TRX-USD",
-  "AVAX/USD": "AVAX-USD",
-  "LINK/USD": "LINK-USD"
+  "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X", "AUD/USD": "AUDUSD=X",
+  "USD/CHF": "USDCHF=X", "USD/CAD": "USDCAD=X", "NZD/USD": "NZDUSD=X", "EUR/AUD": "EURAUD=X",
+  "GBP/JPY": "GBPJPY=X", "EUR/GBP": "EURGBP=X", "XAU/USD": "GC=F", "XAG/USD": "SI=F",
+  "BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD", "XRP/USD": "XRP-USD", "BNB/USD": "BNB-USD",
+  "SOL/USD": "SOL-USD", "DOGE/USD": "DOGE-USD", "ADA/USD": "ADA-USD", "TRX/USD": "TRX-USD",
+  "AVAX/USD": "AVAX-USD", "LINK/USD": "LINK-USD"
 };
 
 function toYahooTicker(sym){
@@ -70,9 +54,7 @@ function hasAnyCache(sym){
   return !!(item && item.byYr && Object.keys(item.byYr).length);
 }
 
-function isCacheFresh(sym){
-  return hasAnyCache(sym);
-}
+function isCacheFresh(sym){ return hasAnyCache(sym); }
 
 function packToSlim(pack){
   const slimY={};
@@ -92,8 +74,12 @@ function slimToPack(slim){
   return {byYr,meta:slim.m||{},ts:slim.ts||0};
 }
 
+const _urlInitSym = (function(){
+  try{ return new URLSearchParams(window.location.search).get("sym") || ""; }catch(e){ return ""; }
+})();
+
 let st={
-  sym:"AAPL",exch:"NYSE/NASDAQ",
+  sym:_urlInitSym || "SPY",exch:"NYSE/NASDAQ",
   sDoy:120,eDoy:229,chartOffset:0,dir:"long",drag:false,anc:0,
   byYear:{},availYrs:[],selectedYrs:new Set(),
   drStart:{y:2017,m:0,d:1},drEnd:{y:2026,m:11,d:24},
@@ -195,7 +181,7 @@ st.dbReady = Promise.resolve();
           linkedFileHandle = cursor.value;
           const btn = document.getElementById("btnAutoFile");
           if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
-        } else if(!st.cache[cursor.key]){
+        } else if(!st.cache[cursor.key] && cursor.key !== _urlInitSym){
           st.cache[cursor.key] = slimToPack(cursor.value);
         }
         cursor.continue();
@@ -241,7 +227,7 @@ function switchView(v){
     } else {
       let restored = false;
       try{
-        const saved = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v1") || "null");
+        const saved = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v4") || "null");
         if(Array.isArray(saved) && saved.length > 0){
           st.scrResults = saved;
           if(typeof renderScreenerTable === "function") renderScreenerTable();
@@ -255,10 +241,12 @@ function switchView(v){
   }
 
   if(v === "chart" && (!st.availYrs || !st.availYrs.length)){
+    const urlSym = new URLSearchParams(window.location.search).get("sym");
+    if(urlSym || st._loadingTargetSym) return;
     const scrCyc = document.getElementById("scrCycle")?.value || "all";
     const scrYrs = parseInt(document.getElementById("scrYears")?.value || "99", 10);
     const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
-    const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "AAPL");
+    const firstSym = st.cache["SPY"] ? "SPY" : (Object.keys(st.cache)[0] || "SPY");
     loadLive(firstSym, undefined, undefined, scrDir, scrYrs, scrCyc);
   }
 }
@@ -327,6 +315,12 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
 
+  if(typeof window.ensureEuDbLoaded === "function"){
+    await window.ensureEuDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+    if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+  }
+
   if(typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
     if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
@@ -346,6 +340,14 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
 }
 
 async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, customCycle){
+  const urlSym = new URLSearchParams(window.location.search).get("sym");
+  if(urlSym && sym !== urlSym && !st._userPickedSym){
+    return;
+  }
+
+  const reqId = (st._loadReqSeq = (st._loadReqSeq || 0) + 1);
+  st._loadingTargetSym = sym;
+
   const badge = document.getElementById("statusBadge");
   st.sym = sym;
 
@@ -388,6 +390,9 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
 
   try{
     const pack = await fetchSymbolSeries(sym);
+    if(reqId !== st._loadReqSeq) return;
+    st._loadingTargetSym = null;
+
     const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a, b) => a - b);
     st.exch = (pack.meta.exchange || "Global") + " • " + (pack.meta.currency || "USD");
     st.byYear = pack.byYr;
@@ -420,6 +425,8 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     badge.textContent = "● DB Online: " + sym + " (" + sliceYrs.length + " ani selectați)";
     if(typeof calc === "function") calc();
   }catch(err){
+    if(reqId !== st._loadReqSeq) return;
+    st._loadingTargetSym = null;
     badge.style.background = "#fef3c7";
     badge.style.color = "#92400e";
     badge.textContent = "⚠️ " + err.message;
