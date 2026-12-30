@@ -72,10 +72,19 @@ function getFilteredScreenerRows(){
     if((r.cnt || 0) < minCycles) return false;
 
     if(!isNaN(maxMiss) && maxMiss < 900){
-      const tot = r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, (r.cnt || 1) - 1);
-      const hits = r.combHits !== undefined ? r.combHits : (r.qHitHits || 0);
-      const misses = Math.max(0, tot - hits);
-      if(misses > maxMiss) return false;
+      const tot = r.qHitTotal !== undefined ? Number(r.qHitTotal) : Math.max(0, (r.cnt || 1) - 1);
+      if(tot <= 0) return false;
+      const combHits = r.combHits !== undefined ? Number(r.combHits) : Number(r.qHitHits || 0);
+      const qHits = r.qHitHits !== undefined ? Number(r.qHitHits) : combHits;
+      const sxHits = r.sxHitHits !== undefined
+        ? Number(r.sxHitHits)
+        : Math.round(((r.sxHitRate !== undefined ? Number(r.sxHitRate) : 100) / 100) * tot);
+
+      const combMisses = Math.max(0, tot - combHits);
+      const qMisses = Math.max(0, tot - qHits);
+      const sxMisses = Math.max(0, tot - sxHits);
+
+      if(combMisses > maxMiss || qMisses > maxMiss || sxMisses > maxMiss) return false;
     }
 
     if(strictHist){
