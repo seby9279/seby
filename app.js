@@ -36,7 +36,7 @@ async function startSeasonaxRouter(){
 
   const qp = new URLSearchParams(window.location.search);
   const symParam = qp.get("sym");
-  const viewParam = qp.get("view") || localStorage.getItem("seasonax_last_view_v1") || "screener";
+  const viewParam = qp.get("view") || (symParam ? "chart" : "screener");
   const scrDateParam = qp.get("scrDate");
 
   if(scrDateParam && /^\d{4}-\d{2}-\d{2}$/.test(scrDateParam)){
