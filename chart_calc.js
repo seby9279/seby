@@ -975,4 +975,165 @@ function calc(){
   } else {
     if(typeof drawSub === "function") drawSub(trades);
   }
+  if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
+}
+
+function updateChartFavButtonUI(){
+  const btn = document.getElementById("btnChartFav");
+  const cmtInp = document.getElementById("chartFavCommentInp");
+  if(typeof st === "undefined" || !st.sym) return;
+
+  if(cmtInp && document.activeElement !== cmtInp){
+    const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+    const favItem = favs.find(f => f.sym === st.sym);
+    const note = (favItem && favItem.comment) ? favItem.comment : ((typeof getScreenerNoteForSym === "function") ? getScreenerNoteForSym(st.sym) : "");
+    cmtInp.value = note || "";
+  }
+
+  if(!btn) return;
+  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+  const isFav = favs.some(f => f.sym === st.sym);
+  if(isFav){
+    btn.textContent = "★ Salvat în Favorite";
+    btn.style.background = "#fef3c7";
+    btn.style.color = "#92400e";
+    btn.style.borderColor = "#fcd34d";
+    btn.title = "Deja în Favorite (click pentru a scoate)";
+  } else {
+    btn.textContent = "⭐ +Fav";
+    btn.style.background = "#fff";
+    btn.style.color = "#b45309";
+    btn.style.borderColor = "#fde68a";
+    btn.title = "Adaugă simbolul și fereastra curentă în Lista Favorite";
+  }
+}
+
+function saveCurrentChartComment(val){
+  if(typeof st === "undefined" || !st.sym) return;
+  const cleanVal = String(val || "");
+  if(typeof saveScreenerNoteForSym === "function") saveScreenerNoteForSym(st.sym, cleanVal);
+  if(typeof updateFavoriteComment === "function") updateFavoriteComment(st.sym, cleanVal);
+  if(typeof renderScreenerTable === "function") renderScreenerTable();
+}
+
+function toggleCurrentChartFavorite(){
+  if(typeof st === "undefined" || !st.sym) return;
+  if(typeof getScreenerFavorites !== "function" || typeof saveScreenerFavorites !== "function") return;
+
+  const favs = getScreenerFavorites();
+  const existingIdx = favs.findIndex(f => f.sym === st.sym);
+
+  if(existingIdx !== -1){
+    if(typeof removeFromScreenerFavorites === "function") removeFromScreenerFavorites(st.sym);
+    updateChartFavButtonUI();
+    const badge = document.getElementById("statusBadge");
+    if(badge){
+      badge.style.background = "#f1f5f9";
+      badge.style.color = "#475569";
+      badge.textContent = `✕ ${st.sym} a fost eliminat din Lista Favorite.`;
+    }
+    return;
+  }
+
+  const isDeselected = !!st.noSelection || (st.sDoy === st.eDoy);
+  const sDoy = isDeselected ? 0 : st.sDoy;
+  const eDoy = isDeselected ? 364 : st.eDoy;
+  const dur = ((eDoy - sDoy + 365) % 365) || 1;
+  const yrsCount = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "40", 10);
+  const cycle = st.activeChartCycle || "all";
+
+  const spItem = (typeof SP500_ALL !== "undefined") ? SP500_ALL.find(x => x.s === st.sym) : null;
+  const euItem = (typeof STOXX_EU600_ALL !== "undefined") ? STOXX_EU600_ALL.find(x => x.s === st.sym) : null;
+  const ftseItem = (typeof FTSE_INTL_LEADERS !== "undefined") ? FTSE_INTL_LEADERS.find(x => x.s === st.sym) : null;
+  const metaItem = spItem || euItem || ftseItem || { s: st.sym, n: document.getElementById("tN")?.textContent?.trim() || st.sym, sec: "" };
+
+  let favObj = null;
+  if(typeof evaluateSymbol === "function" && st.cache && st.cache[st.sym]){
+    const todayIso = new Date().toISOString().slice(0, 10);
+    favObj = evaluateSymbol(metaItem, st.cache[st.sym], sDoy, dur, dur, yrsCount, cycle, "long", todayIso, 0);
+  }
+
+  if(!favObj){
+    const trades = Array.isArray(st.rows) ? st.rows : [];
+    const n = trades.length;
+    const wins = trades.filter(t => t.pct > 0).length;
+    const avgRet = n ? trades.reduce((a, b) => a + b.pct, 0) / n : 0;
+    const winPct = n ? (wins / n) * 100 : 0;
+    const recMode = document.getElementById("scrAcRec")?.value || "auto";
+    const volMode = document.getElementById("scrAcVol")?.value || "on";
+    const alpha = (typeof calcAlphaMetricsFromTrades === "function")
+      ? calcAlphaMetricsFromTrades(trades, recMode, volMode)
+      : { quantRet: avgRet, volFactor: 1, rOdds: winPct, sxHitRate: 0, qHitRate: 0, qHitHits: 0, combHits: 0, hitTotal: Math.max(0, n - 1), cyWins: wins, cyCnt: n };
+    const avgTarget = (avgRet + alpha.quantRet) / 2;
+    const lastPriceUsd = getChartLatestPriceUsd();
+    const tp = computeUnifiedTargetPrices(lastPriceUsd, avgTarget, "long");
+
+    let worstDropPct = 0, sumDropPct = 0;
+    trades.forEach(t => {
+      const dAbs = Math.abs(Math.min(0, t.drop || 0));
+      if(dAbs > worstDropPct) worstDropPct = dAbs;
+      sumDropPct += dAbs;
+    });
+
+    favObj = {
+      sym: st.sym,
+      name: metaItem.n || st.sym,
+      sec: metaItem.sec || "",
+      marketCapB: typeof getSymbolMarketCap === "function" ? getSymbolMarketCap(st.sym) : 0,
+      availYrsCount: (st.availYrs || []).length,
+      sDoy,
+      eDoy,
+      sStr: doyToStr(sDoy),
+      eStr: doyToStr(eDoy),
+      days: dur,
+      months: dur / 30.4375,
+      avgRet,
+      annRet: (Math.pow(Math.max(0.01, 1 + avgRet / 100), 365 / Math.max(1, dur)) - 1) * 100,
+      winPct,
+      wins,
+      cnt: n,
+      dir: "long",
+      yrsCount,
+      cycle,
+      yrOffset: st.scrYrOffset || 0,
+      refDate: new Date().toISOString().slice(0, 10),
+      quantRet: alpha.quantRet,
+      avgTarget,
+      worstDropPct,
+      avgDropPct: n > 0 ? (sumDropPct / n) : 0,
+      targetPriceUsd: tp.targetUsd,
+      targetPriceEur: tp.targetEur,
+      lastPriceUsd: tp.curUsd,
+      lastPriceEur: tp.curEur,
+      volFactor: alpha.volFactor,
+      rOdds: alpha.rOdds,
+      sxHitRate: alpha.sxHitRate,
+      qHitRate: alpha.qHitRate,
+      qHitHits: alpha.qHitHits,
+      combHits: alpha.combHits,
+      qHitTotal: alpha.hitTotal,
+      cyWins: alpha.cyWins,
+      cyCnt: alpha.cyCnt
+    };
+  }
+
+  const cmtVal = document.getElementById("chartFavCommentInp")?.value || "";
+  favObj.comment = cmtVal || ((typeof getScreenerNoteForSym === "function") ? getScreenerNoteForSym(st.sym) : "");
+  favObj.addedAt = Date.now();
+
+  if(cmtVal && typeof saveScreenerNoteForSym === "function"){
+    saveScreenerNoteForSym(st.sym, cmtVal);
+  }
+
+  favs.unshift(favObj);
+  saveScreenerFavorites(favs);
+  if(typeof renderScreenerTable === "function") renderScreenerTable();
+  updateChartFavButtonUI();
+
+  const badge = document.getElementById("statusBadge");
+  if(badge){
+    badge.style.background = "#fef3c7";
+    badge.style.color = "#92400e";
+    badge.textContent = `⭐ ${st.sym} (${doyToStr(sDoy)} – ${doyToStr(eDoy)}) salvat în Favorite!`;
+  }
 }
