@@ -256,7 +256,8 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
     const arr = st.byYear[yStr];
     if(!arr || !arr.length) return;
     const maxDoy = arr[arr.length - 1].doy;
-    const dArr = new Array(365).fill(null);
+    const dArr = new Float64Array(365);
+    dArr.fill(-1);
     let lastC = arr[0].c, ptr = 0;
     for(let d = 0; d <= maxDoy; d++){
       while(ptr < arr.length && arr[ptr].doy <= d){ lastC = arr[ptr].c; ptr++; }
@@ -274,7 +275,7 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
       const dPrev = dailyByYear[yrs[i] + prevStep], dCurr = dailyByYear[yrs[i] + currStep];
       if(!dPrev || !dCurr) continue;
       const p0 = dPrev[prevDoy], p1 = dCurr[currDoy];
-      if(p0 != null && p1 != null && p0 > 0 && p1 > 0){
+      if(p0 > 0 && p1 > 0){
         const r = (p1 / p0) - 1;
         sumSx += r; cntSx++;
         sumAl += (r * yrVolScale[i]) * wArr[i];
@@ -319,14 +320,17 @@ function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
   const m = sliceTrades.length;
   if(m === 0) return { qAvgPct: 0, avgVolFactor: 1.0 };
   const decayRate = m <= 8 ? 0.35 : 0.08;
-  const absMoves = sliceTrades.map(t => Math.abs(t.pct)).filter(v => v > 0.01);
-  const meanMove = absMoves.length ? absMoves.reduce((a, b) => a + b, 0) / absMoves.length : 1;
+  let absSum = 0, absCnt = 0;
+  for(let i = 0; i < m; i++){
+    const a = Math.abs(sliceTrades[i].pct);
+    if(a > 0.01){ absSum += a; absCnt++; }
+  }
+  const meanMove = absCnt ? (absSum / absCnt) : 1;
   let wSum = 0, wRealSum = 0, wVolSum = 0;
   for(let i = 0; i < m; i++){
     const age = m - 1 - i;
     const wRec = (recMode !== "off") ? Math.exp(-decayRate * age) : 1.0;
-    const ratio = meanMove > 0 ? Math.abs(sliceTrades[i].pct) / meanMove : 1;
-    const clampedRatio = Math.max(0.55, Math.min(1.65, ratio));
+    const clampedRatio = Math.max(0.55, Math.min(1.65, meanMove > 0 ? Math.abs(sliceTrades[i].pct) / meanMove : 1));
     const vf = (volMode === "on") ? (1.0 + (clampedRatio - 1.0) * Math.exp(-0.18 * age)) : 1.0;
     wSum += wRec; wRealSum += sliceTrades[i].pct * wRec; wVolSum += vf * wRec;
   }
@@ -381,50 +385,42 @@ function computeNext4YPatterns(){
     if(baseYrs.length < 2) return;
     const minStartDoy = (fYr === curYear) ? todayDoy : 0;
 
-    ["long", "short"].forEach(dir => {
-      const sign = dir === "long" ? 1 : -1;
-      const candidates = [];
-      for(let sDoy = minStartDoy; sDoy < 365; sDoy += 3){
-        for(let dur = 14; dur <= 90; dur += 7){
-          const eDoy = (sDoy + dur) % 365;
-          const trades = [];
-          for(let i = 0; i < baseYrs.length; i++){
-            const win = extractSeasonaxWindow(baseYrs[i], sDoy, eDoy);
-            if(!win) continue;
-            const pct = ((win.ePt.c - win.sPt.c) / win.sPt.c) * 100 * sign;
-            let rise = 0;
-            for(let j = 0; j < win.sub.length; j++){
-              const mv = ((win.sub[j].c - win.sPt.c) / win.sPt.c) * 100 * sign;
-              if(mv > rise) rise = mv;
-            }
-            trades.push({ yr: baseYrs[i], pct, rise });
-          }
-          if(trades.length < 2) continue;
-          const wins = trades.filter(t => t.pct > 0).length;
-          const winPct = (wins / trades.length) * 100;
-          if(winPct < 55) continue;
-          const avgRet = trades.reduce((a, b) => a + b.pct, 0) / trades.length;
-          if(avgRet <= 0.5) continue;
-          const { qAvgPct } = compute4YAlphaFromSlice(trades, recMode, volMode);
-          const avgTarget = (avgRet + qAvgPct) / 2;
-          candidates.push({
-            fYr, cycLabel: cycNames[mod], dir, sDoy, eDoy, dur, sStr: doyToStr(sDoy), eStr: doyToStr(eDoy),
-            avgRet, qAvgPct, avgTarget, winPct, wins, cnt: trades.length,
-            pcts: trades.map(t => t.pct), yrsUsed: trades.map(t => t.yr),
-            score: avgTarget * Math.pow(winPct / 100, 1.5)
-          });
+    const candidates = [];
+    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 5){
+      for(let dur = 14; dur <= 90; dur += 7){
+        const eDoy = (sDoy + dur) % 365;
+        const trades = [];
+        for(let i = 0; i < baseYrs.length; i++){
+          const win = extractSeasonaxWindow(baseYrs[i], sDoy, eDoy);
+          if(!win) continue;
+          const pct = ((win.ePt.c - win.sPt.c) / win.sPt.c) * 100;
+          trades.push({ yr: baseYrs[i], pct });
         }
+        if(trades.length < 2) continue;
+        const wins = trades.filter(t => t.pct > 0).length;
+        const winPct = (wins / trades.length) * 100;
+        if(winPct < 55) continue;
+        const avgRet = trades.reduce((a, b) => a + b.pct, 0) / trades.length;
+        if(avgRet <= 0.5) continue;
+        const { qAvgPct } = compute4YAlphaFromSlice(trades, recMode, volMode);
+        const avgTarget = (avgRet + qAvgPct) / 2;
+        candidates.push({
+          fYr, cycLabel: cycNames[mod], dir: "long", sDoy, eDoy, dur, sStr: doyToStr(sDoy), eStr: doyToStr(eDoy),
+          avgRet, qAvgPct, avgTarget, winPct, wins, cnt: trades.length,
+          pcts: trades.map(t => t.pct), yrsUsed: trades.map(t => t.yr),
+          score: avgTarget * Math.pow(winPct / 100, 1.5)
+        });
       }
-      candidates.sort((a, b) => b.score - a.score);
-      const picked = [];
-      for(let c of candidates){
-        if(!picked.some(p => Math.min(Math.abs(p.sDoy - c.sDoy), 365 - Math.abs(p.sDoy - c.sDoy)) < 18)){
-          picked.push(c);
-          if(picked.length >= 8) break;
-        }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const picked = [];
+    for(let c of candidates){
+      if(!picked.some(p => Math.min(Math.abs(p.sDoy - c.sDoy), 365 - Math.abs(p.sDoy - c.sDoy)) < 18)){
+        picked.push(c);
+        if(picked.length >= 8) break;
       }
-      results.push(...picked);
-    });
+    }
+    results.push(...picked);
   });
   return results.sort((a, b) => a.fYr !== b.fYr ? a.fYr - b.fYr : a.sDoy - b.sDoy);
 }
@@ -458,10 +454,8 @@ function renderNext4YPatterns(){
     pat4YCachedSym = st.sym; pat4YCachedExamSpan = curSpan;
     pat4YCachedList = computeNext4YPatterns();
   }
-  const dirFilter = document.getElementById("pat4yDirFilter")?.value || "long";
   const filtered = pat4YCachedList.map((item, origIdx) => ({ ...item, origIdx })).filter(item =>
-    ((pat4YSelectedYr === "all") || (Number(item.fYr) === Number(pat4YSelectedYr))) &&
-    ((dirFilter === "both") || (item.dir === dirFilter))
+    (pat4YSelectedYr === "all") || (Number(item.fYr) === Number(pat4YSelectedYr))
   );
   if(!filtered.length){
     box.innerHTML = '<div style="padding:14px;text-align:center;color:#64748b;font-size:11px">Nu s-au găsit pattern-uri viitoare (≤ 3 luni) cu Win ≥ 55%.</div>';
@@ -469,14 +463,13 @@ function renderNext4YPatterns(){
   }
   box.innerHTML = filtered.map(item => {
     const isAct = !st.noSelection && (st.sDoy === item.sDoy && st.eDoy === item.eDoy && st.dir === item.dir);
-    const dirTag = item.dir === "long" ? '<span style="color:#009bb0;font-weight:800">▲ BUY</span>' : '<span style="color:#e0483e;font-weight:800">▼ SELL</span>';
     return '<div class="pat4y-item' + (isAct ? " active-pat" : "") + '" onclick="applyPat4YItem(' + item.origIdx + ')">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;margin-bottom:2px">' +
         '<span style="background:#eef2ff;color:#3730a3;font-weight:800;padding:1px 5px;border-radius:3px">' + item.fYr + ' • ' + item.cycLabel + '</span>' +
-        dirTag + '<span style="color:#64748b;font-weight:600">' + item.dur + 'd (' + (item.dur/30.4).toFixed(1) + 'm)</span>' +
+        '<span style="color:#009bb0;font-weight:800">▲ BUY</span><span style="color:#64748b;font-weight:600">' + item.dur + 'd (' + (item.dur/30.4).toFixed(1) + 'm)</span>' +
       '</div>' + buildMiniBarsSVG(item.pcts) +
       '<div class="pat4y-date">' + item.sStr + ' – ' + item.eStr + '</div>' +
-      '<div class="pat4y-meta"><span>Avg: <b style="color:' + (item.avgTarget >= 0 ? "#009bb0" : "#e0483e") + '">' + fmtPct(item.avgRet) + '</b></span>' +
+      '<div class="pat4y-meta"><span>Avg: <b style="color:#009bb0">' + fmtPct(item.avgRet) + '</b></span>' +
         '<span>4Y: <b style="color:#4f46e5">' + fmtPct(item.qAvgPct) + '</b></span>' +
         '<span>Win: <b>' + Math.round(item.winPct) + '%</b> (' + item.wins + '/' + item.cnt + ')</span></div></div>';
   }).join("");
@@ -600,7 +593,6 @@ function calc(){
   renderChartTableHeader(chartCols);
   document.getElementById("tB").innerHTML = trades.map(t => '<tr>' + chartCols.map(c => c.renderCell(t)).join("") + '</tr>').join("");
 
-  renderNext4YPatterns();
   if(typeof drawMain === "function") drawMain(sxArr, alArr, viewAnchor);
   if(isDeselected){
     if(typeof drawOverviewBars === "function") drawOverviewBars(computeMonthlyAndWeekdayStats(effectiveYrs));
@@ -608,6 +600,9 @@ function calc(){
     if(typeof drawSub === "function") drawSub(trades);
   }
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
+
+  clearTimeout(window._pat4yAsyncTimer);
+  window._pat4yAsyncTimer = setTimeout(renderNext4YPatterns, 15);
 }
 
 function getCurrentChartFavoriteWindow(){
