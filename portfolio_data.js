@@ -1,5 +1,34 @@
-var DEFAULT_PORTFOLIO_DATA = {
-  "updatedAt": 1798617824581,
+var SAVED_PORTFOLIO_DATA = {
+  "budgetEur": 30000,
+  "maxSlots": 20,
+  "taxFreeEur": 2000,
+  "autoClose": true,
+  "ntfyTopic": "",
+  "updatedAt": 1798618591732,
+  "open": [
+    {
+      "id": "pos_1798618591731_831",
+      "sym": "MAERSK-B.CO",
+      "name": "A.P. Moller - Maersk (Denmark)",
+      "dir": "long",
+      "investedEur": 1500,
+      "entryDate": "2026-12-30",
+      "endDate": "2027-03-22",
+      "entryPriceEur": 20332,
+      "entryPriceUsd": 22100,
+      "targetPriceEur": 21872.2915,
+      "targetPriceUsd": 23774.2299,
+      "targetPct": 7.58,
+      "worstDropPct": 11.11,
+      "hitPct": 100,
+      "comment": "",
+      "sDoy": 363,
+      "eDoy": 80,
+      "cycle": "mid",
+      "yrsCount": 99
+    }
+  ],
+  "closed": [],
   "totalCapitalEur": 30000,
   "maxAllocPct": 5,
   "positions": [
