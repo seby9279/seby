@@ -391,7 +391,7 @@ function toggleScreenerScan(){
     const badge = document.getElementById("statusBadge");
     if(badge){ badge.style.background = "#fef3c7"; badge.style.color = "#92400e"; badge.textContent = "⏹ Scanare oprită."; }
   } else {
-    runScreener();
+    runScreener(true);
   }
 }
 
@@ -424,21 +424,20 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
     const yr = yrsList[k] + off;
     const arr = pack.byYr[yr];
     if(!arr || !arr.length) continue;
-    let sIdx = -1;
-    for(let i = 0; i < arr.length; i++){ if(arr[i].doy >= sDoy){ sIdx = i; break; } }
+    const sIdx = arr.findIndex(p => p.doy >= sDoy);
 
     if(eDoy >= sDoy){
       if(sIdx === -1) continue;
       const sPt = arr[sIdx];
-      let eIdx = -1;
-      for(let i = sIdx; i < arr.length; i++){ if(arr[i].doy >= eDoy){ eIdx = i; break; } }
+      let eIdx = arr.findIndex((p, idx) => idx >= sIdx && p.doy >= eDoy);
       if(eIdx === -1) eIdx = arr.length - 1;
-      if(eIdx <= sIdx) continue;
-      const ePt = arr[eIdx];
+      const sub = arr.slice(sIdx, eIdx + 1);
+      if(sub.length < 2) continue;
+      const ePt = sub[sub.length - 1];
       const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100;
       let mxR = 0, mxD = 0;
-      for(let j = sIdx; j <= eIdx; j++){
-        const mv = ((arr[j].c - sPt.c) / sPt.c) * 100;
+      for(let j = 0; j < sub.length; j++){
+        const mv = ((sub[j].c - sPt.c) / sPt.c) * 100;
         if(mv > mxR) mxR = mv;
         if(mv < mxD) mxD = mv;
       }
@@ -446,32 +445,31 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
     } else {
       const nextArr = pack.byYr[yr + 1];
       if(!nextArr || !nextArr.length) continue;
-      let eIdxNext = -1;
-      for(let i = 0; i < nextArr.length; i++){ if(nextArr[i].doy >= eDoy){ eIdxNext = i; break; } }
+      let eIdxNext = nextArr.findIndex(p => p.doy >= eDoy);
       if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
 
       if(sIdx === -1){
-        if(sDoy < 350 || eIdxNext < 1) continue;
-        const sPt = nextArr[0], ePt = nextArr[eIdxNext];
+        if(sDoy < 350) continue;
+        const sub = nextArr.slice(0, eIdxNext + 1);
+        if(sub.length < 2) continue;
+        const sPt = sub[0], ePt = sub[sub.length - 1];
         const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100;
         let mxR = 0, mxD = 0;
-        for(let j = 0; j <= eIdxNext; j++){
-          const mv = ((nextArr[j].c - sPt.c) / sPt.c) * 100;
+        for(let j = 0; j < sub.length; j++){
+          const mv = ((sub[j].c - sPt.c) / sPt.c) * 100;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
         trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       } else {
-        const sPt = arr[sIdx], ePt = nextArr[eIdxNext];
+        const sPt = arr[sIdx];
+        const sub = [...arr.slice(sIdx), ...nextArr.slice(0, eIdxNext + 1)];
+        if(sub.length < 2) continue;
+        const ePt = sub[sub.length - 1];
         const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100;
         let mxR = 0, mxD = 0;
-        for(let j = sIdx; j < arr.length; j++){
-          const mv = ((arr[j].c - sPt.c) / sPt.c) * 100;
-          if(mv > mxR) mxR = mv;
-          if(mv < mxD) mxD = mv;
-        }
-        for(let j = 0; j <= eIdxNext; j++){
-          const mv = ((nextArr[j].c - sPt.c) / sPt.c) * 100;
+        for(let j = 0; j < sub.length; j++){
+          const mv = ((sub[j].c - sPt.c) / sPt.c) * 100;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
@@ -661,8 +659,8 @@ function deduplicateScreenerResults(){
 function saveLastScreenerResults(sig){
   deduplicateScreenerResults();
   try{
-    localStorage.setItem("seasonax_last_scr_results_v1", JSON.stringify(st.scrResults || []));
-    if(sig) localStorage.setItem("seasonax_last_scr_sig_v1", sig);
+    localStorage.setItem("seasonax_last_scr_results_v2", JSON.stringify(st.scrResults || []));
+    if(sig) localStorage.setItem("seasonax_last_scr_sig_v2", sig);
   }catch(e){}
 }
 
@@ -691,8 +689,10 @@ async function runScreener(forceRescan){
   const scanSig = [mkt, sdVal, daysVal, yrsCount, cycle, minMc, maxShift, recMode, volMode].join("|");
   if(!forceRescan){
     try{
-      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v1");
-      if(savedSig === scanSig && Array.isArray(st.scrResults) && st.scrResults.length > 0){
+      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v2");
+      const savedArr = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v2") || "null");
+      if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0 && savedArr[0].sxHitHits !== undefined){
+        st.scrResults = savedArr;
         renderScreenerTable();
         return;
       }
