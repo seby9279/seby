@@ -273,16 +273,28 @@ function hydrateSymbolOnDemand(sym){
     if(!st.cache[sym].m) st.cache[sym].m = { exchange: st.cache[sym].exch || "Global", currency: "USD" };
     return true;
   }
-  const sources = [
-    typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
-    typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
-    typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
-  ];
+
+  const isEuTicker = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
+  const sources = isEuTicker
+    ? [
+        typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
+        typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
+        typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
+      ]
+    : [
+        typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
+        typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
+        typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
+      ];
+
   for(let i = 0; i < sources.length; i++){
     const db = sources[i];
-    if(db && db[sym]){
+    if(db && db[sym] && db[sym].y){
       const parsed = parseRawDbEntry(sym, db[sym]);
-      if(parsed){ st.cache[sym] = parsed; return true; }
+      if(parsed){
+        st.cache[sym] = parsed;
+        return true;
+      }
     }
   }
   return false;
@@ -417,7 +429,6 @@ function getFastDayTables(pack){
   return tables;
 }
 
-// Identic 100% cu extractSeasonaxWindow din chart_calc.js
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   const off = yrOffset || 0;
   const trades = [];
@@ -504,7 +515,6 @@ function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
   return { quantRet: weightedRealAvg * volFactor, volFactor };
 }
 
-// Identic 100% cu calculul PiT (Point-in-Time) din chart_calc.js
 function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const totalYrs = allTrades.length;
   if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, sxHitHits: 0, qHitRate: 0, qHitHits: 0, combHits: 0, combMisses: 0, hitTotal: 0 };
@@ -563,10 +573,7 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle){
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, maxShift){
   if(!pack || !pack.byYr) return null;
-  if(!pack._sortedYrs){
-    pack._sortedYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
-  }
-  const allAvailYrs = pack._sortedYrs;
+  const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
   if(allAvailYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
@@ -676,8 +683,8 @@ function deduplicateScreenerResults(){
 function saveLastScreenerResults(sig){
   deduplicateScreenerResults();
   try{
-    localStorage.setItem("seasonax_last_scr_results_v3", JSON.stringify(st.scrResults || []));
-    if(sig) localStorage.setItem("seasonax_last_scr_sig_v3", sig);
+    localStorage.setItem("seasonax_last_scr_results_v4", JSON.stringify(st.scrResults || []));
+    if(sig) localStorage.setItem("seasonax_last_scr_sig_v4", sig);
   }catch(e){}
 }
 
@@ -707,8 +714,8 @@ async function runScreener(forceRescan){
   const scanSig = [mkt, sdVal, daysVal, yrsCount, cycle, minMc, maxShift, recMode, volMode, maxMiss].join("|");
   if(!forceRescan){
     try{
-      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v3");
-      const savedArr = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v3") || "null");
+      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v4");
+      const savedArr = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v4") || "null");
       if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0 && savedArr[0].combMisses !== undefined){
         st.scrResults = savedArr;
         renderScreenerTable();
@@ -717,7 +724,9 @@ async function runScreener(forceRescan){
     }catch(e){}
   }
 
-  if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function"){
+  if(typeof ensureAllDatabasesLoaded === "function"){
+    await ensureAllDatabasesLoaded();
+  } else if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
   }
 
