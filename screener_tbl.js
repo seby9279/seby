@@ -11,6 +11,13 @@ function openChartPatternInNewTab(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffse
   if(yrsCount !== undefined && yrsCount !== null) url.searchParams.set("yrs", String(yrsCount));
   if(cycle) url.searchParams.set("cyc", String(cycle));
   if(yrOffset) url.searchParams.set("off", String(yrOffset));
+
+  const curScrDate = document.getElementById("scrStartDate")?.value || sessionStorage.getItem("seasonax_scr_session_date_v1") || "";
+  if(curScrDate){
+    url.searchParams.set("scrDate", curScrDate);
+    try{ sessionStorage.setItem("seasonax_scr_session_date_v1", curScrDate); }catch(e){}
+  }
+
   window.open(url.toString(), "_blank");
 }
 
