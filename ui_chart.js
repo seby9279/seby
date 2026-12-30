@@ -291,6 +291,11 @@ document.getElementById("root").innerHTML = `
       <h1 id="tN">SPY</h1>
       <span class="ttl-sym" id="tSym">SPY</span>
       <div class="meta-pills" id="tMetaPills"></div>
+      <div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-left:4px">
+        <button class="btn" id="btnChartFav" style="padding:3px 9px;font-size:11.5px;color:#b45309;border-color:#fde68a;font-weight:700" onclick="toggleCurrentChartFavorite()" title="Adaugă sau scoate fereastra curentă din Lista Favorite">⭐ +Fav</button>
+        <button class="btn teal-solid" style="padding:3px 9px;font-size:11.5px" onclick="quickAddCurrentChartToPortfolio()" title="Adaugă această companie în Portfolio">＋ Buy</button>
+        <input type="text" id="chartFavCommentInp" placeholder="Comentariu simbol..." onchange="saveCurrentChartComment(this.value)" onkeydown="if(event.key==='Enter')this.blur()" style="padding:3px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;width:185px;background:#f8fafc;color:#1e293b">
+      </div>
     </div>
     <div class="ctrls">
       <div class="cyc-strip">
