@@ -1,87 +1,58 @@
 const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
 
-function readNumFilter(ids, fallback){
-  for(let i = 0; i < ids.length; i++){
-    const el = document.getElementById(ids[i]);
-    if(!el) continue;
-    const raw = String(el.value ?? "").trim();
-    if(raw === "" || raw.toLowerCase() === "all" || raw.toLowerCase() === "toate" || raw === "-" || raw === "—") continue;
-    const cleaned = raw.replace(/[^0-9.\-]/g, "");
-    if(cleaned === "" || cleaned === "-" || cleaned === ".") continue;
-    const num = parseFloat(cleaned);
-    if(!isNaN(num)) return num;
-  }
-  return fallback;
-}
-
-function readStrFilter(ids, fallback){
-  for(let i = 0; i < ids.length; i++){
-    const el = document.getElementById(ids[i]);
-    if(el && el.value !== undefined && el.value !== null) return String(el.value).trim();
-  }
-  return fallback;
-}
-
 function getFilteredScreenerRows(){
-  const maxMonths = readNumFilter(["scrMaxMonths"], 999);
-  const minWin    = readNumFilter(["scrMinWin", "scrWinFilter"], 0);
-  const minRet    = readNumFilter(["scrMinRet", "scrMinTarget", "scrMinCombTarget"], -999);
-  const minMc     = readNumFilter(["scrMinMarketCap", "scrMinMc"], 0);
-  const maxDrop   = readNumFilter(["scrMaxDrop", "scrDropFilter"], 999);
-  const maxMiss   = readNumFilter(["scrMaxMiss", "scrMissFilter", "scrMaxRatari"], 999);
-  const minOdds   = readNumFilter(["scrMinOdds", "scrOddsFilter"], 0);
-  const minCyc    = readNumFilter(["scrMinCycles", "scrCycFilter", "scrMinCyc"], 0);
-  const maxDiv    = readNumFilter(["scrMaxDiv", "scrDivFilter", "scrMaxTargetDiv"], 999);
-  const histMode  = readStrFilter(["scrHistMode", "scrHistFilter", "scrFullHist"], "all");
-  const q         = readStrFilter(["scrSearch", "scrSymSearch"], "").toLowerCase();
+  const winMin    = parseFloat(document.getElementById("scrWinFilter")?.value || "0") || 0;
+  const maxMiss   = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
+  const minTarget = parseFloat(document.getElementById("scrMinTargetAvg")?.value || "-999");
+  const maxDropRaw = String(document.getElementById("scrMaxDropLimit")?.value || "").trim();
+  const maxDrop   = maxDropRaw !== "" ? parseFloat(maxDropRaw) : 999;
+  const minMc     = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0") || 0;
+  const maxDiv    = parseFloat(document.getElementById("scrMaxDivPct")?.value || "999");
+  const minOdds   = parseFloat(document.getElementById("scrOddsFilter")?.value || "0") || 0;
+  const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "0", 10) || 0;
+  const strictHist = String(document.getElementById("scrStrictHist")?.value || "0") === "1";
 
   let rows = (st.scrResults || []).filter(r => {
-    const mVal = r.months !== undefined ? r.months : (r.days / 30.4375);
-    if(mVal > maxMonths) return false;
-    if((r.winPct || 0) < minWin) return false;
+    if((r.winPct || 0) < winMin) return false;
 
     const combVal = r.avgTarget !== undefined ? r.avgTarget : (r.avgRet || 0);
-    if(combVal < minRet) return false;
+    if(!isNaN(minTarget) && combVal < minTarget) return false;
+
+    if(!isNaN(maxDrop) && maxDrop < 900){
+      const dropVal = Math.abs(r.avgDropPct || 0);
+      if(dropVal > maxDrop) return false;
+    }
 
     if(minMc > 1){
       const mc = r.marketCapB || 0;
       if(mc <= 0 || mc < minMc) return false;
     }
 
-    if(maxDrop < 900){
-      const dropVal = Math.abs(r.avgDropPct || 0);
-      if(dropVal > maxDrop) return false;
-    }
-
-    if(minOdds > 0){
-      const oddsVal = r.rOdds !== undefined ? r.rOdds : (r.winPct || 0);
-      if(oddsVal < minOdds) return false;
-    }
-
-    if(minCyc > 0){
-      if((r.cnt || 0) < minCyc) return false;
-    }
-
-    if(maxDiv < 900){
+    if(!isNaN(maxDiv) && maxDiv < 900){
       const qR = r.quantRet !== undefined ? r.quantRet : (r.avgRet || 0);
-      if(Math.abs((r.avgRet || 0) - qR) > maxDiv) return false;
+      const baseAbs = Math.max(0.5, Math.abs(r.avgRet || 0));
+      const divPct = (Math.abs((r.avgRet || 0) - qR) / baseAbs) * 100;
+      if(divPct > maxDiv) return false;
     }
 
-    if(maxMiss < 900){
+    const oddsVal = r.rOdds !== undefined ? r.rOdds : (r.winPct || 0);
+    if(oddsVal < minOdds) return false;
+
+    if((r.cnt || 0) < minCycles) return false;
+
+    if(!isNaN(maxMiss) && maxMiss < 900){
       const tot = r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, (r.cnt || 1) - 1);
       const hits = r.combHits !== undefined ? r.combHits : (r.qHitHits || 0);
       const misses = Math.max(0, tot - hits);
       if(misses > maxMiss) return false;
     }
 
-    if(histMode === "full" || histMode === "complete"){
-      const reqYrs = r.yrsCount || 40;
-      const availYrs = r.availYrsCount || 40;
-      if(reqYrs < 90 && availYrs < reqYrs) return false;
-      if(r.cnt !== undefined && r.cyCnt !== undefined && r.cnt < r.cyCnt) return false;
+    if(strictHist){
+      const reqYrs = Number(r.yrsCount) || 40;
+      const availYrs = Number(r.availYrsCount) || 0;
+      if(reqYrs < 90 && availYrs > 0 && availYrs < reqYrs) return false;
     }
 
-    if(q && !r.sym.toLowerCase().includes(q) && !(r.name || "").toLowerCase().includes(q) && !(r.sec || "").toLowerCase().includes(q)) return false;
     return true;
   });
 
@@ -102,8 +73,8 @@ function getFilteredScreenerRows(){
     return asc ? ((va || 0) - (vb || 0)) : ((vb || 0) - (va || 0));
   });
 
-  const maxResults = readNumFilter(["scrMaxResults", "scrLimit"], 0);
-  if(maxResults > 0 && rows.length > maxResults){
+  const maxResults = parseInt(document.getElementById("scrMaxResults")?.value || "9999", 10);
+  if(!isNaN(maxResults) && maxResults > 0 && rows.length > maxResults){
     rows = rows.slice(0, maxResults);
   }
 
@@ -121,9 +92,23 @@ function sortScreener(col){
   renderScreenerTable();
 }
 
+function changeScrPage(delta){
+  const cur = parseInt(st.scrPage || "1", 10) || 1;
+  st.scrPage = Math.max(1, cur + delta);
+  renderScreenerTable();
+}
+
 function resetScreenerColumns(){
   try{ localStorage.removeItem(SCR_COLS_LS_KEY); }catch(e){}
+  st.scrSortCol = "avgTarget";
+  st.scrSortAsc = false;
   renderScreenerTable();
+}
+
+function expScreenerCSV(){
+  if(typeof exportScreenerCSV === "function"){
+    exportScreenerCSV();
+  }
 }
 
 function fmtMarketCapB(mc){
@@ -154,13 +139,49 @@ function escapeHtmlAttr(str){
     .replace(/>/g, "&gt;");
 }
 
+function getScreenerTableHeaderHtml(isFavTable){
+  const thSort = (col, label, cls, align) => {
+    const arrow = (!isFavTable && st.scrSortCol === col) ? (st.scrSortAsc ? " ▲" : " ▼") : "";
+    const clickAttr = isFavTable ? "" : (' onclick="sortScreener(\'' + col + '\')" style="cursor:pointer;text-align:' + (align || "right") + '"');
+    const styleAttr = isFavTable ? (' style="text-align:' + (align || "right") + '"') : clickAttr;
+    return '<th class="' + (cls || "") + '"' + styleAttr + '>' + label + arrow + '</th>';
+  };
+
+  return '<tr>' +
+    '<th style="text-align:center">Fav / Buy</th>' +
+    thSort("sym", "Symbol", "", "left") +
+    thSort("name", "Company", "", "left") +
+    thSort("marketCapB", "Mkt Cap", "", "right") +
+    thSort("sDoy", "Start", "", "right") +
+    thSort("eDoy", "End", "", "right") +
+    thSort("days", "Period", "", "right") +
+    thSort("avgRet", "Avg Ret (SX)", "th-sx", "right") +
+    thSort("annRet", "Ann. Ret", "th-sx", "right") +
+    thSort("winPct", "Win %", "th-sx", "right") +
+    thSort("sxHitRate", "SX Hit", "th-sx", "right") +
+    thSort("quantRet", "4Y Target", "th-al", "right") +
+    thSort("volFactor", "Vol.F", "th-al", "right") +
+    thSort("rOdds", "Real Odds", "th-al", "right") +
+    thSort("qHitHits", "4Y Hit", "th-al", "right") +
+    thSort("avgTarget", "Comb. Target", "th-cb", "right") +
+    thSort("targetPriceUsd", "Target Price ($ / €)", "th-cb", "right") +
+    thSort("combHits", "Comb. Hit", "th-cb", "right") +
+    thSort("avgDropPct", "Avg Drop", "th-cb", "right") +
+    thSort("worstDropPct", "Max Drop", "th-cb", "right") +
+    '<th style="text-align:left">Comentariu Pattern</th>' +
+  '</tr>';
+}
+
 function renderScreenerTable(){
+  const thead = document.getElementById("scrTHead");
   const tbody = document.getElementById("scrTBody");
   const countLbl = document.getElementById("scrCountLbl");
-  const pgBtns = document.getElementById("scrPgBtns");
+  const pageLbl = document.getElementById("scrPageLbl");
   if(!tbody) return;
 
-  const selVal = parseInt(document.getElementById("scrPerPageSel")?.value || "", 10);
+  if(thead) thead.innerHTML = getScreenerTableHeaderHtml(false);
+
+  const selVal = parseInt(document.getElementById("scrPageSize")?.value || "", 10);
   const stVal = parseInt(st.scrPerPage || "", 10);
   const perPage = (!isNaN(selVal) && selVal > 0) ? selVal : ((!isNaN(stVal) && stVal > 0) ? stVal : 100);
   st.scrPerPage = perPage;
@@ -178,9 +199,13 @@ function renderScreenerTable(){
   const slice = allFiltered.slice(startIdx, endIdx);
 
   if(countLbl){
+    const rawTotal = (st.scrResults || []).length;
     countLbl.textContent = total === 0
-      ? "0 pattern-uri găsite (ajustează filtrele sau apasă Scan Market)"
-      : "Showing " + (startIdx + 1) + " – " + endIdx + " of " + total + " seasonal patterns";
+      ? "0 pattern-uri afișate din " + rawTotal + " scanate (ajustează filtrele)"
+      : "Showing " + (startIdx + 1) + " – " + endIdx + " of " + total + " seasonal patterns (din " + rawTotal + " scanate)";
+  }
+  if(pageLbl){
+    pageLbl.textContent = "Page " + curPage + " of " + totalPages;
   }
 
   const favList = typeof getScreenerFavorites === "function" ? getScreenerFavorites() : [];
@@ -245,16 +270,6 @@ function renderScreenerTable(){
     '</tr>';
   }).join("");
 
-  if(pgBtns){
-    let html = "";
-    if(totalPages > 1){
-      html += '<button class="btn" ' + (curPage <= 1 ? 'disabled style="opacity:.4"' : '') + ' onclick="st.scrPage=Math.max(1,' + curPage + '-1);renderScreenerTable()">◀ Prev</button>';
-      html += '<span style="font-size:11.5px;font-weight:600;color:#475569;padding:0 6px">Page ' + curPage + ' / ' + totalPages + '</span>';
-      html += '<button class="btn" ' + (curPage >= totalPages ? 'disabled style="opacity:.4"' : '') + ' onclick="st.scrPage=Math.min(' + totalPages + ',' + curPage + '+1);renderScreenerTable()">Next ▶</button>';
-    }
-    pgBtns.innerHTML = html;
-  }
-
   renderFavoritesSection(favList);
 }
 
@@ -284,21 +299,21 @@ function addPatternToPortfolioFromScreener(sym, sDoy, eDoy, cycle){
 }
 
 function renderFavoritesSection(favList){
-  const sec = document.getElementById("scrFavSection");
+  const thead = document.getElementById("scrFavTHead");
   const tbody = document.getElementById("scrFavTBody");
   const cntLbl = document.getElementById("scrFavCountLbl");
-  if(!sec || !tbody) return;
+  if(!tbody) return;
+
+  if(thead) thead.innerHTML = getScreenerTableHeaderHtml(true);
 
   const list = Array.isArray(favList) ? favList : (typeof getScreenerFavorites === "function" ? getScreenerFavorites() : []);
-  if(cntLbl) cntLbl.textContent = "(" + list.length + ")";
+  if(cntLbl) cntLbl.textContent = "⭐ Lista Favorite (" + list.length + ")";
 
   if(!list.length){
-    sec.style.display = "none";
-    tbody.innerHTML = "";
+    tbody.innerHTML = '<tr><td colspan="21" style="text-align:center;padding:14px;color:#94a3b8">Niciun pattern salvat în Favorite încă.</td></tr>';
     return;
   }
 
-  sec.style.display = "block";
   tbody.innerHTML = list.map(r => {
     const retCls = (r.avgRet || 0) >= 0 ? "pos" : "neg";
     const annCls = (r.annRet || 0) >= 0 ? "pos" : "neg";
