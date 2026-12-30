@@ -1,15 +1,39 @@
 const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
 
+function openChartPatternInNewTab(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("view", "chart");
+  url.searchParams.set("sym", sym);
+  if(sDoy !== undefined && sDoy !== null) url.searchParams.set("s", String(sDoy));
+  if(eDoy !== undefined && eDoy !== null) url.searchParams.set("e", String(eDoy));
+  url.searchParams.set("dir", dir || "long");
+  if(yrsCount !== undefined && yrsCount !== null) url.searchParams.set("yrs", String(yrsCount));
+  if(cycle) url.searchParams.set("cyc", String(cycle));
+  if(yrOffset) url.searchParams.set("off", String(yrOffset));
+  window.open(url.toString(), "_blank");
+}
+
+window.openFromScreener = function(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
+  openChartPatternInNewTab(sym, sDoy, eDoy, "long", yrsCount, cycle, yrOffset);
+};
+
+setTimeout(function(){
+  window.openFromScreener = function(sym, sDoy, eDoy, dir, yrsCount, cycle, yrOffset){
+    openChartPatternInNewTab(sym, sDoy, eDoy, "long", yrsCount, cycle, yrOffset);
+  };
+}, 100);
+
 function getFilteredScreenerRows(){
-  const winMin    = parseFloat(document.getElementById("scrWinFilter")?.value || "0") || 0;
-  const maxMiss   = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
-  const minTarget = parseFloat(document.getElementById("scrMinTargetAvg")?.value || "-999");
+  const winMin     = parseFloat(document.getElementById("scrWinFilter")?.value || "0") || 0;
+  const maxMiss    = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
+  const minTarget  = parseFloat(document.getElementById("scrMinTargetAvg")?.value || "-999");
   const maxDropRaw = String(document.getElementById("scrMaxDropLimit")?.value || "").trim();
-  const maxDrop   = maxDropRaw !== "" ? parseFloat(maxDropRaw) : 999;
-  const minMc     = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0") || 0;
-  const maxDiv    = parseFloat(document.getElementById("scrMaxDivPct")?.value || "999");
-  const minOdds   = parseFloat(document.getElementById("scrOddsFilter")?.value || "0") || 0;
-  const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "0", 10) || 0;
+  const maxDrop    = maxDropRaw !== "" ? parseFloat(maxDropRaw) : 999;
+  const minMc      = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0") || 0;
+  const maxDiv     = parseFloat(document.getElementById("scrMaxDivPct")?.value || "999");
+  const minOdds    = parseFloat(document.getElementById("scrOddsFilter")?.value || "0") || 0;
+  const minCycles  = parseInt(document.getElementById("scrMinCycles")?.value || "0", 10) || 0;
   const strictHist = String(document.getElementById("scrStrictHist")?.value || "0") === "1";
 
   let rows = (st.scrResults || []).filter(r => {
@@ -235,7 +259,7 @@ function renderScreenerTable(){
     const escSym = String(r.sym || "").replace(/'/g, "\\'");
     const escCyc = String(r.cycle || "all").replace(/'/g, "\\'");
 
-    return '<tr class="scr-row" onclick="openFromScreener(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
+    return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
       '<td style="text-align:center;padding:4px 6px" onclick="event.stopPropagation()">' +
         '<div style="display:inline-flex;align-items:center;gap:4px">' +
           '<button type="button" onclick="toggleScreenerFavorite(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" title="' + (isFav ? "Elimină pattern-ul din Favorite" : "Adaugă pattern-ul în Favorite") + '" style="background:none;border:none;font-size:16px;line-height:1;cursor:pointer;color:' + starColor + '">' + starChar + '</button>' +
@@ -335,7 +359,7 @@ function renderFavoritesSection(favList){
     const escSym = String(r.sym || "").replace(/'/g, "\\'");
     const escCyc = String(r.cycle || "all").replace(/'/g, "\\'");
 
-    return '<tr class="scr-row" onclick="openFromScreener(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
+    return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
       '<td style="text-align:center;padding:4px 6px" onclick="event.stopPropagation()">' +
         '<div style="display:inline-flex;align-items:center;gap:4px">' +
           '<button type="button" onclick="removeFromScreenerFavorites(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" title="Elimină acest pattern din Favorite" style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:3px;padding:2px 6px;font-size:10.5px;font-weight:700;cursor:pointer">✕</button>' +
