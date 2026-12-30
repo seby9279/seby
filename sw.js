@@ -1,4 +1,4 @@
-const CACHE_NAME = "seasonax-4y-v115";
+const CACHE_NAME = "seasonax-4y-v116";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -26,7 +26,14 @@ self.addEventListener("fetch", event => {
   if(req.method !== "GET") return;
   const url = req.url;
 
-  if(url.includes("github.com") || url.includes("githubusercontent.com") || url.includes("yahoo.com") || url.includes("telegram.org")){
+  if(
+    url.includes("_db.js") ||
+    url.includes("/db/") ||
+    url.includes("github.com") ||
+    url.includes("githubusercontent.com") ||
+    url.includes("yahoo.com") ||
+    url.includes("telegram.org")
+  ){
     return;
   }
 
