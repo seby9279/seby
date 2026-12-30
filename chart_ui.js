@@ -155,9 +155,10 @@ function pickDay(side,d){
   renderCals();
 }
 function setPresetYrs(n){
-  const sub=st.availYrs.slice(-n);
-  st.drStart={y:sub[0]||st.availYrs[0],m:0,d:1};st.drEnd={y:sub[sub.length-1]||st.availYrs[st.availYrs.length-1],m:11,d:31};
-  if(n >= 900) st.activeChartCycle = "all";
+  const maxYr = st.availYrs[st.availYrs.length - 1] || 2026;
+  const sub = n >= 90 ? [...st.availYrs] : st.availYrs.filter(y => y >= maxYr - n + 1);
+  st.drStart={y:sub[0]||st.availYrs[0],m:0,d:1};st.drEnd={y:sub[sub.length-1]||maxYr,m:11,d:31};
+  if(n >= 90) st.activeChartCycle = "all";
   syncCalDropdowns();renderCals();
 }
 function applyDR(){
@@ -222,7 +223,8 @@ function setAllYrs(all){
 function filterCycle(type){
   st.scrYrOffset = 0;
   const examYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
-  const baseYrs = examYrs >= 99 ? [...st.availYrs] : st.availYrs.slice(-examYrs);
+  const maxYr = st.availYrs[st.availYrs.length - 1] || 2026;
+  const baseYrs = examYrs >= 90 ? [...st.availYrs] : st.availYrs.filter(y => y >= maxYr - examYrs + 1);
   st.activeYearsSpan = baseYrs.length;
   const filtered = baseYrs.filter(y=>{
     if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
