@@ -1,10 +1,10 @@
 var SAVED_PORTFOLIO_DATA = {
   "budgetEur": 30000,
-  "maxSlots": 20,
+  "maxSlots": 10,
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "",
-  "updatedAt": 1798619335630,
+  "updatedAt": 1798619348348,
   "open": [
     {
       "id": "pos_1798619309196_455",
