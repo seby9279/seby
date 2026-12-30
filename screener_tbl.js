@@ -1,19 +1,42 @@
+const SCR_COLS_LS_KEY = "seasonax_scr_col_order_v1";
+
 function getFilteredScreenerRows(){
   const maxMonths = parseFloat(document.getElementById("scrMaxMonths")?.value || "999");
   const minWin = parseFloat(document.getElementById("scrMinWin")?.value || "0");
   const minRet = parseFloat(document.getElementById("scrMinRet")?.value || "-999");
   const minMc  = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
+  const maxDrop = parseFloat(document.getElementById("scrMaxDrop")?.value || "999");
+  const maxMiss = parseFloat(document.getElementById("scrMaxMiss")?.value || "999");
+  const minOdds = parseFloat(document.getElementById("scrMinOdds")?.value || "0");
+  const minCyc  = parseFloat(document.getElementById("scrMinCycles")?.value || "0");
+  const maxDiv  = parseFloat(document.getElementById("scrMaxDiv")?.value || "999");
+  const histMode = document.getElementById("scrHistMode")?.value || "all";
   const q = (document.getElementById("scrSearch")?.value || "").trim().toLowerCase();
 
   let rows = (st.scrResults || []).filter(r => {
     const mVal = r.months !== undefined ? r.months : (r.days / 30.4375);
-    if(mVal > maxMonths) return false;
-    if(r.winPct < minWin) return false;
-    const combVal = r.avgTarget !== undefined ? r.avgTarget : r.avgRet;
-    if(combVal < minRet) return false;
-    if(minMc > 10){
+    if(!isNaN(maxMonths) && mVal > maxMonths) return false;
+    if(!isNaN(minWin) && (r.winPct || 0) < minWin) return false;
+    const combVal = r.avgTarget !== undefined ? r.avgTarget : (r.avgRet || 0);
+    if(!isNaN(minRet) && combVal < minRet) return false;
+    if(!isNaN(minMc) && minMc > 10){
       const mc = r.marketCapB || 0;
       if(mc > 0 && mc < minMc) return false;
+    }
+    if(!isNaN(maxDrop) && maxDrop < 900 && (r.avgDropPct || 0) > maxDrop) return false;
+    if(!isNaN(minOdds) && minOdds > 0 && (r.rOdds !== undefined ? r.rOdds : r.winPct) < minOdds) return false;
+    if(!isNaN(minCyc) && minCyc > 0 && (r.cnt || 0) < minCyc) return false;
+    if(!isNaN(maxDiv) && maxDiv < 900){
+      const qR = r.quantRet !== undefined ? r.quantRet : r.avgRet;
+      if(Math.abs((r.avgRet || 0) - (qR || 0)) > maxDiv) return false;
+    }
+    if(!isNaN(maxMiss) && maxMiss < 900){
+      const tot = r.qHitTotal || Math.max(0, (r.cnt || 1) - 1);
+      const hits = r.combHits !== undefined ? r.combHits : (r.qHitHits || 0);
+      if(Math.max(0, tot - hits) > maxMiss) return false;
+    }
+    if(histMode === "full" && (r.yrsCount || 40) < 90 && (r.availYrsCount || 40) < (r.yrsCount || 40)){
+      return false;
     }
     if(q && !r.sym.toLowerCase().includes(q) && !(r.name || "").toLowerCase().includes(q) && !(r.sec || "").toLowerCase().includes(q)) return false;
     return true;
@@ -33,7 +56,7 @@ function getFilteredScreenerRows(){
       vb = (b.combHits || 0) / tb;
     }
     if(typeof va === "string") return asc ? va.localeCompare(vb) : vb.localeCompare(va);
-    return asc ? (va - vb) : (vb - va);
+    return asc ? ((va || 0) - (vb || 0)) : ((vb || 0) - (va || 0));
   });
   return rows;
 }
@@ -46,6 +69,11 @@ function sortScreener(col){
     st.scrSortAsc = (col === "sym" || col === "name" || col === "sDoy" || col === "eDoy" || col === "days");
   }
   st.scrPage = 1;
+  renderScreenerTable();
+}
+
+function resetScreenerColumns(){
+  try{ localStorage.removeItem(SCR_COLS_LS_KEY); }catch(e){}
   renderScreenerTable();
 }
 
@@ -83,48 +111,54 @@ function renderScreenerTable(){
   const pgBtns = document.getElementById("scrPgBtns");
   if(!tbody) return;
 
+  const perPage = Number(document.getElementById("scrPerPageSel")?.value || st.scrPerPage) || 100;
+  st.scrPerPage = perPage;
+
   const allFiltered = getFilteredScreenerRows();
   const total = allFiltered.length;
-  const totalPages = Math.max(1, Math.ceil(total / st.scrPerPage));
-  if(st.scrPage > totalPages) st.scrPage = totalPages;
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
+  let curPage = Number(st.scrPage) || 1;
+  if(curPage < 1) curPage = 1;
+  if(curPage > totalPages) curPage = totalPages;
+  st.scrPage = curPage;
 
-  const startIdx = (st.scrPage - 1) * st.scrPerPage;
-  const slice = allFiltered.slice(startIdx, startIdx + st.scrPerPage);
+  const startIdx = (curPage - 1) * perPage;
+  const slice = allFiltered.slice(startIdx, startIdx + perPage);
 
   if(countLbl){
     countLbl.textContent = total === 0
       ? "0 pattern-uri găsite (apasă Scan Market pentru a scana baza de date)"
-      : "Showing " + (startIdx + 1) + " – " + Math.min(total, startIdx + st.scrPerPage) + " of " + total + " seasonal patterns";
+      : "Showing " + (startIdx + 1) + " – " + Math.min(total, startIdx + perPage) + " of " + total + " seasonal patterns";
   }
 
   const favList = typeof getScreenerFavorites === "function" ? getScreenerFavorites() : [];
   const favKeySet = new Set(favList.map(f => buildFavPatternKey(f.sym, f.sDoy, f.eDoy, f.cycle)));
 
   tbody.innerHTML = slice.map(r => {
-    const retCls = r.avgRet >= 0 ? "pos" : "neg";
-    const annCls = r.annRet >= 0 ? "pos" : "neg";
-    const qRet = r.quantRet !== undefined ? r.quantRet : r.avgRet;
+    const retCls = (r.avgRet || 0) >= 0 ? "pos" : "neg";
+    const annCls = (r.annRet || 0) >= 0 ? "pos" : "neg";
+    const qRet = r.quantRet !== undefined ? r.quantRet : (r.avgRet || 0);
     const qCls = qRet >= 0 ? "pos" : "neg";
-    const combRet = r.avgTarget !== undefined ? r.avgTarget : ((r.avgRet + qRet) / 2);
+    const combRet = r.avgTarget !== undefined ? r.avgTarget : (((r.avgRet || 0) + qRet) / 2);
     const combCls = combRet >= 0 ? "pos" : "neg";
 
-    const mVal = r.months !== undefined ? r.months : (r.days / 30.4375);
-    const rOddsVal = r.rOdds !== undefined ? r.rOdds : r.winPct;
-    const sxHitVal = r.sxHitRate !== undefined ? r.sxHitRate : r.winPct;
-    const qHitVal = r.qHitRate !== undefined ? r.qHitRate : r.winPct;
-    const qHits = r.qHitHits !== undefined ? r.qHitHits : Math.round((qHitVal / 100) * Math.max(0, r.cnt - 1));
+    const mVal = r.months !== undefined ? r.months : ((r.days || 1) / 30.4375);
+    const rOddsVal = r.rOdds !== undefined ? r.rOdds : (r.winPct || 0);
+    const sxHitVal = r.sxHitRate !== undefined ? r.sxHitRate : (r.winPct || 0);
+    const qHitVal = r.qHitRate !== undefined ? r.qHitRate : (r.winPct || 0);
+    const qHits = r.qHitHits !== undefined ? r.qHitHits : Math.round((qHitVal / 100) * Math.max(0, (r.cnt || 1) - 1));
     const combHits = r.combHits !== undefined ? r.combHits : qHits;
-    const qTot = r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, r.cnt - 1);
+    const qTot = r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, (r.cnt || 1) - 1);
 
     const pKey = buildFavPatternKey(r.sym, r.sDoy, r.eDoy, r.cycle);
     const isFav = favKeySet.has(pKey);
     const starColor = isFav ? "#f59e0b" : "#cbd5e1";
     const starChar = isFav ? "★" : "☆";
     const noteVal = (typeof getNoteForPattern === "function" ? getNoteForPattern(r.sym, r.sDoy, r.eDoy, r.cycle) : "") || "";
-    const escSym = r.sym.replace(/'/g, "\\'");
+    const escSym = String(r.sym || "").replace(/'/g, "\\'");
     const escCyc = String(r.cycle || "all").replace(/'/g, "\\'");
 
-    return '<tr class="scr-row" onclick="openFromScreener(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + r.dir + '\',' + r.yrsCount + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
+    return '<tr class="scr-row" onclick="openFromScreener(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
       '<td style="text-align:center;padding:4px 6px" onclick="event.stopPropagation()">' +
         '<div style="display:inline-flex;align-items:center;gap:4px">' +
           '<button type="button" onclick="toggleScreenerFavorite(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" title="' + (isFav ? "Elimină pattern-ul din Favorite" : "Adaugă pattern-ul în Favorite") + '" style="background:none;border:none;font-size:16px;line-height:1;cursor:pointer;color:' + starColor + '">' + starChar + '</button>' +
@@ -137,9 +171,9 @@ function renderScreenerTable(){
       '<td style="text-align:right">' + r.sStr + '</td>' +
       '<td style="text-align:right">' + r.eStr + '</td>' +
       '<td style="text-align:right"><b>' + mVal.toFixed(1) + 'm</b> <span style="color:#94a3b8;font-size:10px">(' + r.days + 'd)</span></td>' +
-      '<td class="td-sx ' + retCls + '"><b>' + fmtPct(r.avgRet) + '</b></td>' +
-      '<td class="td-sx ' + annCls + '">' + fmtPct(r.annRet) + '</td>' +
-      '<td class="td-sx"><b>' + r.winPct.toFixed(1) + '%</b> (' + r.wins + '/' + r.cnt + ')</td>' +
+      '<td class="td-sx ' + retCls + '"><b>' + fmtPct(r.avgRet || 0) + '</b></td>' +
+      '<td class="td-sx ' + annCls + '">' + fmtPct(r.annRet || 0) + '</td>' +
+      '<td class="td-sx"><b>' + (r.winPct || 0).toFixed(1) + '%</b> (' + (r.wins || 0) + '/' + (r.cnt || 0) + ')</td>' +
       '<td class="td-sx" style="color:#0e7490;font-weight:700">' + sxHitVal.toFixed(0) + '%</td>' +
       '<td class="td-al ' + qCls + '"><b>' + fmtPct(qRet) + '</b></td>' +
       '<td class="td-al" style="color:#4f46e5;font-weight:600">' + (r.volFactor || 1).toFixed(2) + 'x</td>' +
@@ -161,9 +195,9 @@ function renderScreenerTable(){
   if(pgBtns){
     let html = "";
     if(totalPages > 1){
-      html += '<button class="btn" ' + (st.scrPage <= 1 ? 'disabled style="opacity:.4"' : '') + ' onclick="st.scrPage=Math.max(1,st.scrPage-1);renderScreenerTable()">◀ Prev</button>';
-      html += '<span style="font-size:11.5px;font-weight:600;color:#475569;padding:0 6px">Page ' + st.scrPage + ' / ' + totalPages + '</span>';
-      html += '<button class="btn" ' + (st.scrPage >= totalPages ? 'disabled style="opacity:.4"' : '') + ' onclick="st.scrPage=Math.min(' + totalPages + ',st.scrPage+1);renderScreenerTable()">Next ▶</button>';
+      html += '<button class="btn" ' + (curPage <= 1 ? 'disabled style="opacity:.4"' : '') + ' onclick="st.scrPage=Math.max(1,' + curPage + '-1);renderScreenerTable()">◀ Prev</button>';
+      html += '<span style="font-size:11.5px;font-weight:600;color:#475569;padding:0 6px">Page ' + curPage + ' / ' + totalPages + '</span>';
+      html += '<button class="btn" ' + (curPage >= totalPages ? 'disabled style="opacity:.4"' : '') + ' onclick="st.scrPage=Math.min(' + totalPages + ',' + curPage + '+1);renderScreenerTable()">Next ▶</button>';
     }
     pgBtns.innerHTML = html;
   }
