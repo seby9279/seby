@@ -134,6 +134,7 @@ function resetScreenerColumns(){
   try{ localStorage.removeItem(SCR_COLS_LS_KEY); }catch(e){}
   st.scrSortCol = "avgTarget";
   st.scrSortAsc = false;
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
   renderScreenerTable();
 }
 
@@ -171,37 +172,203 @@ function escapeHtmlAttr(str){
     .replace(/>/g, "&gt;");
 }
 
-function getScreenerTableHeaderHtml(isFavTable){
-  const thSort = (col, label, cls, align) => {
-    const arrow = (!isFavTable && st.scrSortCol === col) ? (st.scrSortAsc ? " ▲" : " ▼") : "";
-    const clickAttr = isFavTable ? "" : (' onclick="sortScreener(\'' + col + '\')" style="cursor:pointer;text-align:' + (align || "right") + '"');
-    const styleAttr = isFavTable ? (' style="text-align:' + (align || "right") + '"') : clickAttr;
-    return '<th class="' + (cls || "") + '"' + styleAttr + '>' + label + arrow + '</th>';
-  };
+const SCR_COL_DEFS = [
+  {
+    id: "actions", label: "Fav / Buy", sortCol: null, thCls: "", align: "center",
+    renderCell: (r, ctx) => {
+      if(ctx.isFavTable){
+        return '<td style="text-align:center;padding:4px 6px" onclick="event.stopPropagation()">' +
+          '<div style="display:inline-flex;align-items:center;gap:4px">' +
+            '<button type="button" onclick="removeFromScreenerFavorites(\'' + ctx.escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + ctx.escCyc + '\')" title="Elimină acest pattern din Favorite" style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:3px;padding:2px 6px;font-size:10.5px;font-weight:700;cursor:pointer">✕</button>' +
+            '<button type="button" onclick="addPatternToPortfolioFromScreener(\'' + ctx.escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + ctx.escCyc + '\')" title="Cumpără în Portfolio" style="background:#009bb0;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:10.5px;font-weight:700;cursor:pointer">+ Buy</button>' +
+          '</div>' +
+        '</td>';
+      }
+      return '<td style="text-align:center;padding:4px 6px" onclick="event.stopPropagation()">' +
+        '<div style="display:inline-flex;align-items:center;gap:4px">' +
+          '<button type="button" onclick="toggleScreenerFavorite(\'' + ctx.escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + ctx.escCyc + '\')" title="' + (ctx.isFav ? "Elimină pattern-ul din Favorite" : "Adaugă pattern-ul în Favorite") + '" style="background:none;border:none;font-size:16px;line-height:1;cursor:pointer;color:' + ctx.starColor + '">' + ctx.starChar + '</button>' +
+          '<button type="button" onclick="addPatternToPortfolioFromScreener(\'' + ctx.escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + ctx.escCyc + '\')" title="Cumpără în Portfolio" style="background:#009bb0;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:10.5px;font-weight:700;cursor:pointer">+ Buy</button>' +
+        '</div>' +
+      '</td>';
+    }
+  },
+  { id: "sym", label: "Symbol", sortCol: "sym", thCls: "", align: "left", renderCell: r => '<td style="text-align:left"><b style="color:#009bb0">' + r.sym + '</b></td>' },
+  { id: "name", label: "Company", sortCol: "name", thCls: "", align: "left", renderCell: r => '<td style="text-align:left;max-width:170px;overflow:hidden;text-overflow:ellipsis">' + (r.name || r.sym) + '</td>' },
+  { id: "marketCapB", label: "Mkt Cap", sortCol: "marketCapB", thCls: "", align: "right", renderCell: r => '<td style="text-align:right">' + fmtMarketCapB(r.marketCapB) + '</td>' },
+  { id: "sDoy", label: "Start", sortCol: "sDoy", thCls: "", align: "right", renderCell: r => '<td style="text-align:right">' + r.sStr + '</td>' },
+  { id: "eDoy", label: "End", sortCol: "eDoy", thCls: "", align: "right", renderCell: r => '<td style="text-align:right">' + r.eStr + '</td>' },
+  { id: "days", label: "Period", sortCol: "days", thCls: "", align: "right", renderCell: (r, ctx) => '<td style="text-align:right"><b>' + ctx.mVal.toFixed(1) + 'm</b> <span style="color:#94a3b8;font-size:10px">(' + r.days + 'd)</span></td>' },
+  { id: "avgRet", label: "Avg Ret (SX)", sortCol: "avgRet", thCls: "th-sx", align: "right", renderCell: (r, ctx) => '<td class="td-sx ' + ctx.retCls + '"><b>' + fmtPct(r.avgRet || 0) + '</b></td>' },
+  { id: "annRet", label: "Ann. Ret", sortCol: "annRet", thCls: "th-sx", align: "right", renderCell: (r, ctx) => '<td class="td-sx ' + ctx.annCls + '">' + fmtPct(r.annRet || 0) + '</td>' },
+  { id: "winPct", label: "Win %", sortCol: "winPct", thCls: "th-sx", align: "right", renderCell: r => '<td class="td-sx"><b>' + (r.winPct || 0).toFixed(1) + '%</b> (' + (r.wins || 0) + '/' + (r.cnt || 0) + ')</td>' },
+  { id: "sxHitRate", label: "SX Hit", sortCol: "sxHitRate", thCls: "th-sx", align: "right", renderCell: (r, ctx) => '<td class="td-sx" style="color:#0e7490;font-weight:700">' + ctx.sxHitVal.toFixed(0) + '%</td>' },
+  { id: "quantRet", label: "4Y Target", sortCol: "quantRet", thCls: "th-al", align: "right", renderCell: (r, ctx) => '<td class="td-al ' + ctx.qCls + '"><b>' + fmtPct(ctx.qRet) + '</b></td>' },
+  { id: "volFactor", label: "Vol.F", sortCol: "volFactor", thCls: "th-al", align: "right", renderCell: r => '<td class="td-al" style="color:#4f46e5;font-weight:600">' + (r.volFactor || 1).toFixed(2) + 'x</td>' },
+  { id: "rOdds", label: "Real Odds", sortCol: "rOdds", thCls: "th-al", align: "right", renderCell: (r, ctx) => '<td class="td-al"><b>' + ctx.rOddsVal.toFixed(0) + '%</b></td>' },
+  { id: "qHitHits", label: "4Y Hit", sortCol: "qHitHits", thCls: "th-al", align: "right", renderCell: (r, ctx) => '<td class="td-al" style="color:#3730a3;font-weight:700">' + ctx.qHits + '/' + ctx.qTot + ' <span style="font-size:10px;font-weight:500">(' + ctx.qHitVal.toFixed(0) + '%)</span></td>' },
+  { id: "avgTarget", label: "Comb. Target", sortCol: "avgTarget", thCls: "th-cb", align: "right", renderCell: (r, ctx) => '<td class="td-cb ' + ctx.combCls + '"><b>' + fmtPct(ctx.combRet) + '</b></td>' },
+  { id: "targetPriceUsd", label: "Target Price ($ / €)", sortCol: "targetPriceUsd", thCls: "th-cb", align: "right", renderCell: r => '<td class="td-cb">' + fmtTargetPricesCell(r) + '</td>' },
+  { id: "combHits", label: "Comb. Hit", sortCol: "combHits", thCls: "th-cb", align: "right", renderCell: (r, ctx) => '<td class="td-cb" style="color:#0f766e;font-weight:700">' + ctx.combHits + '/' + ctx.qTot + '</td>' },
+  { id: "avgDropPct", label: "Avg Drop", sortCol: "avgDropPct", thCls: "th-cb", align: "right", renderCell: r => '<td class="td-cb" style="color:#b91c1c;font-weight:600">-' + (r.avgDropPct || 0).toFixed(1) + '%</td>' },
+  { id: "worstDropPct", label: "Max Drop", sortCol: "worstDropPct", thCls: "th-cb", align: "right", renderCell: r => '<td class="td-cb" style="color:#991b1b;font-weight:700">-' + (r.worstDropPct || 0).toFixed(1) + '%</td>' },
+  {
+    id: "comment", label: "Comentariu Pattern", sortCol: null, thCls: "", align: "left",
+    renderCell: (r, ctx) => {
+      if(ctx.isFavTable){
+        return '<td style="text-align:left;min-width:170px" onclick="event.stopPropagation()">' +
+          '<input type="text" value="' + escapeHtmlAttr(ctx.cmtVal) + '" placeholder="Comentariu pattern..." ' +
+          'onchange="updateFavoriteComment(\'' + ctx.escSym + '\',this.value,' + r.sDoy + ',' + r.eDoy + ',\'' + ctx.escCyc + '\')" ' +
+          'onkeydown="if(event.key===\'Enter\')this.blur()" ' +
+          'style="width:100%;min-width:150px;padding:3px 6px;border:1px solid #fcd34d;border-radius:3px;font-size:11px;background:#fffbeb;color:#1e293b">' +
+        '</td>';
+      }
+      return '<td style="text-align:left;min-width:150px" onclick="event.stopPropagation()">' +
+        '<input type="text" value="' + escapeHtmlAttr(ctx.noteVal) + '" placeholder="Notă pattern..." ' +
+        'onchange="saveScreenerPatternNote(\'' + ctx.escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + ctx.escCyc + '\',this.value)" ' +
+        'onkeydown="if(event.key===\'Enter\')this.blur()" ' +
+        'style="width:100%;min-width:130px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:3px;font-size:11px;background:#fff;color:#1e293b">' +
+      '</td>';
+    }
+  }
+];
+function getOrderedScreenerCols(){
+  const defaultIds = SCR_COL_DEFS.map(c => c.id);
+  let savedIds = null;
+  try{ savedIds = JSON.parse(localStorage.getItem(SCR_COLS_LS_KEY) || "null"); }catch(e){}
+  if(!Array.isArray(savedIds) || !savedIds.length) return [...SCR_COL_DEFS];
 
-  return '<tr>' +
-    '<th style="text-align:center">Fav / Buy</th>' +
-    thSort("sym", "Symbol", "", "left") +
-    thSort("name", "Company", "", "left") +
-    thSort("marketCapB", "Mkt Cap", "", "right") +
-    thSort("sDoy", "Start", "", "right") +
-    thSort("eDoy", "End", "", "right") +
-    thSort("days", "Period", "", "right") +
-    thSort("avgRet", "Avg Ret (SX)", "th-sx", "right") +
-    thSort("annRet", "Ann. Ret", "th-sx", "right") +
-    thSort("winPct", "Win %", "th-sx", "right") +
-    thSort("sxHitRate", "SX Hit", "th-sx", "right") +
-    thSort("quantRet", "4Y Target", "th-al", "right") +
-    thSort("volFactor", "Vol.F", "th-al", "right") +
-    thSort("rOdds", "Real Odds", "th-al", "right") +
-    thSort("qHitHits", "4Y Hit", "th-al", "right") +
-    thSort("avgTarget", "Comb. Target", "th-cb", "right") +
-    thSort("targetPriceUsd", "Target Price ($ / €)", "th-cb", "right") +
-    thSort("combHits", "Comb. Hit", "th-cb", "right") +
-    thSort("avgDropPct", "Avg Drop", "th-cb", "right") +
-    thSort("worstDropPct", "Max Drop", "th-cb", "right") +
-    '<th style="text-align:left">Comentariu Pattern</th>' +
-  '</tr>';
+  const byId = {};
+  SCR_COL_DEFS.forEach(c => { byId[c.id] = c; });
+
+  const ordered = [];
+  const seen = new Set();
+  savedIds.forEach(id => {
+    if(byId[id] && !seen.has(id)){
+      ordered.push(byId[id]);
+      seen.add(id);
+    }
+  });
+  defaultIds.forEach(id => {
+    if(!seen.has(id)){
+      ordered.push(byId[id]);
+      seen.add(id);
+    }
+  });
+  return ordered;
+}
+
+function saveScreenerColOrder(ids){
+  try{ localStorage.setItem(SCR_COLS_LS_KEY, JSON.stringify(ids)); }catch(e){}
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
+}
+
+let draggedScrColId = null;
+
+function onScrColDragStart(e, colId){
+  draggedScrColId = colId;
+  if(e.dataTransfer){
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", colId);
+  }
+  if(e.currentTarget) e.currentTarget.style.opacity = "0.45";
+}
+
+function onScrColDragEnd(e){
+  if(e.currentTarget) e.currentTarget.style.opacity = "1";
+  document.querySelectorAll("#scrTHead th, #scrFavTHead th").forEach(th => {
+    th.style.boxShadow = "";
+  });
+}
+
+function onScrColDragOver(e){
+  e.preventDefault();
+  if(e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  const th = e.currentTarget;
+  if(!th) return;
+  const rect = th.getBoundingClientRect();
+  const isRightHalf = (e.clientX - rect.left) > (rect.width / 2);
+  document.querySelectorAll("#scrTHead th, #scrFavTHead th").forEach(el => {
+    el.style.boxShadow = "";
+  });
+  th.style.boxShadow = isRightHalf ? "inset -3px 0 0 #009bb0" : "inset 3px 0 0 #009bb0";
+}
+
+function onScrColDrop(e, targetColId){
+  e.preventDefault();
+  const srcId = draggedScrColId || (e.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
+  draggedScrColId = null;
+  document.querySelectorAll("#scrTHead th, #scrFavTHead th").forEach(el => {
+    el.style.boxShadow = "";
+  });
+  if(!srcId || srcId === targetColId) return;
+
+  const cols = getOrderedScreenerCols().map(c => c.id);
+  const fromIdx = cols.indexOf(srcId);
+  const toIdx = cols.indexOf(targetColId);
+  if(fromIdx === -1 || toIdx === -1) return;
+
+  const rect = e.currentTarget.getBoundingClientRect();
+  const insertAfter = (e.clientX - rect.left) > (rect.width / 2);
+
+  cols.splice(fromIdx, 1);
+  let newToIdx = cols.indexOf(targetColId);
+  if(insertAfter) newToIdx += 1;
+  cols.splice(newToIdx, 0, srcId);
+
+  saveScreenerColOrder(cols);
+  renderScreenerTable();
+}
+
+function getScreenerTableHeaderHtml(isFavTable, cols){
+  const orderedCols = cols || getOrderedScreenerCols();
+  return '<tr>' + orderedCols.map(c => {
+    const arrow = (!isFavTable && c.sortCol && st.scrSortCol === c.sortCol) ? (st.scrSortAsc ? " ▲" : " ▼") : "";
+    const clickAttr = (!isFavTable && c.sortCol) ? (' onclick="sortScreener(\'' + c.sortCol + '\')"') : "";
+    const tip = (!isFavTable && c.sortCol) ? "Click pentru sortare • Trage pentru a muta coloana" : "Trage pentru a muta coloana";
+    return '<th class="' + (c.thCls || "") + '" draggable="true" ' +
+      'ondragstart="onScrColDragStart(event,\'' + c.id + '\')" ' +
+      'ondragend="onScrColDragEnd(event)" ' +
+      'ondragover="onScrColDragOver(event)" ' +
+      'ondrop="onScrColDrop(event,\'' + c.id + '\')" ' +
+      clickAttr + ' title="' + tip + '" ' +
+      'style="text-align:' + (c.align || "right") + ';cursor:grab;user-select:none">' +
+      c.label + arrow +
+    '</th>';
+  }).join("") + '</tr>';
+}
+
+function buildScreenerRowContext(r, isFavTable, favKeySet){
+  const qRet = r.quantRet !== undefined ? r.quantRet : (r.avgRet || 0);
+  const combRet = r.avgTarget !== undefined ? r.avgTarget : (((r.avgRet || 0) + qRet) / 2);
+  const qHitVal = r.qHitRate !== undefined ? r.qHitRate : (r.winPct || 0);
+  const qHits = r.qHitHits !== undefined ? r.qHitHits : Math.round((qHitVal / 100) * Math.max(0, (r.cnt || 1) - 1));
+  const pKey = typeof buildFavPatternKey === "function" ? buildFavPatternKey(r.sym, r.sDoy, r.eDoy, r.cycle) : "";
+  const isFav = !isFavTable && favKeySet && favKeySet.has(pKey);
+  const patNote = (typeof getNoteForPattern === "function" ? getNoteForPattern(r.sym, r.sDoy, r.eDoy, r.cycle) : "") || "";
+
+  return {
+    isFavTable,
+    isFav,
+    starColor: isFav ? "#f59e0b" : "#cbd5e1",
+    starChar: isFav ? "★" : "☆",
+    retCls: (r.avgRet || 0) >= 0 ? "pos" : "neg",
+    annCls: (r.annRet || 0) >= 0 ? "pos" : "neg",
+    qRet,
+    qCls: qRet >= 0 ? "pos" : "neg",
+    combRet,
+    combCls: combRet >= 0 ? "pos" : "neg",
+    mVal: r.months !== undefined ? r.months : ((r.days || 1) / 30.4375),
+    rOddsVal: r.rOdds !== undefined ? r.rOdds : (r.winPct || 0),
+    sxHitVal: r.sxHitRate !== undefined ? r.sxHitRate : (r.winPct || 0),
+    qHitVal,
+    qHits,
+    combHits: r.combHits !== undefined ? r.combHits : qHits,
+    qTot: r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, (r.cnt || 1) - 1),
+    noteVal: patNote,
+    cmtVal: (r.comment !== undefined && r.comment !== "") ? r.comment : patNote,
+    escSym: String(r.sym || "").replace(/'/g, "\\'"),
+    escCyc: String(r.cycle || "all").replace(/'/g, "\\'")
+  };
 }
 
 function renderScreenerTable(){
@@ -211,7 +378,8 @@ function renderScreenerTable(){
   const pageLbl = document.getElementById("scrPageLbl");
   if(!tbody) return;
 
-  if(thead) thead.innerHTML = getScreenerTableHeaderHtml(false);
+  const cols = getOrderedScreenerCols();
+  if(thead) thead.innerHTML = getScreenerTableHeaderHtml(false, cols);
 
   const selVal = parseInt(document.getElementById("scrPageSize")?.value || "", 10);
   const stVal = parseInt(st.scrPerPage || "", 10);
@@ -244,65 +412,13 @@ function renderScreenerTable(){
   const favKeySet = new Set(favList.map(f => buildFavPatternKey(f.sym, f.sDoy, f.eDoy, f.cycle)));
 
   tbody.innerHTML = slice.map(r => {
-    const retCls = (r.avgRet || 0) >= 0 ? "pos" : "neg";
-    const annCls = (r.annRet || 0) >= 0 ? "pos" : "neg";
-    const qRet = r.quantRet !== undefined ? r.quantRet : (r.avgRet || 0);
-    const qCls = qRet >= 0 ? "pos" : "neg";
-    const combRet = r.avgTarget !== undefined ? r.avgTarget : (((r.avgRet || 0) + qRet) / 2);
-    const combCls = combRet >= 0 ? "pos" : "neg";
-
-    const mVal = r.months !== undefined ? r.months : ((r.days || 1) / 30.4375);
-    const rOddsVal = r.rOdds !== undefined ? r.rOdds : (r.winPct || 0);
-    const sxHitVal = r.sxHitRate !== undefined ? r.sxHitRate : (r.winPct || 0);
-    const qHitVal = r.qHitRate !== undefined ? r.qHitRate : (r.winPct || 0);
-    const qHits = r.qHitHits !== undefined ? r.qHitHits : Math.round((qHitVal / 100) * Math.max(0, (r.cnt || 1) - 1));
-    const combHits = r.combHits !== undefined ? r.combHits : qHits;
-    const qTot = r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, (r.cnt || 1) - 1);
-
-    const pKey = buildFavPatternKey(r.sym, r.sDoy, r.eDoy, r.cycle);
-    const isFav = favKeySet.has(pKey);
-    const starColor = isFav ? "#f59e0b" : "#cbd5e1";
-    const starChar = isFav ? "★" : "☆";
-    const noteVal = (typeof getNoteForPattern === "function" ? getNoteForPattern(r.sym, r.sDoy, r.eDoy, r.cycle) : "") || "";
-    const escSym = String(r.sym || "").replace(/'/g, "\\'");
-    const escCyc = String(r.cycle || "all").replace(/'/g, "\\'");
-
-    return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
-      '<td style="text-align:center;padding:4px 6px" onclick="event.stopPropagation()">' +
-        '<div style="display:inline-flex;align-items:center;gap:4px">' +
-          '<button type="button" onclick="toggleScreenerFavorite(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" title="' + (isFav ? "Elimină pattern-ul din Favorite" : "Adaugă pattern-ul în Favorite") + '" style="background:none;border:none;font-size:16px;line-height:1;cursor:pointer;color:' + starColor + '">' + starChar + '</button>' +
-          '<button type="button" onclick="addPatternToPortfolioFromScreener(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" title="Cumpără în Portfolio" style="background:#009bb0;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:10.5px;font-weight:700;cursor:pointer">+ Buy</button>' +
-        '</div>' +
-      '</td>' +
-      '<td style="text-align:left"><b style="color:#009bb0">' + r.sym + '</b></td>' +
-      '<td style="text-align:left;max-width:170px;overflow:hidden;text-overflow:ellipsis">' + (r.name || r.sym) + '</td>' +
-      '<td style="text-align:right">' + fmtMarketCapB(r.marketCapB) + '</td>' +
-      '<td style="text-align:right">' + r.sStr + '</td>' +
-      '<td style="text-align:right">' + r.eStr + '</td>' +
-      '<td style="text-align:right"><b>' + mVal.toFixed(1) + 'm</b> <span style="color:#94a3b8;font-size:10px">(' + r.days + 'd)</span></td>' +
-      '<td class="td-sx ' + retCls + '"><b>' + fmtPct(r.avgRet || 0) + '</b></td>' +
-      '<td class="td-sx ' + annCls + '">' + fmtPct(r.annRet || 0) + '</td>' +
-      '<td class="td-sx"><b>' + (r.winPct || 0).toFixed(1) + '%</b> (' + (r.wins || 0) + '/' + (r.cnt || 0) + ')</td>' +
-      '<td class="td-sx" style="color:#0e7490;font-weight:700">' + sxHitVal.toFixed(0) + '%</td>' +
-      '<td class="td-al ' + qCls + '"><b>' + fmtPct(qRet) + '</b></td>' +
-      '<td class="td-al" style="color:#4f46e5;font-weight:600">' + (r.volFactor || 1).toFixed(2) + 'x</td>' +
-      '<td class="td-al"><b>' + rOddsVal.toFixed(0) + '%</b></td>' +
-      '<td class="td-al" style="color:#3730a3;font-weight:700">' + qHits + '/' + qTot + ' <span style="font-size:10px;font-weight:500">(' + qHitVal.toFixed(0) + '%)</span></td>' +
-      '<td class="td-cb ' + combCls + '"><b>' + fmtPct(combRet) + '</b></td>' +
-      '<td class="td-cb">' + fmtTargetPricesCell(r) + '</td>' +
-      '<td class="td-cb" style="color:#0f766e;font-weight:700">' + combHits + '/' + qTot + '</td>' +
-      '<td class="td-cb" style="color:#b91c1c;font-weight:600">-' + (r.avgDropPct || 0).toFixed(1) + '%</td>' +
-      '<td class="td-cb" style="color:#991b1b;font-weight:700">-' + (r.worstDropPct || 0).toFixed(1) + '%</td>' +
-      '<td style="text-align:left;min-width:150px" onclick="event.stopPropagation()">' +
-        '<input type="text" value="' + escapeHtmlAttr(noteVal) + '" placeholder="Notă pattern..." ' +
-        'onchange="saveScreenerPatternNote(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\',this.value)" ' +
-        'onkeydown="if(event.key===\'Enter\')this.blur()" ' +
-        'style="width:100%;min-width:130px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:3px;font-size:11px;background:#fff;color:#1e293b">' +
-      '</td>' +
+    const ctx = buildScreenerRowContext(r, false, favKeySet);
+    return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + ctx.escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + ctx.escCyc + '\',' + (r.yrOffset||0) + ')">' +
+      cols.map(c => c.renderCell(r, ctx)).join("") +
     '</tr>';
   }).join("");
 
-  renderFavoritesSection(favList);
+  renderFavoritesSection(favList, cols);
 }
 
 function saveScreenerPatternNote(sym, sDoy, eDoy, cycle, val){
@@ -330,75 +446,27 @@ function addPatternToPortfolioFromScreener(sym, sDoy, eDoy, cycle){
   }
 }
 
-function renderFavoritesSection(favList){
+function renderFavoritesSection(favList, cols){
   const thead = document.getElementById("scrFavTHead");
   const tbody = document.getElementById("scrFavTBody");
   const cntLbl = document.getElementById("scrFavCountLbl");
   if(!tbody) return;
 
-  if(thead) thead.innerHTML = getScreenerTableHeaderHtml(true);
+  const orderedCols = cols || getOrderedScreenerCols();
+  if(thead) thead.innerHTML = getScreenerTableHeaderHtml(true, orderedCols);
 
   const list = Array.isArray(favList) ? favList : (typeof getScreenerFavorites === "function" ? getScreenerFavorites() : []);
   if(cntLbl) cntLbl.textContent = "⭐ Lista Favorite (" + list.length + ")";
 
   if(!list.length){
-    tbody.innerHTML = '<tr><td colspan="21" style="text-align:center;padding:14px;color:#94a3b8">Niciun pattern salvat în Favorite încă.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="' + orderedCols.length + '" style="text-align:center;padding:14px;color:#94a3b8">Niciun pattern salvat în Favorite încă.</td></tr>';
     return;
   }
 
   tbody.innerHTML = list.map(r => {
-    const retCls = (r.avgRet || 0) >= 0 ? "pos" : "neg";
-    const annCls = (r.annRet || 0) >= 0 ? "pos" : "neg";
-    const qRet = r.quantRet !== undefined ? r.quantRet : (r.avgRet || 0);
-    const qCls = qRet >= 0 ? "pos" : "neg";
-    const combRet = r.avgTarget !== undefined ? r.avgTarget : (((r.avgRet || 0) + qRet) / 2);
-    const combCls = combRet >= 0 ? "pos" : "neg";
-
-    const mVal = r.months !== undefined ? r.months : ((r.days || 1) / 30.4375);
-    const rOddsVal = r.rOdds !== undefined ? r.rOdds : (r.winPct || 0);
-    const sxHitVal = r.sxHitRate !== undefined ? r.sxHitRate : (r.winPct || 0);
-    const qHitVal = r.qHitRate !== undefined ? r.qHitRate : (r.winPct || 0);
-    const qHits = r.qHitHits !== undefined ? r.qHitHits : Math.round((qHitVal / 100) * Math.max(0, (r.cnt || 1) - 1));
-    const combHits = r.combHits !== undefined ? r.combHits : qHits;
-    const qTot = r.qHitTotal !== undefined ? r.qHitTotal : Math.max(0, (r.cnt || 1) - 1);
-
-    const patNote = (typeof getNoteForPattern === "function" ? getNoteForPattern(r.sym, r.sDoy, r.eDoy, r.cycle) : "");
-    const cmtVal = (r.comment !== undefined && r.comment !== "") ? r.comment : patNote;
-    const escSym = String(r.sym || "").replace(/'/g, "\\'");
-    const escCyc = String(r.cycle || "all").replace(/'/g, "\\'");
-
-    return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + escCyc + '\',' + (r.yrOffset||0) + ')">' +
-      '<td style="text-align:center;padding:4px 6px" onclick="event.stopPropagation()">' +
-        '<div style="display:inline-flex;align-items:center;gap:4px">' +
-          '<button type="button" onclick="removeFromScreenerFavorites(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" title="Elimină acest pattern din Favorite" style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:3px;padding:2px 6px;font-size:10.5px;font-weight:700;cursor:pointer">✕</button>' +
-          '<button type="button" onclick="addPatternToPortfolioFromScreener(\'' + escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" title="Cumpără în Portfolio" style="background:#009bb0;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:10.5px;font-weight:700;cursor:pointer">+ Buy</button>' +
-        '</div>' +
-      '</td>' +
-      '<td style="text-align:left"><b style="color:#009bb0">' + r.sym + '</b></td>' +
-      '<td style="text-align:left;max-width:170px;overflow:hidden;text-overflow:ellipsis">' + (r.name || r.sym) + '</td>' +
-      '<td style="text-align:right">' + fmtMarketCapB(r.marketCapB) + '</td>' +
-      '<td style="text-align:right">' + r.sStr + '</td>' +
-      '<td style="text-align:right">' + r.eStr + '</td>' +
-      '<td style="text-align:right"><b>' + mVal.toFixed(1) + 'm</b> <span style="color:#94a3b8;font-size:10px">(' + r.days + 'd)</span></td>' +
-      '<td class="td-sx ' + retCls + '"><b>' + fmtPct(r.avgRet || 0) + '</b></td>' +
-      '<td class="td-sx ' + annCls + '">' + fmtPct(r.annRet || 0) + '</td>' +
-      '<td class="td-sx"><b>' + (r.winPct || 0).toFixed(1) + '%</b> (' + (r.wins || 0) + '/' + (r.cnt || 0) + ')</td>' +
-      '<td class="td-sx" style="color:#0e7490;font-weight:700">' + sxHitVal.toFixed(0) + '%</td>' +
-      '<td class="td-al ' + qCls + '"><b>' + fmtPct(qRet) + '</b></td>' +
-      '<td class="td-al" style="color:#4f46e5;font-weight:600">' + (r.volFactor || 1).toFixed(2) + 'x</td>' +
-      '<td class="td-al"><b>' + rOddsVal.toFixed(0) + '%</b></td>' +
-      '<td class="td-al" style="color:#3730a3;font-weight:700">' + qHits + '/' + qTot + ' <span style="font-size:10px;font-weight:500">(' + qHitVal.toFixed(0) + '%)</span></td>' +
-      '<td class="td-cb ' + combCls + '"><b>' + fmtPct(combRet) + '</b></td>' +
-      '<td class="td-cb">' + fmtTargetPricesCell(r) + '</td>' +
-      '<td class="td-cb" style="color:#0f766e;font-weight:700">' + combHits + '/' + qTot + '</td>' +
-      '<td class="td-cb" style="color:#b91c1c;font-weight:600">-' + (r.avgDropPct || 0).toFixed(1) + '%</td>' +
-      '<td class="td-cb" style="color:#991b1b;font-weight:700">-' + (r.worstDropPct || 0).toFixed(1) + '%</td>' +
-      '<td style="text-align:left;min-width:170px" onclick="event.stopPropagation()">' +
-        '<input type="text" value="' + escapeHtmlAttr(cmtVal) + '" placeholder="Comentariu pattern..." ' +
-        'onchange="updateFavoriteComment(\'' + escSym + '\',this.value,' + r.sDoy + ',' + r.eDoy + ',\'' + escCyc + '\')" ' +
-        'onkeydown="if(event.key===\'Enter\')this.blur()" ' +
-        'style="width:100%;min-width:150px;padding:3px 6px;border:1px solid #fcd34d;border-radius:3px;font-size:11px;background:#fffbeb;color:#1e293b">' +
-      '</td>' +
+    const ctx = buildScreenerRowContext(r, true, null);
+    return '<tr class="scr-row" onclick="openChartPatternInNewTab(\'' + ctx.escSym + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + (r.dir || "long") + '\',' + (r.yrsCount || 40) + ',\'' + ctx.escCyc + '\',' + (r.yrOffset||0) + ')">' +
+      orderedCols.map(c => c.renderCell(r, ctx)).join("") +
     '</tr>';
   }).join("");
 }
