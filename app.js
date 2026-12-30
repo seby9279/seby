@@ -8,12 +8,17 @@ async function ensureAllDatabasesLoaded(){
 async function ensureDbForSymbolIfNeeded(sym){
   if(!sym) return;
   if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-  if(typeof window.ensureEuDbLoaded === "function"){
+  const isEu = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
+  if(isEu && typeof window.ensureEuDbLoaded === "function"){
     await window.ensureEuDbLoaded();
     if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
   }
   if(typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+  }
+  if(!isEu && typeof window.ensureEuDbLoaded === "function"){
+    await window.ensureEuDbLoaded();
     if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   }
 }
@@ -72,12 +77,10 @@ async function startSeasonaxRouter(){
   } else {
     try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
     if(typeof switchView === "function") switchView("screener");
-    await ensureAllDatabasesLoaded();
-    if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
-    if(typeof runScreener === "function") runScreener(true);
+    if(typeof runScreener === "function") runScreener(false);
   }
 
   setTimeout(() => {
     if(typeof populateGlobalSearchDatalist === "function") populateGlobalSearchDatalist();
-  }, 400);
+  }, 500);
 }
