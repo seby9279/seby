@@ -158,6 +158,7 @@ function drawMain(sxArr, alArr, viewAnchor){
   }
 
   svg.onmousedown=e=>{
+    if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
     const { mxP, doy } = clientXToDoy(e.clientX);
     st.drag=true;
     st.dragMoved=false;
@@ -180,7 +181,13 @@ function drawMain(sxArr, alArr, viewAnchor){
   };
 
   svg.onmousemove=e=>{
+    const locked = (typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked());
     const { k, mxP, doy: hoverDoy } = clientXToDoy(e.clientX);
+    if(locked){
+      svg.style.cursor = "default";
+      showFloatingTip(k, mxP, doyToStr(hoverDoy)+" | SX: "+sxArr[k].toFixed(2)+(show4Y ? (" | 4Y: "+alArr[k].toFixed(2)) : ""), false);
+      return;
+    }
     if(!st.drag && hasSelection){
       const nearEdge = Math.abs(mxP - xOf(kStart)) <= 14 || Math.abs(mxP - xOf(kEnd)) <= 14;
       svg.style.cursor = nearEdge ? "ew-resize" : "crosshair";
@@ -208,6 +215,7 @@ function drawMain(sxArr, alArr, viewAnchor){
   let tAnchorDoy = 0;
 
   svg.ontouchstart=e=>{
+    if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
     if(!e.touches || e.touches.length !== 1) return;
     const { k, mxP, doy } = clientXToDoy(e.touches[0].clientX);
     tActive = true;
@@ -229,6 +237,7 @@ function drawMain(sxArr, alArr, viewAnchor){
   };
 
   svg.ontouchmove=e=>{
+    if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
     if(!tActive || !e.touches || e.touches.length !== 1) return;
     const { k, mxP, doy } = clientXToDoy(e.touches[0].clientX);
     if(Math.abs(mxP - tStartX) > 6) tMoved = true;
@@ -253,6 +262,10 @@ function drawMain(sxArr, alArr, viewAnchor){
   svg.ontouchend=()=>{
     cL.setAttribute("visibility","hidden");
     if(tip) tip.style.display="none";
+    if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()){
+      tActive = false;
+      return;
+    }
     if(!tActive) return;
     tActive = false;
 
