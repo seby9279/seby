@@ -1,9 +1,37 @@
 const SCR_STICKY_LS_KEY = "seasonax_scr_sticky_filters_v1";
 const SCR_STICKY_TS_KEY = "seasonax_scr_sticky_ts_v1";
+const SCR_SESSION_DATE_KEY = "seasonax_scr_session_date_v1";
 const SCR_GH_API = ["https://api", "github", "com"].join(".") + "/repos/";
 const SCR_GH_RAW = ["https://raw", "githubusercontent", "com"].join(".") + "/";
 
 let scrCloudPushTimer = null;
+
+function getTodayIsoDateStr(){
+  const now = new Date();
+  return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+}
+
+function getInitialScreenerDate(){
+  try{
+    const params = new URLSearchParams(window.location.search);
+    const urlDate = params.get("scrDate");
+    if(urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate)){
+      sessionStorage.setItem(SCR_SESSION_DATE_KEY, urlDate);
+      return urlDate;
+    }
+    const navEntries = (typeof performance !== "undefined" && performance.getEntriesByType)
+      ? performance.getEntriesByType("navigation")
+      : [];
+    const navType = (navEntries && navEntries[0] && navEntries[0].type) || "";
+    if(navType === "reload" || navType === "navigate"){
+      sessionStorage.removeItem(SCR_SESSION_DATE_KEY);
+      return getTodayIsoDateStr();
+    }
+    const sessDate = sessionStorage.getItem(SCR_SESSION_DATE_KEY);
+    if(sessDate && /^\d{4}-\d{2}-\d{2}$/.test(sessDate)) return sessDate;
+  }catch(e){}
+  return getTodayIsoDateStr();
+}
 
 function collectScreenerStickyPayload(){
   let colOrder = null;
@@ -167,7 +195,7 @@ async function pullScreenerStickyFromGithub(forceApply){
     ? SAVED_SCREENER_PROFILES
     : null;
 
-  if(cfg && cfg.repo){
+  if(cfg && cfg.repo && forceApply){
     try{
       let decoded = null;
       if(cfg.token){
@@ -213,7 +241,7 @@ async function pullScreenerStickyFromGithub(forceApply){
   try{ localFavLen = (JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []).length; }catch(e){}
   const remoteFavLen = Array.isArray(remoteSticky.favorites) ? remoteSticky.favorites.length : 0;
 
-  if(forceApply || remoteTs !== localTs || (localFavLen === 0 && remoteFavLen > 0)){
+  if(forceApply || remoteTs > localTs || (localFavLen === 0 && remoteFavLen > 0)){
     const prevMarket = document.getElementById("scrMarket")?.value;
     const prevYears = document.getElementById("scrYears")?.value;
     const prevDays = document.getElementById("scrDays")?.value;
@@ -224,8 +252,9 @@ async function pullScreenerStickyFromGithub(forceApply){
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs || Date.now()));
     }catch(e){}
     applyScreenerStickyObject(remoteSticky);
+
     const curDate = document.getElementById("scrStartDate")?.value;
-    if(curDate && !remoteSticky.cycle) syncScreenerCycleWithDate(curDate);
+    if(curDate) syncScreenerCycleWithDate(curDate);
 
     if(typeof renderScreenerTable === "function") renderScreenerTable();
 
@@ -255,7 +284,7 @@ function saveStickyScreenerFilters(immediate){
     } else {
       scrCloudPushTimer = setTimeout(() => {
         pushScreenerStickyToGithub(data);
-      }, 600);
+      }, 900);
     }
   }catch(e){}
 }
@@ -268,7 +297,7 @@ function restoreStickyScreenerFilters(){
       : null;
 
     let chosen = localSaved;
-    if(remoteSaved && (!localSaved || (Number(remoteSaved.updatedAt) || 0) !== (Number(localSaved.updatedAt) || 0))){
+    if(remoteSaved && (!localSaved || (Number(remoteSaved.updatedAt) || 0) > (Number(localSaved.updatedAt) || 0))){
       chosen = remoteSaved;
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSaved));
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteSaved.updatedAt || Date.now()));
@@ -318,7 +347,7 @@ async function onScrCloudSyncClick(){
     pushedOk = await pushScreenerStickyToGithub(payload);
   }
 
-  const pulledOk = await pullScreenerStickyFromGithub(true);
+  await pullScreenerStickyFromGithub(true);
   if(typeof syncProfilesFromGithub === "function"){
     await syncProfilesFromGithub();
   }
@@ -341,7 +370,6 @@ async function onScrCloudSyncClick(){
 
 function setupGithubToken(){
   let cur = getScrGithubCfg() || { repo: "seby9279/seby", token: "" };
-
   const repo = prompt("Introdu Repository-ul GitHub (ex: seby9279/seby):", cur.repo || "seby9279/seby");
   if(!repo) return;
   const token = prompt("Introdu GitHub Token (ghp_...):", cur.token || "");
@@ -351,9 +379,7 @@ function setupGithubToken(){
     repo: repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
     token: token.trim()
   };
-  try{
-    localStorage.setItem("seasonax_4y_gh_cfg_v1", JSON.stringify(cleanCfg));
-  }catch(e){}
+  try{ localStorage.setItem("seasonax_4y_gh_cfg_v1", JSON.stringify(cleanCfg)); }catch(e){}
 
   refreshScrCloudButtonVisual();
   onScrCloudSyncClick();
@@ -363,8 +389,7 @@ function setupGithubToken(){
   const scrEl = document.getElementById("screenerView");
   if(!scrEl) return;
 
-  const now = new Date();
-  const defDate = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  const initDate = getInitialScreenerDate();
 
   scrEl.innerHTML = `
   <div class="scr-banner">
@@ -403,7 +428,7 @@ function setupGithubToken(){
       </div>
       <div class="sf-grp">
         <label>Start date ⓘ</label>
-        <input type="date" id="scrStartDate" value="${defDate}" onchange="onScreenerStartDateChange(this.value)">
+        <input type="date" id="scrStartDate" value="${initDate}" onchange="onScreenerStartDateChange(this.value)">
       </div>
       <div class="sf-grp">
         <label>Start flex. ⓘ</label>
@@ -604,25 +629,17 @@ function setupGithubToken(){
   `;
 
   restoreStickyScreenerFilters();
-  syncScreenerCycleWithDate(defDate);
+  const sdInp = document.getElementById("scrStartDate");
+  if(sdInp) sdInp.value = initDate;
+  syncScreenerCycleWithDate(initDate);
   refreshScrCloudButtonVisual();
 
   window.addEventListener("load", () => {
-    setTimeout(async () => {
-      await pullScreenerStickyFromGithub(false);
-      if(typeof renderScreenerTable === "function") renderScreenerTable();
-    }, 800);
+    setTimeout(() => {
+      pullScreenerStickyFromGithub(false);
+    }, 1500);
   });
 })();
-
-document.addEventListener("visibilitychange", function(){
-  if(document.visibilityState === "visible"){
-    pullScreenerStickyFromGithub(false);
-    if(typeof pullPortfolioFromGithub === "function"){
-      pullPortfolioFromGithub(false);
-    }
-  }
-});
 
 function getElectionCycleForYear(yr){
   const y = Number(yr);
@@ -646,6 +663,9 @@ function syncScreenerCycleWithDate(dateStr){
 }
 
 function onScreenerStartDateChange(dateStr){
+  if(dateStr){
+    try{ sessionStorage.setItem(SCR_SESSION_DATE_KEY, dateStr); }catch(e){}
+  }
   syncScreenerCycleWithDate(dateStr);
   saveStickyScreenerFilters();
   if(typeof runScreener === "function") runScreener();
