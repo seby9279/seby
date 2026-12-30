@@ -229,13 +229,13 @@ function switchView(v){
   try{ localStorage.setItem("seasonax_last_view_v1", v); }catch(e){}
 
   if(v === "portfolio"){
-    try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
+    try{ window.history.replaceState({ view: "portfolio" }, "", window.location.pathname + "?view=portfolio"); }catch(e){}
     if(typeof renderPortfolioView === "function") renderPortfolioView();
     if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
   }
 
   if(v === "screener"){
-    try{ window.history.replaceState({}, "", window.location.pathname); }catch(e){}
+    try{ window.history.replaceState({ view: "screener" }, "", window.location.pathname + "?view=screener"); }catch(e){}
     if(st.scrResults && st.scrResults.length > 0){
       if(typeof renderScreenerTable === "function") renderScreenerTable();
     } else {
@@ -349,7 +349,6 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
   const badge = document.getElementById("statusBadge");
   st.sym = sym;
 
-  // Pozitionare intotdeauna cu 01.01 (01 Jan)
   st.viewStartDoy = 0;
   st.chartOffset = 0;
 
