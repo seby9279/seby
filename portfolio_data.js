@@ -1,8 +1,32 @@
 var DEFAULT_PORTFOLIO_DATA = {
-  "updatedAt": 1798617774881,
+  "updatedAt": 1798617824581,
   "totalCapitalEur": 30000,
   "maxAllocPct": 5,
   "positions": [
+    {
+      "id": "pos_1798617824581_ek4c",
+      "favKey": "PLD_54_131_pre",
+      "sym": "PLD",
+      "name": "Prologis Inc",
+      "sec": "fin",
+      "sDoy": 54,
+      "eDoy": 131,
+      "sStr": "24 Feb",
+      "eStr": "12 May",
+      "days": 77,
+      "cycle": "pre",
+      "yrsCount": 99,
+      "buyDate": "2026-12-30",
+      "entryUsd": 131.64,
+      "entryEur": 121.10879999999999,
+      "targetUsd": 133.88018338445795,
+      "targetEur": 123.16976871370132,
+      "expectedPct": 1.7017497602992586,
+      "allocPct": 5,
+      "investedEur": 1500,
+      "shares": 12.385557449169674,
+      "comment": "gigi duru"
+    },
     {
       "id": "pos_1798617754303_lxnu",
       "favKey": "BALD-B.ST_363_63_mid",
