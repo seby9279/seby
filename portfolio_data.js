@@ -1,8 +1,32 @@
 var DEFAULT_PORTFOLIO_DATA = {
-  "updatedAt": 1798617751854,
+  "updatedAt": 1798617754303,
   "totalCapitalEur": 30000,
   "maxAllocPct": 5,
   "positions": [
+    {
+      "id": "pos_1798617754303_lxnu",
+      "favKey": "BALD-B.ST_363_63_mid",
+      "sym": "BALD-B.ST",
+      "name": "Fastighets AB Balder (Sweden)",
+      "sec": "EU Real Estate",
+      "sDoy": 363,
+      "eDoy": 63,
+      "sStr": "30 Dec",
+      "eStr": "05 Mar",
+      "days": 65,
+      "cycle": "mid",
+      "yrsCount": 99,
+      "buyDate": "2026-12-30",
+      "entryUsd": 58.14,
+      "entryEur": 54.69940728196444,
+      "targetUsd": 62.82657430636206,
+      "targetEur": 59.10864080003957,
+      "expectedPct": 8.060843320196183,
+      "allocPct": 5,
+      "investedEur": 1500,
+      "shares": 27.422600619195045,
+      "comment": ""
+    },
     {
       "id": "pos_1798617751854_e74a",
       "favKey": "HEXA-B.ST_363_83_mid",
