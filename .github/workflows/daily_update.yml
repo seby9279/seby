@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Fetch S&P 500, STOXX Europe 600 & FTSE All-World historical data
+      - name: Fetch S&P 500, STOXX Europe 600, FTSE All-World & Popular Instruments
         run: |
           python - << 'EOF'
           import os, re, json, time, math
@@ -31,6 +31,30 @@ jobs:
           import pandas as pd
 
           os.makedirs("db", exist_ok=True)
+
+          YAHOO_ALIAS = {
+              "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X",
+              "AUD/USD": "AUDUSD=X", "USD/CHF": "USDCHF=X", "USD/CAD": "USDCAD=X",
+              "NZD/USD": "NZDUSD=X", "EUR/AUD": "EURAUD=X", "GBP/JPY": "GBPJPY=X",
+              "EUR/GBP": "EURGBP=X", "XAU/USD": "GC=F", "XAG/USD": "SI=F",
+              "BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD", "XRP/USD": "XRP-USD",
+              "BNB/USD": "BNB-USD", "SOL/USD": "SOL-USD", "DOGE/USD": "DOGE-USD",
+              "ADA/USD": "ADA-USD", "TRX/USD": "TRX-USD", "AVAX/USD": "AVAX-USD",
+              "LINK/USD": "LINK-USD"
+          }
+
+          POPULAR_SYMS = [
+              "EUR/USD","GBP/USD","USD/JPY","AUD/USD","USD/CHF","USD/CAD","NZD/USD","EUR/AUD","GBP/JPY","EUR/GBP",
+              "XAU/USD","XAG/USD","PL=F","HG=F","CL=F","PA=F","NG=F","ZC=F","ZS=F","ZW=F",
+              "BTC/USD","ETH/USD","XRP/USD","BNB/USD","SOL/USD","DOGE/USD","ADA/USD","TRX/USD","AVAX/USD","LINK/USD",
+              "^GSPC","^DJI","^IXIC","^GDAXI","^STOXX50E","^FCHI","^N225","^VIX","DX-Y.NYB"
+          ]
+
+          INTL_SUFFIXES = (
+              ".DE",".PA",".SW",".L",".AS",".MI",".MC",".ST",".CO",".OL",".HE",".BR",
+              ".VI",".LS",".IR",".WA",".PR",".BD",".AT",".TO",".AX",".HK",".T",".KS",
+              ".TW",".NS",".SA",".MX",".JK",".SI",".BK",".JO",".NYB"
+          )
 
           def extract_symbols_from_js(filenames):
               syms = []
@@ -73,17 +97,21 @@ jobs:
               return m_days[m] + (d - 1)
 
           def to_yahoo_ticker(sym):
-              if sym == "EUR/USD":
-                  return "EURUSD=X"
-              if sym == "BTC/USD":
-                  return "BTC-USD"
-              if "." not in sym and "/" not in sym:
+              if sym in YAHOO_ALIAS:
+                  return YAHOO_ALIAS[sym]
+              if sym.endswith("/USD"):
+                  return sym.replace("/USD", "-USD")
+              if "/" in sym:
+                  return sym.replace("/", "") + "=X"
+              if "." in sym and not sym.endswith(INTL_SUFFIXES):
                   return sym.replace(".", "-")
               return sym
 
-          def build_db_file(symbols, out_filename, var_name, include_fx=False):
-              if include_fx and "EUR/USD" not in symbols:
-                  symbols = ["EUR/USD"] + symbols
+          def build_db_file(symbols, out_filename, var_name, include_popular=False):
+              if include_popular:
+                  for p in POPULAR_SYMS:
+                      if p not in symbols:
+                          symbols = [p] + symbols
 
               old_mc = load_existing_mc(out_filename)
               db = {}
@@ -148,7 +176,8 @@ jobs:
 
                   time.sleep(0.5)
 
-              missing_mc = [s for s in db.keys() if s not in ("EUR/USD", "BTC/USD") and db[s]["mc"] <= 0]
+              skip_mc = set(POPULAR_SYMS)
+              missing_mc = [s for s in db.keys() if s not in skip_mc and db[s]["mc"] <= 0]
               print(f"Fetching missing Market Caps for {len(missing_mc)} symbols in {out_filename}...")
               for orig_sym in missing_mc[:250]:
                   try:
@@ -175,9 +204,9 @@ jobs:
           eu_syms = extract_symbols_from_js(["eu600.js"])
           intl_syms = extract_symbols_from_js(["ftse_intl.js"])
 
-          build_db_file(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", include_fx=True)
-          build_db_file(eu_syms, "eu600_db.js", "EU600_PRELOADED_DB", include_fx=False)
-          build_db_file(intl_syms, "intl_db.js", "INTL_PRELOADED_DB", include_fx=False)
+          build_db_file(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", include_popular=True)
+          build_db_file(eu_syms, "eu600_db.js", "EU600_PRELOADED_DB", include_popular=False)
+          build_db_file(intl_syms, "intl_db.js", "INTL_PRELOADED_DB", include_popular=False)
           EOF
 
       - name: Commit and push updated databases
