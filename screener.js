@@ -704,7 +704,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   };
 }
 
-function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 0)); }
+function yieldFrame(ms){ return new Promise(resolve => setTimeout(resolve, ms || 12)); }
 
 function deduplicateScreenerResults(){
   if(!Array.isArray(st.scrResults)) return;
@@ -784,18 +784,24 @@ async function runScreener(forceRescan){
     }catch(e){}
   }
 
-  await ensureRequiredDatabasesForMarket(mkt, minMc);
-
-  hydrateSymbolOnDemand("EUR/USD");
-  st.scrScanning = true;
-  st.scrStopFlag = false;
-  st.scrPage = 1;
-
   const btn = document.getElementById("btnRunScr");
   const progBar = document.getElementById("scrProgBar");
   const progFill = document.getElementById("scrProgFill");
   const badge = document.getElementById("statusBadge");
   const countLbl = document.getElementById("scrCountLbl");
+
+  if(progBar) progBar.style.display = "block";
+  if(progFill) progFill.style.width = "5%";
+  if(countLbl) countLbl.textContent = "⏳ Încarc baza de date...";
+  await yieldFrame(20);
+
+  await ensureRequiredDatabasesForMarket(mkt, minMc);
+  await yieldFrame(20);
+
+  hydrateSymbolOnDemand("EUR/USD");
+  st.scrScanning = true;
+  st.scrStopFlag = false;
+  st.scrPage = 1;
 
   const parts = sdVal.split("-").map(Number);
   const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||30);
@@ -805,14 +811,14 @@ async function runScreener(forceRescan){
   const totalUniv = universe.length;
 
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
-  if(progBar) progBar.style.display = "block";
   if(progFill) progFill.style.width = "10%";
-  if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
-  await yieldFrame();
+  if(countLbl) countLbl.textContent = "⏳ Scanez 0 / " + totalUniv + " companii...";
+  await yieldFrame(20);
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const CHUNK_SIZE = 500;
+  const isMobile = (typeof window !== "undefined" && window.innerWidth <= 768) || /Android|iPhone|iPad/i.test(navigator.userAgent || "");
+  const CHUNK_SIZE = isMobile ? 20 : 120;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
@@ -837,8 +843,10 @@ async function runScreener(forceRescan){
       }
     }
 
-    if(progFill) progFill.style.width = Math.round((end / Math.max(1, totalUniv)) * 100) + "%";
-    await yieldFrame();
+    const pctDone = Math.round((end / Math.max(1, totalUniv)) * 100);
+    if(progFill) progFill.style.width = pctDone + "%";
+    if(countLbl) countLbl.textContent = "⏳ Scanez " + end + " / " + totalUniv + " (" + st.scrResults.length + " găsite)...";
+    await yieldFrame(isMobile ? 16 : 4);
   }
 
   deduplicateScreenerResults();
