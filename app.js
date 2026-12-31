@@ -43,6 +43,10 @@ async function startSeasonaxRouter(){
   if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
   if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
+  if(typeof window.fetchSingleSymbolJson === "function"){
+    window.fetchSingleSymbolJson("EUR/USD").catch(() => {});
+  }
+
   const qp = new URLSearchParams(window.location.search);
   const symParam = qp.get("sym");
   const viewParam = qp.get("view") || (symParam ? "chart" : "screener");
@@ -74,26 +78,23 @@ async function startSeasonaxRouter(){
     await ensureDbForSymbolIfNeeded(symParam);
     if(typeof loadLive === "function") loadLive(symParam, s, e, d, yrs, cyc);
   } else if(viewParam === "portfolio"){
-    try{ localStorage.setItem("seasonax_last_view_v1", "portfolio"); }catch(e){}
     if(typeof switchView === "function") switchView("portfolio");
-    if(typeof renderPortfolioView === "function") renderPortfolioView();
     if(typeof pullPortfolioFromGithub === "function") pullPortfolioFromGithub(true);
     await ensureAllDatabasesLoaded();
     if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof renderPortfolioView === "function") renderPortfolioView();
   } else if(viewParam === "chart"){
-    try{ localStorage.setItem("seasonax_last_view_v1", "chart"); }catch(e){}
     st.chartExamYears = defYrs;
     st.activeChartCycle = defCyc;
     if(typeof switchView === "function") switchView("chart");
     await ensureDbForSymbolIfNeeded("SPY");
+    if(typeof loadLive === "function") loadLive("SPY", undefined, undefined, "long", defYrs, defCyc);
   } else {
-    try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
     if(typeof switchView === "function") switchView("screener");
     if(typeof runScreener === "function") runScreener(false);
   }
 
   setTimeout(() => {
     if(typeof populateGlobalSearchDatalist === "function") populateGlobalSearchDatalist();
-  }, 500);
+  }, 400);
 }
