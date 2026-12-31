@@ -753,10 +753,12 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     };
   }catch(e){
     return null;
+  } finally {
+    if(pack && pack._fastDays) delete pack._fastDays;
   }
 }
 
-function yieldFrame(ms){ return new Promise(resolve => setTimeout(resolve, ms || 12)); }
+function yieldFrame(ms){ return new Promise(resolve => setTimeout(resolve, ms || 4)); }
 
 function deduplicateScreenerResults(){
   if(!Array.isArray(st.scrResults)) return;
@@ -870,40 +872,36 @@ async function runScreener(forceRescan){
     const totalUniv = universe.length;
 
     if(countLbl) countLbl.textContent = "⏳ Scanez 0 / " + totalUniv + " companii...";
-    await yieldFrame(16);
+    await yieldFrame(10);
 
     st.scrResults = [];
     const seenSyms = new Set();
-    const CHUNK_SIZE = 15;
 
-    for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
+    for(let i = 0; i < totalUniv; i++){
       if(st.scrStopFlag) break;
-      const end = Math.min(totalUniv, start + CHUNK_SIZE);
+      const it = universe[i];
+      if(!it || !it.s) continue;
+      const normSym = it.s.trim().toUpperCase();
+      if(seenSyms.has(normSym)) continue;
+      seenSyms.add(normSym);
 
-      for(let i = start; i < end; i++){
-        const it = universe[i];
-        if(!it || !it.s) continue;
-        const normSym = it.s.trim().toUpperCase();
-        if(seenSyms.has(normSym)) continue;
-        seenSyms.add(normSym);
-
-        if(minMc > 1){
-          const mcVal = getSymbolMarketCap(it.s);
-          if(mcVal <= 0 || mcVal < minMc) continue;
-        }
-
-        if(hydrateSymbolOnDemand(it.s) && st.cache[it.s] && st.cache[it.s].byYr){
-          const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift, scanOpts);
-          if(res) st.scrResults.push(res);
-        }
+      if(minMc > 1){
+        const mcVal = getSymbolMarketCap(it.s);
+        if(mcVal <= 0 || mcVal < minMc) continue;
       }
 
-      if(progFill) progFill.style.width = Math.round((end / Math.max(1, totalUniv)) * 100) + "%";
-      if(countLbl) countLbl.textContent = "⏳ Scanez " + end + " / " + totalUniv + " companii (" + st.scrResults.length + " găsite)...";
-      if(end % 150 === 0 && st.scrResults.length > 0 && typeof renderScreenerTable === "function"){
+      if(countLbl) countLbl.textContent = "⏳ Scanez " + (i + 1) + " / " + totalUniv + " (" + it.s + ") • " + st.scrResults.length + " găsite...";
+      if(progFill) progFill.style.width = Math.round(((i + 1) / Math.max(1, totalUniv)) * 100) + "%";
+      await yieldFrame(2);
+
+      if(hydrateSymbolOnDemand(it.s) && st.cache[it.s] && st.cache[it.s].byYr){
+        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift, scanOpts);
+        if(res) st.scrResults.push(res);
+      }
+
+      if((i + 1) % 60 === 0 && st.scrResults.length > 0 && typeof renderScreenerTable === "function"){
         try{ renderScreenerTable(); }catch(e){}
       }
-      await yieldFrame(12);
     }
 
     deduplicateScreenerResults();
