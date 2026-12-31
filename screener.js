@@ -354,7 +354,7 @@ function hydrateSymbolOnDemand(sym){
 function hydratePreloadedDatabases(){
   if(typeof st === "undefined" || !st.cache) return;
   hydrateSymbolOnDemand("EUR/USD");
-  hydrateSymbolOnDemand("SPY");
+  hydrateSymbolOnDemand("^GSPC");
 }
 
 function populateGlobalSearchDatalist(){
@@ -806,7 +806,7 @@ async function runScreener(forceRescan){
   if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
 
   const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
-  const sdVal = sdEl.value || "2026-12-30";
+  const sdVal = sdEl.value || "2026-12-31";
   const daysVal = daysEl.value || "5-30";
   const yrsCount = parseInt(yrsEl.value || "40", 10);
   const cycle = cycEl.value || "mid";
@@ -854,7 +854,7 @@ async function runScreener(forceRescan){
   st.scrPage = 1;
 
   const parts = sdVal.split("-").map(Number);
-  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||30);
+  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||31);
   const [minD, maxD] = daysVal.split("-").map(Number);
 
   const universe = getScreenerUniverse();
