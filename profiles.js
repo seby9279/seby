@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798692571429,
+    "updatedAt": 1798692571428,
     "market": "eu600",
     "years": "99",
     "days": "5-30",
@@ -87,7 +87,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 6,
         "favKey": "UCG.MI_0_23_pre",
-        "comment": "tw bun note 0.6",
+        "comment": "",
         "addedAt": 1798691933232
       },
       {
