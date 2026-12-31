@@ -1,5 +1,7 @@
 const SCR_NOTES_LS_KEY = "seasonax_scr_notes_v1";
 const SCR_FAVS_LS_KEY = "seasonax_scr_favorites_v1";
+const SCR_PROFILES_LS_KEY = "seasonax_scr_custom_profiles_v1";
+const SCR_DEL_PROFILES_LS_KEY = "seasonax_scr_deleted_profiles_v1";
 
 function normSymKey(sym){
   return String(sym || "").trim().toUpperCase();
@@ -138,8 +140,6 @@ function updateFavoriteComment(sym, commentVal, sDoy, eDoy, cycle){
   if(changed) saveScreenerFavorites(list);
 }
 
-const SCR_PROFILES_LS_KEY = "seasonax_scr_custom_profiles_v1";
-
 function getAllScreenerProfilesMap(){
   const merged = {};
   if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object"){
@@ -207,6 +207,11 @@ async function saveCurrentProfile(){
     const localP = JSON.parse(localStorage.getItem(SCR_PROFILES_LS_KEY) || "{}");
     localP[name] = payload;
     localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(localP));
+
+    const delArr = JSON.parse(localStorage.getItem(SCR_DEL_PROFILES_LS_KEY) || "[]");
+    if(Array.isArray(delArr) && delArr.includes(name)){
+      localStorage.setItem(SCR_DEL_PROFILES_LS_KEY, JSON.stringify(delArr.filter(x => x !== name)));
+    }
   }catch(e){}
 
   if(typeof window.SAVED_SCREENER_PROFILES !== "object" || !window.SAVED_SCREENER_PROFILES){
@@ -233,6 +238,12 @@ async function deleteCurrentProfile(){
     const localP = JSON.parse(localStorage.getItem(SCR_PROFILES_LS_KEY) || "{}");
     delete localP[name];
     localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(localP));
+
+    const delArr = JSON.parse(localStorage.getItem(SCR_DEL_PROFILES_LS_KEY) || "[]");
+    if(Array.isArray(delArr) && !delArr.includes(name)){
+      delArr.push(name);
+      localStorage.setItem(SCR_DEL_PROFILES_LS_KEY, JSON.stringify(delArr));
+    }
   }catch(e){}
 
   if(window.SAVED_SCREENER_PROFILES && window.SAVED_SCREENER_PROFILES[name]){
