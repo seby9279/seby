@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798692404355,
+    "updatedAt": 1798692404357,
     "market": "eu600",
     "years": "99",
     "days": "5-30",
@@ -177,7 +177,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 4,
         "cyCnt": 4,
         "favKey": "BX_0_30_pre",
-        "comment": "",
+        "comment": "tw slab note slabe",
         "addedAt": 1798691818828
       }
     ],
