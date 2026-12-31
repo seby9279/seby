@@ -8,32 +8,34 @@ async function ensureAllDatabasesLoaded(){
 }
 
 async function ensureDbForSymbolIfNeeded(sym){
-  if(!sym) return;
-  if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-
-  if(typeof window.fetchSingleSymbolJson === "function"){
-    const gotJson = await window.fetchSingleSymbolJson(sym);
-    if(gotJson) return;
-  }
+  if(!sym) return false;
+  if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return true;
 
   if(typeof window.ensureMegaDbLoaded === "function"){
     await window.ensureMegaDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return true;
   }
 
   const isEu = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
   if(isEu){
     if(typeof window.ensureEuDbLoaded === "function") await window.ensureEuDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return true;
   } else {
     if(typeof window.ensureSp500DbLoaded === "function") await window.ensureSp500DbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return true;
   }
 
   if(typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return true;
   }
+
+  if(typeof window.fetchSingleSymbolJson === "function"){
+    const gotJson = await window.fetchSingleSymbolJson(sym);
+    if(gotJson) return true;
+  }
+
+  return false;
 }
 
 async function startSeasonaxRouter(){
@@ -86,7 +88,7 @@ async function startSeasonaxRouter(){
     st.chartExamYears = defYrs;
     st.activeChartCycle = defCyc;
     if(typeof switchView === "function") switchView("chart");
-    await ensureDbForSymbolIfNeeded("SPY");
+    await ensureDbForSymbolIfNeeded("^GSPC");
   } else {
     try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
     if(typeof switchView === "function") switchView("screener");
