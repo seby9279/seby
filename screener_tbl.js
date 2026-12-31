@@ -27,74 +27,74 @@ function fmtMarketCapB(mc){
 
 const SCR_COL_DEFS = [
   { id: "sym", label: "Symbol", sortKey: "sym", align: "left", thCls: "",
-    renderCell: (r, ctx) => `<td style="text-align:left"><a class="sym-lnk" href="${ctx.chartUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${r.sym}</a></td>` },
+    renderCell: (r, ctx) => '<td style="text-align:left"><a class="sym-lnk" href="' + ctx.chartUrl + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' + r.sym + '</a></td>' },
   { id: "name", label: "Company", sortKey: "name", align: "left", thCls: "",
-    renderCell: (r) => `<td style="text-align:left">${r.name}</td>` },
+    renderCell: (r) => '<td style="text-align:left">' + r.name + '</td>' },
   { id: "marketCapB", label: "Mkt Cap", sortKey: "marketCapB", align: "right", thCls: "",
-    renderCell: (r) => `<td style="color:#475569;font-weight:600">${fmtMarketCapB(r.marketCapB)}</td>` },
+    renderCell: (r) => '<td style="color:#475569;font-weight:600">' + fmtMarketCapB(r.marketCapB) + '</td>' },
   { id: "sDoy", label: "Start", sortKey: "sDoy", align: "right", thCls: "",
-    renderCell: (r) => `<td>${r.sStr}</td>` },
+    renderCell: (r) => '<td>' + r.sStr + '</td>' },
   { id: "eDoy", label: "End", sortKey: "eDoy", align: "right", thCls: "",
-    renderCell: (r) => `<td>${r.eStr}</td>` },
+    renderCell: (r) => '<td>' + r.eStr + '</td>' },
   { id: "days", label: "Period", sortKey: "days", align: "right", thCls: "",
-    renderCell: (r) => `<td>${r.days}d (${r.months.toFixed(1)}m)</td>` },
+    renderCell: (r) => '<td>' + r.days + 'd (' + r.months.toFixed(1) + 'm)</td>' },
   { id: "avgRet", label: "Avg Ret (SX)", sortKey: "avgRet", align: "right", thCls: "th-sx",
-    renderCell: (r) => `<td class="td-sx ${r.avgRet>=0?"pos":"neg"}"><b>${fmtPct(r.avgRet)}</b></td>` },
+    renderCell: (r) => '<td class="td-sx ' + (r.avgRet >= 0 ? "pos" : "neg") + '"><b>' + fmtPct(r.avgRet) + '</b></td>' },
   { id: "annRet", label: "Ann. Ret", sortKey: "annRet", align: "right", thCls: "th-sx",
-    renderCell: (r) => `<td class="td-sx ${r.annRet>=0?"pos":"neg"}">${fmtPct(r.annRet)}</td>` },
+    renderCell: (r) => '<td class="td-sx ' + (r.annRet >= 0 ? "pos" : "neg") + '">' + fmtPct(r.annRet) + '</td>' },
   { id: "winPct", label: "Win %", sortKey: "winPct", align: "right", thCls: "th-sx",
-    renderCell: (r) => `<td class="td-sx"><b>${r.winPct.toFixed(1)}%</b> (${r.wins}/${r.cnt})</td>` },
+    renderCell: (r) => '<td class="td-sx"><b>' + r.winPct.toFixed(1) + '%</b> (' + r.wins + '/' + r.cnt + ')</td>' },
   { id: "sxHitRate", label: "SX Hit", sortKey: "sxHitRate", align: "right", thCls: "th-sx",
-    renderCell: (r) => `<td class="td-sx" style="color:#0e7490;font-weight:700">${(r.sxHitRate||0).toFixed(0)}% (${r.sxHitHits||0}/${r.qHitTotal||0})</td>` },
+    renderCell: (r) => '<td class="td-sx" style="color:#0e7490;font-weight:700">' + (r.sxHitRate || 0).toFixed(0) + '% (' + (r.sxHitHits || 0) + '/' + (r.qHitTotal || 0) + ')</td>' },
   { id: "quantRet", label: "4Y Target", sortKey: "quantRet", align: "right", thCls: "th-al",
-    renderCell: (r) => `<td class="td-al ${r.quantRet>=0?"pos":"neg"}"><b>${fmtPct(r.quantRet)}</b></td>` },
+    renderCell: (r) => '<td class="td-al ' + (r.quantRet >= 0 ? "pos" : "neg") + '"><b>' + fmtPct(r.quantRet) + '</b></td>' },
   { id: "volFactor", label: "Vol.F", sortKey: "volFactor", align: "right", thCls: "th-al",
-    renderCell: (r) => `<td class="td-al" style="color:#4f46e5;font-weight:600">${(r.volFactor||1).toFixed(2)}x</td>` },
+    renderCell: (r) => '<td class="td-al" style="color:#4f46e5;font-weight:600">' + (r.volFactor || 1).toFixed(2) + 'x</td>' },
   { id: "rOdds", label: "Real Odds", sortKey: "rOdds", align: "right", thCls: "th-al",
-    renderCell: (r) => `<td class="td-al"><b>${(r.rOdds||0).toFixed(0)}%</b> (${r.cyWins||0}/${r.cyCnt||0})</td>` },
+    renderCell: (r) => '<td class="td-al"><b>' + (r.rOdds || 0).toFixed(0) + '%</b> (' + (r.cyWins || 0) + '/' + (r.cyCnt || 0) + ')</td>' },
   { id: "qHitRate", label: "4Y Hit", sortKey: "qHitRate", align: "right", thCls: "th-al",
-    renderCell: (r) => `<td class="td-al" style="color:#3730a3;font-weight:700">${(r.qHitRate||0).toFixed(0)}% (${r.qHitHits||0}/${r.qHitTotal||0})</td>` },
+    renderCell: (r) => '<td class="td-al" style="color:#3730a3;font-weight:700">' + (r.qHitRate || 0).toFixed(0) + '% (' + (r.qHitHits || 0) + '/' + (r.qHitTotal || 0) + ')</td>' },
   { id: "avgTarget", label: "Comb. Target", sortKey: "avgTarget", align: "right", thCls: "th-cb",
-    renderCell: (r) => `<td class="td-cb ${r.avgTarget>=0?"pos":"neg"}"><b>${fmtPct(r.avgTarget)}</b></td>` },
+    renderCell: (r) => '<td class="td-cb ' + (r.avgTarget >= 0 ? "pos" : "neg") + '"><b>' + fmtPct(r.avgTarget) + '</b></td>' },
   { id: "targetPriceUsd", label: "Target Price ($ / €)", sortKey: "targetPriceUsd", align: "right", thCls: "th-cb",
-    renderCell: (r) => `<td class="td-cb" style="color:#0f766e;font-weight:700">${fmtTargetPriceDual(r.targetPriceUsd, r.targetPriceEur)}</td>` },
+    renderCell: (r) => '<td class="td-cb" style="color:#0f766e;font-weight:700">' + fmtTargetPriceDual(r.targetPriceUsd, r.targetPriceEur) + '</td>' },
   { id: "combHits", label: "Comb. Hit", sortKey: "combHits", align: "right", thCls: "th-cb",
-    renderCell: (r) => `<td class="td-cb" style="color:#0f766e;font-weight:700">${r.qHitTotal>0?Math.round(((r.combHits||0)/r.qHitTotal)*100):0}% (${r.combHits||0}/${r.qHitTotal||0})</td>` },
+    renderCell: (r) => '<td class="td-cb" style="color:#0f766e;font-weight:700">' + (r.qHitTotal > 0 ? Math.round(((r.combHits || 0) / r.qHitTotal) * 100) : 0) + '% (' + (r.combHits || 0) + '/' + (r.qHitTotal || 0) + ')</td>' },
   { id: "avgDropPct", label: "Avg Drop", sortKey: "avgDropPct", align: "right", thCls: "",
-    renderCell: (r) => `<td class="neg">-${(r.avgDropPct||0).toFixed(1)}%</td>` },
+    renderCell: (r) => '<td class="neg">-' + (r.avgDropPct || 0).toFixed(1) + '%</td>' },
   { id: "worstDropPct", label: "Max Drop", sortKey: "worstDropPct", align: "right", thCls: "",
-    renderCell: (r) => `<td class="neg" style="font-weight:700">-${(r.worstDropPct||0).toFixed(1)}%</td>` },
+    renderCell: (r) => '<td class="neg" style="font-weight:700">-' + (r.worstDropPct || 0).toFixed(1) + '%</td>' },
   { id: "favBuy", label: "Fav / Buy", sortKey: "", align: "center", thCls: "",
     renderCell: (r, ctx) => {
       const symEsc = r.sym.replace(/'/g, "\\'");
       const cycEsc = String(r.cycle || "all").replace(/'/g, "\\'");
       if(ctx.isFavTable){
-        return `<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">` +
-          `<button class="btn teal-solid" style="padding:2px 7px;font-size:10.5px;margin-right:3px" onclick="buyFromScreenerFavorite('${symEsc}',${r.sDoy},${r.eDoy},'${cycEsc}')">+ Buy</button>` +
-          `<button class="btn" style="padding:2px 6px;font-size:10.5px;color:#e0483e" onclick="removeFromScreenerFavorites('${symEsc}',${r.sDoy},${r.eDoy},'${cycEsc}')" title="Șterge din Favorite">✕</button>` +
-        `</td>`;
+        return '<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">' +
+          '<button class="btn teal-solid" style="padding:2px 7px;font-size:10.5px;margin-right:3px" onclick="buyFromScreenerFavorite(\'' + symEsc + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + cycEsc + '\')">+ Buy</button>' +
+          '<button class="btn" style="padding:2px 6px;font-size:10.5px;color:#e0483e" onclick="removeFromScreenerFavorites(\'' + symEsc + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + cycEsc + '\')" title="Șterge din Favorite">✕</button>' +
+        '</td>';
       }
       const starCls = ctx.isFav ? "background:#fef3c7;color:#92400e;border-color:#fcd34d;font-weight:800" : "background:#fff;color:#b45309;border-color:#fde68a";
       const starTxt = ctx.isFav ? "★" : "☆";
-      return `<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">` +
-        `<button class="btn" style="padding:2px 6px;font-size:11px;margin-right:3px;${starCls}" onclick="toggleScreenerFavorite('${symEsc}',${r.sDoy},${r.eDoy},'${cycEsc}')" title="Adaugă / Scoate din Favorite">${starTxt}</button>` +
-        `<button class="btn teal-solid" style="padding:2px 7px;font-size:10.5px" onclick="addFromScreenerToPortfolio('${symEsc}',${r.sDoy},${r.eDoy},'${cycEsc}')">+ Buy</button>` +
-      `</td>`;
+      return '<td style="text-align:center;white-space:nowrap" onclick="event.stopPropagation()">' +
+        '<button class="btn" style="padding:2px 6px;font-size:11px;margin-right:3px;' + starCls + '" onclick="toggleScreenerFavorite(\'' + symEsc + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + cycEsc + '\')" title="Adaugă / Scoate din Favorite">' + starTxt + '</button>' +
+        '<button class="btn teal-solid" style="padding:2px 7px;font-size:10.5px" onclick="addFromScreenerToPortfolio(\'' + symEsc + '\',' + r.sDoy + ',' + r.eDoy + ',\'' + cycEsc + '\')">+ Buy</button>' +
+      '</td>';
     } },
   { id: "comment", label: "Comentariu Pattern", sortKey: "", align: "left", thCls: "",
-    renderCell: (r, ctx) => {
+    renderCell: (r) => {
       const symEsc = r.sym.replace(/'/g, "\\'");
       const cycEsc = String(r.cycle || "all").replace(/'/g, "\\'");
       const noteVal = (r.comment !== undefined && r.comment !== null && String(r.comment).trim() !== "")
         ? String(r.comment)
         : (typeof getNoteForPattern === "function" ? getNoteForPattern(r.sym, r.sDoy, r.eDoy, r.cycle) : "");
       const safeVal = noteVal.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      return `<td style="text-align:left;min-width:170px;padding:3px 6px" onclick="event.stopPropagation()">` +
-        `<input type="text" value="${safeVal}" placeholder="Scrie comentariu..." ` +
-        `style="width:100%;min-width:160px;border:1px solid #e2e8f0;border-radius:4px;padding:3px 6px;font-size:11.5px;background:#fcfcfd;color:#0f172a;outline:none" ` +
-        `onblur="updateFavoriteComment('${symEsc}',this.value,${r.sDoy},${r.eDoy},'${cycEsc}')" ` +
-        `onkeydown="if(event.key==='Enter'){this.blur();}">` +
-      `</td>`;
+      return '<td style="text-align:left;min-width:170px;padding:3px 6px" onclick="event.stopPropagation()">' +
+        '<input type="text" value="' + safeVal + '" placeholder="Scrie comentariu..." ' +
+        'style="width:100%;min-width:160px;border:1px solid #e2e8f0;border-radius:4px;padding:3px 6px;font-size:11.5px;background:#fcfcfd;color:#0f172a;outline:none" ' +
+        'onblur="updateFavoriteComment(\'' + symEsc + '\',this.value,' + r.sDoy + ',' + r.eDoy + ',\'' + cycEsc + '\')" ' +
+        'onkeydown="if(event.key===\'Enter\'){this.blur();}">' +
+      '</td>';
     } }
 ];
 
