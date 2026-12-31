@@ -2,7 +2,7 @@ name: Daily Yahoo Finance DB Update
 
 on:
   schedule:
-    - cron: '30 7 * * *'
+    - cron: '0 1 * * *'
   workflow_dispatch:
 
 permissions:
