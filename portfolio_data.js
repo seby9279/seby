@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798697369219,
+  "updatedAt": 1798697371427,
   "open": [
     {
       "id": "pos_1798697356163_516",
@@ -25,27 +25,6 @@ var SAVED_PORTFOLIO_DATA = {
       "sDoy": 0,
       "eDoy": 50,
       "cycle": "pre",
-      "yrsCount": 99
-    },
-    {
-      "id": "pos_1798619309196_455",
-      "sym": "MRK.DE",
-      "name": "Merck KGaA (Germany)",
-      "dir": "long",
-      "investedEur": 1500,
-      "entryDate": "2026-12-30",
-      "endDate": "2027-02-15",
-      "entryPriceEur": 143.934,
-      "entryPriceUsd": 156.45,
-      "targetPriceEur": 152.3268,
-      "targetPriceUsd": 165.5726,
-      "targetPct": 5.83,
-      "worstDropPct": 20.23,
-      "hitPct": 83,
-      "comment": "",
-      "sDoy": 363,
-      "eDoy": 45,
-      "cycle": "mid",
       "yrsCount": 99
     },
     {
