@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798692459600,
+    "updatedAt": 1798692459599,
     "market": "eu600",
     "years": "99",
     "days": "5-30",
@@ -132,7 +132,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 5,
         "favKey": "TDG_0_30_pre",
-        "comment": "2 din 2",
+        "comment": "",
         "addedAt": 1798691853607
       },
       {
