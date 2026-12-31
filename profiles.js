@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798714573414,
+    "updatedAt": 1798714577242,
     "market": "sp_eu",
     "years": "40",
     "days": "5-30",
@@ -173,7 +173,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 7,
         "favKey": "RHM.DE_0_50_pre",
-        "comment": "",
+        "comment": "yxcyxcyxxxxxxxxxxx",
         "addedAt": 1798697332104
       },
       {
@@ -369,7 +369,9 @@ var SAVED_SCREENER_PROFILES = {
       "NXPI|2|59|pre": "nu sta prea bine la grafic si puncte",
       "NXPI|2|59": "nu sta prea bine la grafic si puncte",
       "RHM.DE|0|134|pre": "xcyxcyxc",
-      "RHM.DE|0|134": "xcyxcyxc"
+      "RHM.DE|0|134": "xcyxcyxc",
+      "RHM.DE|0|50|pre": "yxcyxcyxxxxxxxxxxx",
+      "RHM.DE|0|50": "yxcyxcyxxxxxxxxxxx"
     }
   }
 };
