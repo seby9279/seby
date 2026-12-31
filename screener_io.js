@@ -147,7 +147,6 @@ function getScreenerFavorites(){
 
   return localArr || [];
 }
-
 function saveScreenerFavorites(list){
   const cleanList = Array.isArray(list) ? list : [];
   try{
