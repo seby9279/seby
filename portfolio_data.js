@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798714579144,
+  "updatedAt": 1798714581036,
   "open": [
     {
       "id": "pos_1798697633995_273",
@@ -91,7 +91,7 @@ var SAVED_PORTFOLIO_DATA = {
       "targetPct": 7.58,
       "worstDropPct": 11.11,
       "hitPct": 100,
-      "comment": "",
+      "comment": "aaaaaaaaaaaaa",
       "sDoy": 363,
       "eDoy": 80,
       "cycle": "mid",
