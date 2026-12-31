@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798697367103,
+  "updatedAt": 1798697369219,
   "open": [
     {
       "id": "pos_1798697356163_516",
@@ -26,27 +26,6 @@ var SAVED_PORTFOLIO_DATA = {
       "eDoy": 50,
       "cycle": "pre",
       "yrsCount": 99
-    },
-    {
-      "id": "pos_1798626194958_109",
-      "sym": "LEN",
-      "name": "Lennar Corp",
-      "dir": "long",
-      "investedEur": 3000,
-      "entryDate": "2026-12-30",
-      "endDate": "2027-01-29",
-      "entryPriceEur": 59.5446,
-      "entryPriceUsd": 63.29,
-      "targetPriceEur": 63.8635,
-      "targetPriceUsd": 67.8805,
-      "targetPct": 7.25,
-      "worstDropPct": 8.21,
-      "hitPct": 100,
-      "comment": "",
-      "sDoy": 363,
-      "eDoy": 28,
-      "cycle": "mid",
-      "yrsCount": 40
     },
     {
       "id": "pos_1798619309196_455",
