@@ -235,7 +235,7 @@ function getSp500CleanList(){
   for(let i = 0; i < base.length; i++){
     if(!seen.has(base[i].s)){ seen.add(base[i].s); merged.push(base[i]); }
   }
-  for(let i = 0; i < intlAll.length && merged.length < 505; i++){
+  for(let i = 0; i < intlAll.length && merged.length < 510; i++){
     const x = intlAll[i];
     const isUs = (x.sec && x.sec.startsWith("US")) || (!x.s.includes(".") && !x.s.includes("/"));
     if(isUs && !seen.has(x.s)){ seen.add(x.s); merged.push(x); }
@@ -275,14 +275,14 @@ function parseRawDbEntry(sym, entry){
     }
     if(pts.length) byYr[yr] = pts;
   }
-  const meta = Object.assign({ exchange: "Global", currency: "USD" }, entry.m || {});
+  const meta = Object.assign({ exchange: "Global", currency: isEuroNativeSymbol(sym) ? "EUR" : "USD" }, entry.m || {});
   return { byYr, m: meta, meta, mc: Number(entry.mc) || 0, exch: meta.exchange || "Global", ts: entry.ts || Date.now() };
 }
 
 function hydrateSymbolOnDemand(sym){
   if(typeof st === "undefined" || !st.cache) return false;
   if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0){
-    if(!st.cache[sym].m) st.cache[sym].m = { exchange: st.cache[sym].exch || "Global", currency: "USD" };
+    if(!st.cache[sym].m) st.cache[sym].m = { exchange: st.cache[sym].exch || "Global", currency: isEuroNativeSymbol(sym) ? "EUR" : "USD" };
     return true;
   }
 
@@ -359,10 +359,37 @@ function getLatestCloseFromPack(pack){
 
 function getUsdToEurRate(){
   hydrateSymbolOnDemand("EUR/USD");
-  if(typeof getChartUsdToEurRate === "function") return getChartUsdToEurRate();
   const eurPack = st.cache && st.cache["EUR/USD"];
   const eurUsd = getLatestCloseFromPack(eurPack);
   return (eurUsd > 0.5 && eurUsd < 2.5) ? (1 / eurUsd) : 0.92;
+}
+
+function computeDualCurrencyPrices(sym, rawLastPrice, avgTargetPct, usdToEurRate){
+  if(!rawLastPrice || rawLastPrice <= 0){
+    return { lastUsd: 0, lastEur: 0, targetUsd: 0, targetEur: 0 };
+  }
+  const rate = (usdToEurRate > 0.3 && usdToEurRate < 2.5) ? usdToEurRate : 0.92;
+  const eurToUsd = 1 / rate;
+  const mult = Math.max(0, 1 + (avgTargetPct || 0) / 100);
+
+  if(isEuroNativeSymbol(sym)){
+    const lastEur = rawLastPrice;
+    const lastUsd = lastEur * eurToUsd;
+    return {
+      lastUsd,
+      lastEur,
+      targetUsd: lastUsd * mult,
+      targetEur: lastEur * mult
+    };
+  }
+  const lastUsd = rawLastPrice;
+  const lastEur = lastUsd * rate;
+  return {
+    lastUsd,
+    lastEur,
+    targetUsd: lastUsd * mult,
+    targetEur: lastEur * mult
+  };
 }
 
 function getScreenerUniverse(){
@@ -389,12 +416,12 @@ function getScreenerUniverse(){
     [...allSp, ...intlAll, ...euAll].forEach(it => { if(it && it.s && !seen.has(it.s)){ resultList.push(it); seen.add(it.s); } });
   } else {
     let list = [...allSp];
-    if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0,50).includes(x.s));
+    if(mkt === "top50") list = list.filter(x => PRIORITY_SYMS.slice(0, 50).includes(x.s));
     else if(mkt === "tech") list = list.filter(x => x.sec === "Information Technology" || x.sec === "tech");
-    else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials" || x.sec === "fin");
+    else if(mkt === "fin")  list = list.filter(x => x.sec === "Financials" || x.sec === "fin" || x.sec === "Real Estate");
     else if(mkt === "hc")   list = list.filter(x => x.sec === "Health Care" || x.sec === "hc");
     else if(mkt === "cons") list = list.filter(x => (x.sec && x.sec.includes("Consumer")) || x.sec === "cons");
-    else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy" || x.sec === "ind");
+    else if(mkt === "ind")  list = list.filter(x => x.sec === "Industrials" || x.sec === "Energy" || x.sec === "Materials" || x.sec === "Utilities" || x.sec === "ind");
     resultList = [...list];
   }
 
@@ -604,24 +631,28 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle){
   return sliceYrs;
 }
 
-function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, maxShift){
+function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, maxShift, scanOpts){
   if(!pack || !pack.byYr) return null;
   if(!pack._sortedYrs){
-    pack._sortedYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
+    pack._sortedYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a, b) => a - b);
   }
   const allAvailYrs = pack._sortedYrs;
   if(allAvailYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
   const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 0;
-  const maxMissAllowed = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
-  const recMode = document.getElementById("scrAcRec")?.value || "auto";
-  const volMode = document.getElementById("scrAcVol")?.value || "on";
+  const opts = scanOpts || {
+    maxMissAllowed: parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10),
+    recMode: document.getElementById("scrAcRec")?.value || "auto",
+    volMode: document.getElementById("scrAcVol")?.value || "on",
+    usdToEur: getUsdToEurRate()
+  };
 
   const sliceYrs = getSelectedYearsWindow(allAvailYrs, yrsCount, cycle);
   if(sliceYrs.length < 2) return null;
 
   let best = null;
+  const enforceMissCap = !isNaN(opts.maxMissAllowed) && opts.maxMissAllowed < 900;
 
   for(let shift = -shiftRange; shift <= shiftRange; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
@@ -655,11 +686,11 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
 
       if(best && score <= best.score) continue;
 
-      if(!isNaN(maxMissAllowed) && maxMissAllowed < 900){
+      if(enforceMissCap){
         const candTrades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, "long", 0);
         if(candTrades.length < 2) continue;
-        const candAlpha = calcAlphaMetricsFromTrades(candTrades, recMode, volMode, maxMissAllowed);
-        if(candAlpha.combMisses > maxMissAllowed) continue;
+        const candAlpha = calcAlphaMetricsFromTrades(candTrades, opts.recMode, opts.volMode, opts.maxMissAllowed);
+        if(candAlpha.combMisses > opts.maxMissAllowed) continue;
         best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, sliceYrs, preTrades: candTrades, preAlpha: candAlpha };
       } else {
         best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, sliceYrs, preTrades: null, preAlpha: null };
@@ -671,26 +702,26 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   const bestTrades = best.preTrades || extractExactTrades(pack, best.sliceYrs, best.sDoy, best.eDoy, "long", 0);
   if(bestTrades.length < 2) return null;
 
-  const alpha = best.preAlpha || calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
+  const alpha = best.preAlpha || calcAlphaMetricsFromTrades(bestTrades, opts.recMode, opts.volMode);
 
-  const exactAvgRet = bestTrades.reduce((a, b) => a + b.pct, 0) / bestTrades.length;
-  const exactWins = bestTrades.filter(t => t.pct > 0).length;
-  const exactWinPct = (exactWins / bestTrades.length) * 100;
-
-  let worstDropPct = 0, sumDropPct = 0;
+  let sumPct = 0, exactWins = 0, worstDropPct = 0, sumDropPct = 0;
   for(let i = 0; i < bestTrades.length; i++){
-    const dAbs = Math.abs(Math.min(0, bestTrades[i].drop || 0));
+    const t = bestTrades[i];
+    sumPct += t.pct;
+    if(t.pct > 0) exactWins++;
+    const dAbs = Math.abs(Math.min(0, t.drop || 0));
     if(dAbs > worstDropPct) worstDropPct = dAbs;
     sumDropPct += dAbs;
   }
-  const avgDropPct = bestTrades.length > 0 ? (sumDropPct / bestTrades.length) : 0;
+  const exactAvgRet = sumPct / bestTrades.length;
+  const exactWinPct = (exactWins / bestTrades.length) * 100;
+  const avgDropPct = sumDropPct / bestTrades.length;
   const wLen = ((best.eDoy - best.sDoy + 365) % 365) + 1;
   const annRet = (Math.pow(Math.max(0.01, 1 + exactAvgRet / 100), 365 / Math.max(1, wLen)) - 1) * 100;
   const avgTarget = (exactAvgRet + alpha.quantRet) / 2;
 
-  const lastPriceUsd = getLatestCloseFromPack(pack);
-  const rate = getUsdToEurRate();
-  const targetUsd = lastPriceUsd > 0 ? Math.max(0, lastPriceUsd * (1 + avgTarget / 100)) : 0;
+  const rawLastPrice = getLatestCloseFromPack(pack);
+  const prices = computeDualCurrencyPrices(item.s, rawLastPrice, avgTarget, opts.usdToEur);
 
   return {
     sym: item.s, name: item.n || item.s, sec: item.sec || "", marketCapB: getSymbolMarketCap(item.s),
@@ -698,7 +729,8 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
     days: best.dur, months: best.dur / 30.4375, avgRet: exactAvgRet, annRet, winPct: exactWinPct, wins: exactWins,
     cnt: bestTrades.length, dir: "long", yrsCount, cycle, yrOffset: 0, refDate: refDateStr || "",
     quantRet: alpha.quantRet, avgTarget, worstDropPct, avgDropPct,
-    targetPriceUsd: targetUsd, targetPriceEur: targetUsd * rate, lastPriceUsd, lastPriceEur: lastPriceUsd * rate,
+    targetPriceUsd: prices.targetUsd, targetPriceEur: prices.targetEur,
+    lastPriceUsd: prices.lastUsd, lastPriceEur: prices.lastEur,
     volFactor: alpha.volFactor, rOdds: alpha.rOdds, sxHitRate: alpha.sxHitRate, sxHitHits: alpha.sxHitHits, qHitRate: alpha.qHitRate,
     qHitHits: alpha.qHitHits, combHits: alpha.combHits, combMisses: alpha.combMisses, qHitTotal: alpha.hitTotal, cyWins: alpha.cyWins, cyCnt: alpha.cyCnt
   };
@@ -761,7 +793,7 @@ async function runScreener(forceRescan){
   if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
 
   const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
-  const sdVal = sdEl.value || "2026-12-30";
+  const sdVal = sdEl.value || "2026-12-31";
   const daysVal = daysEl.value || "5-30";
   const yrsCount = parseInt(yrsEl.value || "40", 10);
   const cycle = cycEl.value || "mid";
@@ -787,6 +819,9 @@ async function runScreener(forceRescan){
   await ensureRequiredDatabasesForMarket(mkt, minMc);
 
   hydrateSymbolOnDemand("EUR/USD");
+  const usdToEur = getUsdToEurRate();
+  const scanOpts = { maxMissAllowed: maxMiss, recMode, volMode, usdToEur };
+
   st.scrScanning = true;
   st.scrStopFlag = false;
   st.scrPage = 1;
@@ -798,7 +833,7 @@ async function runScreener(forceRescan){
   const countLbl = document.getElementById("scrCountLbl");
 
   const parts = sdVal.split("-").map(Number);
-  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||30);
+  const baseSDoy = dateToDoy(parts[0] || 2026, parts[1] || 12, parts[2] || 31);
   const [minD, maxD] = daysVal.split("-").map(Number);
 
   const universe = getScreenerUniverse();
@@ -812,7 +847,7 @@ async function runScreener(forceRescan){
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const CHUNK_SIZE = 500;
+  const CHUNK_SIZE = 350;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
@@ -832,7 +867,7 @@ async function runScreener(forceRescan){
 
       hydrateSymbolOnDemand(it.s);
       if(hasAnyCache(it.s)){
-        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift);
+        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift, scanOpts);
         if(res) st.scrResults.push(res);
       }
     }
