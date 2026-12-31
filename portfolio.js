@@ -262,14 +262,18 @@ function getLivePriceEurForSym(sym){
 }
 
 function computePositionMaxDropPct(pos){
-  const savedDrop = Number(pos.worstDropPct || pos.maxDropPct || 0);
-  if(savedDrop > 0) return savedDrop;
+  if(pos.worstDropPct !== undefined && pos.worstDropPct !== null && !isNaN(Number(pos.worstDropPct))){
+    return Math.max(0, Number(pos.worstDropPct));
+  }
+  if(pos.maxDropPct !== undefined && pos.maxDropPct !== null && !isNaN(Number(pos.maxDropPct))){
+    return Math.max(0, Number(pos.maxDropPct));
+  }
 
   const sym = pos.sym;
-  if(!sym) return 10;
+  if(!sym) return 0;
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   const pack = (typeof st !== "undefined" && st.cache) ? st.cache[sym] : null;
-  if(!pack || !pack.byYr) return 10;
+  if(!pack || !pack.byYr) return 0;
 
   const sDoy = Number(pos.sDoy || 0);
   const eDoy = Number(pos.eDoy || 0);
@@ -320,7 +324,7 @@ function computePositionMaxDropPct(pos){
       }
     }
   }
-  return worstDrop > 0.1 ? worstDrop : 10;
+  return Math.max(0, worstDrop);
 }
 
 function resolveCommentForPatternBuy(sym, sDoy, eDoy, cycle, explicitComment){
@@ -357,7 +361,9 @@ function addPatternObjectToPortfolio(item){
   const eDoy = Number(item.eDoy || 0);
   const cycle = String(item.cycle || "all");
   const comment = resolveCommentForPatternBuy(item.sym, sDoy, eDoy, cycle, item.comment);
-  const worstDrop = Number(item.worstDropPct) || computePositionMaxDropPct({ sym: item.sym, sDoy, eDoy, cycle, yrsCount: item.yrsCount || 99 });
+  const worstDrop = (item.worstDropPct !== undefined && item.worstDropPct !== null)
+    ? Math.max(0, Number(item.worstDropPct))
+    : computePositionMaxDropPct({ sym: item.sym, sDoy, eDoy, cycle, yrsCount: item.yrsCount || 99 });
 
   if(ps.open.some(p => p.sym === item.sym && Number(p.sDoy) === sDoy && Number(p.eDoy) === eDoy) && !confirm(item.sym + " (" + doyToStr(sDoy) + " – " + doyToStr(eDoy) + ") este deja în portofoliu. Adaugi încă o tranșă?")) return;
 
@@ -435,6 +441,162 @@ function quickAddCurrentChartToPortfolio(){
   patObj.comment = resolveCommentForPatternBuy(st.sym, sDoy, eDoy, cycle, inpComment);
   addPatternObjectToPortfolio(patObj);
 }
+
+function updatePortfolioSettings(){
+  const ps = getPortfolioState();
+  const b = parseFloat(document.getElementById("pfBudgetInp")?.value || "30000");
+  const s = parseInt(document.getElementById("pfSlotsInp")?.value || "20", 10);
+  const tf = parseFloat(document.getElementById("pfTaxFreeInp")?.value || "2000");
+  if(b > 0) ps.budgetEur = b;
+  if(s >= 1 && s <= 100) ps.maxSlots = s;
+  if(tf >= 0) ps.taxFreeEur = tf;
+  if(document.getElementById("pfAutoCloseChk")) ps.autoClose = !!document.getElementById("pfAutoCloseChk").checked;
+  if(document.getElementById("pfNtfyInp")) ps.ntfyTopic = document.getElementById("pfNtfyInp").value.trim();
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function addManualPortfolioPos(){
+  const sym = (document.getElementById("pfNewSym")?.value || "").trim().toUpperCase();
+  if(!sym){ alert("Introdu simbolul (ex: AAPL, NVDA)"); return; }
+  const ps = getPortfolioState();
+  const defAmt = Math.round((ps.budgetEur / Math.max(1, ps.maxSlots)) * 100) / 100;
+  const amt = parseFloat(document.getElementById("pfNewAmt")?.value || String(defAmt)) || defAmt;
+  const entryP = parseFloat(document.getElementById("pfNewEntryP")?.value || "0") || getLivePriceEurForSym(sym);
+  const tpP = parseFloat(document.getElementById("pfNewTpP")?.value || "0");
+  const endDt = document.getElementById("pfNewEndDt")?.value || new Date(Date.now() + 45*86400000).toISOString().slice(0,10);
+  const rate = typeof getUsdToEurRate === "function" ? getUsdToEurRate() : 0.92;
+  const eurToUsd = rate > 0 ? (1 / rate) : 1.087;
+
+  ps.open.unshift({
+    id: "pos_" + Date.now(), sym, name: sym, dir: "long", investedEur: amt,
+    entryDate: new Date().toISOString().slice(0, 10), endDate: endDt,
+    entryPriceEur: entryP, entryPriceUsd: Number((entryP * eurToUsd).toFixed(4)),
+    targetPriceEur: tpP, targetPriceUsd: Number((tpP * eurToUsd).toFixed(4)),
+    targetPct: entryP > 0 && tpP > 0 ? (((tpP - entryP) / entryP) * 100) : 0,
+    hitPct: 0, comment: ""
+  });
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function syncExcelCommentColumnWidth(tableSelector){
+  const tbl = document.querySelector(tableSelector);
+  if(!tbl) return;
+  const cells = tbl.querySelectorAll(".pf-cmt-cell");
+  let maxPx = 150;
+  cells.forEach(cell => {
+    const txt = cell.querySelector(".pf-cmt-inp")?.value || "";
+    const estPx = Math.max(150, txt.length * 7.6 + 26);
+    if(estPx > maxPx) maxPx = estPx;
+  });
+  cells.forEach(cell => { cell.style.minWidth = maxPx + "px"; cell.style.width = maxPx + "px"; });
+}
+
+function onPortfolioCommentInput(inp, tableSelector){ if(inp) syncExcelCommentColumnWidth(tableSelector); }
+
+function savePortfolioComment(posId, kind, rawVal){
+  const ps = getPortfolioState();
+  const item = (kind === "closed" ? ps.closed : ps.open).find(p => p.id === posId);
+  if(!item || (item.comment || "") === String(rawVal || "")) return;
+  const clean = String(rawVal || "");
+  item.comment = clean;
+  savePortfolioState(ps);
+  if(typeof saveNoteForPattern === "function") saveNoteForPattern(item.sym, item.sDoy, item.eDoy, item.cycle || "all", clean);
+  if(typeof updateFavoriteComment === "function") updateFavoriteComment(item.sym, clean, item.sDoy, item.eDoy, item.cycle || "all");
+  if(typeof renderScreenerTable === "function") renderScreenerTable();
+}
+
+function recalcTargetFromEntry(pos, newEntryEur){
+  const rate = typeof getUsdToEurRate === "function" ? getUsdToEurRate() : 0.92;
+  const eurToUsd = rate > 0 ? (1 / rate) : 1.087;
+  const oldEntry = Number(pos.entryPriceEur) || 0, oldTp = Number(pos.targetPriceEur) || 0;
+  let pct = Number(pos.targetPct) || ((oldEntry > 0 && oldTp > 0) ? (((oldTp - oldEntry) / oldEntry) * 100) : 0);
+
+  pos.entryPriceEur = Number(newEntryEur.toFixed(4));
+  pos.entryPriceUsd = Number((newEntryEur * eurToUsd).toFixed(4));
+  pos.targetPct = Number(pct.toFixed(4));
+  const newTpEur = newEntryEur * (1 + pct / 100);
+  pos.targetPriceEur = Number(newTpEur.toFixed(4));
+  pos.targetPriceUsd = Number((newTpEur * eurToUsd).toFixed(4));
+}
+
+function editOpenEntryPriceOnly(posId){
+  const ps = getPortfolioState();
+  const pos = ps.open.find(p => p.id === posId);
+  if(!pos) return;
+  const pctInfo = pos.targetPct ? " (Target TP: " + (pos.targetPct >= 0 ? "+" : "") + Number(pos.targetPct).toFixed(2) + "%)" : "";
+  const entryStr = prompt("Preț real de cumpărare în EUR pentru " + pos.sym + pctInfo + "\nTarget TP (€ și $) se va recalcula automat:", pos.entryPriceEur > 0 ? pos.entryPriceEur.toFixed(2) : "");
+  if(entryStr === null) return;
+  const newEntry = parseFloat(entryStr.replace(",", "."));
+  if(isNaN(newEntry) || newEntry <= 0){ alert("Preț invalid."); return; }
+  recalcTargetFromEntry(pos, newEntry);
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function editClosedPosition(posId){
+  const ps = getPortfolioState();
+  const c = ps.closed.find(p => p.id === posId);
+  if(!c) return;
+  const entryStr = prompt("Preț real de intrare în EUR (" + c.sym + "):", String(c.entryPriceEur));
+  if(entryStr === null) return;
+  const exitStr = prompt("Preț real de vânzare în EUR (" + c.sym + "):", String(c.exitPriceEur));
+  if(exitStr === null) return;
+  const newEntry = parseFloat(entryStr.replace(",", ".")), newExit = parseFloat(exitStr.replace(",", "."));
+  if(!isNaN(newEntry) && newEntry > 0) c.entryPriceEur = newEntry;
+  if(!isNaN(newExit) && newExit > 0) c.exitPriceEur = newExit;
+  c.retPct = c.entryPriceEur > 0 ? (((c.exitPriceEur - c.entryPriceEur) / c.entryPriceEur) * 100) : 0;
+  c.pnlEur = c.investedEur * (c.retPct / 100);
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function closePortfolioPosition(posId){
+  const ps = getPortfolioState();
+  const idx = ps.open.findIndex(p => p.id === posId);
+  if(idx === -1) return;
+  const pos = ps.open[idx];
+  const liveEur = getLivePriceEurForSym(pos.sym) || pos.entryPriceEur || 0;
+  const exitStr = prompt("Preț real de vânzare în EUR pentru " + pos.sym + " (Intrare: " + pos.entryPriceEur.toFixed(2) + " € • Target: " + pos.targetPriceEur.toFixed(2) + " €):", liveEur > 0 ? liveEur.toFixed(2) : "");
+  if(exitStr === null) return;
+  const exitPriceEur = parseFloat(exitStr.replace(",", "."));
+  if(isNaN(exitPriceEur) || exitPriceEur <= 0){ alert("Preț invalid."); return; }
+  const reason = prompt("Motiv închidere:", exitPriceEur >= pos.targetPriceEur ? "TP atins" : "End date") || "Manual";
+  const retPct = pos.entryPriceEur > 0 ? (((exitPriceEur - pos.entryPriceEur) / pos.entryPriceEur) * 100) : 0;
+  ps.closed.unshift({ ...pos, exitDate: new Date().toISOString().slice(0, 10), exitPriceEur, retPct, pnlEur: pos.investedEur * (retPct / 100), reason });
+  ps.open.splice(idx, 1);
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function deleteOpenPosition(posId){
+  if(!confirm("Ștergi această poziție din listă?")) return;
+  const ps = getPortfolioState();
+  ps.open = ps.open.filter(p => p.id !== posId);
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function deleteClosedPosition(posId){
+  const ps = getPortfolioState();
+  ps.closed = ps.closed.filter(p => p.id !== posId);
+  savePortfolioState(ps);
+  renderPortfolioView();
+}
+
+function expPortfolioCSV(){
+  const ps = getPortfolioState();
+  const rows = [
+    ["Status","Symbol","Invested EUR","Entry Date","End/Exit Date","Entry EUR","Target/Exit EUR","P&L %","P&L EUR","Note","Comentarii"].join(","),
+    ...ps.open.map(p => ["OPEN", p.sym, p.investedEur.toFixed(2), p.entryDate, p.endDate, p.entryPriceEur.toFixed(2), p.targetPriceEur.toFixed(2), p.targetPct.toFixed(2)+"%", "", "Activ", '"' + (p.comment||"").replace(/"/g,'""') + '"'].join(",")),
+    ...ps.closed.map(c => ["CLOSED", c.sym, c.investedEur.toFixed(2), c.entryDate, c.exitDate, c.entryPriceEur.toFixed(2), c.exitPriceEur.toFixed(2), c.retPct.toFixed(2)+"%", c.pnlEur.toFixed(2), '"' + c.reason + '"', '"' + (c.comment||"").replace(/"/g,'""') + '"'].join(","))
+  ];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
+  a.download = "seasonax_portfolio_30k.csv";
+  a.click();
+}
 function buildWindowAndDaysBarHtml(p, compactMob){
   const sStr = (p.sDoy !== undefined && typeof doyToStr === "function") ? doyToStr(p.sDoy) : (p.entryDate || "");
   const eStr = (p.eDoy !== undefined && typeof doyToStr === "function") ? doyToStr(p.eDoy) : (p.endDate || "");
@@ -483,10 +645,13 @@ function buildPnlRiskBarHtml(p, compactMob){
     barBg = "linear-gradient(90deg, #34d399, #009bb0)";
     subTxt = fillPct + "% din Target (+" + tgt.toFixed(1) + "%)";
   } else {
-    const maxDrop = Math.max(0.5, Number(p.maxDropPct) || 10);
-    fillPct = Math.min(100, Math.round((Math.abs(pct) / maxDrop) * 100));
+    const rawDrop = Math.max(0, Number(p.maxDropPct) || 0);
+    const scaleDrop = Math.max(1.0, rawDrop);
+    fillPct = Math.min(100, Math.round((Math.abs(pct) / scaleDrop) * 100));
     barBg = "linear-gradient(90deg, #fde047 0%, #f97316 45%, #dc2626 100%)";
-    subTxt = fillPct + "% din Max Drop (-" + maxDrop.toFixed(1) + "%)";
+    subTxt = rawDrop > 0
+      ? (fillPct + "% din Max Drop (-" + rawDrop.toFixed(1) + "%)")
+      : ("Fără drawdown istoric (0.0%)");
   }
 
   return '<div style="min-width:' + (compactMob ? "125px" : "148px") + ';text-align:right">' +
