@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798714581040,
+    "updatedAt": 1798714583783,
     "market": "sp_eu",
     "years": "40",
     "days": "5-30",
@@ -375,7 +375,9 @@ var SAVED_SCREENER_PROFILES = {
       "HEXA-B.ST|363|83|mid": "wwwwwwwwwww",
       "HEXA-B.ST|363|83": "wwwwwwwwwww",
       "MAERSK-B.CO|363|80|mid": "aaaaaaaaaaaaa",
-      "MAERSK-B.CO|363|80": "aaaaaaaaaaaaa"
+      "MAERSK-B.CO|363|80": "aaaaaaaaaaaaa",
+      "ENEL.MI|220|248|pre": "aaaaaaaaaaaaaccccccccccccc",
+      "ENEL.MI|220|248": "aaaaaaaaaaaaaccccccccccccc"
     }
   }
 };
