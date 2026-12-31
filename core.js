@@ -270,7 +270,7 @@ function parseYahooJson(rawTxt){
   return {byYr, meta:{exchange:"Global", currency:"USD"}, ts:Date.now()};
 }
 
-async function fetchWithTimeout(url, ms=5500){
+async function fetchWithTimeout(url, ms=6500){
   const ctrl = new AbortController();
   const id = setTimeout(()=>ctrl.abort(), ms);
   try{
@@ -288,16 +288,28 @@ async function fetchFromFreeWeb(sym){
   const ySym = toYahooTicker(sym);
   const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
   const p2 = Math.floor(Date.now() / 1000);
-  const host = ["query1", "finance", "yahoo", "com"].join(".");
-  const yahooUrl = "https://" + host + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
-  const pCors = "https://" + ["corsproxy", "io"].join(".") + "/?";
-  const pAll  = "https://" + ["api", "allorigins", "win"].join(".") + "/raw?url=";
+  const h1 = ["query1", "finance", "yahoo", "com"].join(".");
+  const h2 = ["query2", "finance", "yahoo", "com"].join(".");
+  const yUrl1 = "https://" + h1 + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
+  const yUrl2 = "https://" + h2 + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
+
+  const endpoints = [
+    "https://" + ["corsproxy", "io"].join(".") + "/?" + encodeURIComponent(yUrl1),
+    "https://" + ["api", "allorigins", "win"].join(".") + "/raw?url=" + encodeURIComponent(yUrl1),
+    "https://" + ["api", "codetabs", "com"].join(".") + "/v1/proxy?quest=" + encodeURIComponent(yUrl2),
+    "https://" + ["thingproxy", "freeboard", "io"].join(".") + "/fetch/" + yUrl2
+  ];
 
   try{
-    return await Promise.any([
-      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
-    ]);
+    return await Promise.any(
+      endpoints.map(u =>
+        fetchWithTimeout(u, 6500).then(t => {
+          const p = parseYahooJson(t);
+          if(!p) throw new Error("empty");
+          return p;
+        })
+      )
+    );
   }catch(e){
     return null;
   }
@@ -306,6 +318,11 @@ async function fetchFromFreeWeb(sym){
 async function fetchSymbolSeries(sym, forceRefresh=false){
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+
+  if(!forceRefresh && typeof window.fetchSingleSymbolJson === "function"){
+    const gotJson = await window.fetchSingleSymbolJson(sym);
+    if(gotJson && hasAnyCache(sym)) return st.cache[sym];
+  }
 
   if(typeof ensureDbForSymbolIfNeeded === "function"){
     await ensureDbForSymbolIfNeeded(sym);
