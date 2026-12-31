@@ -786,6 +786,10 @@ async function runScreener(forceRescan){
     st.scrScanning = false;
   }
 
+  if(typeof renderFavoritesSection === "function"){
+    try{ renderFavoritesSection(); }catch(e){}
+  }
+
   const sdEl = document.getElementById("scrStartDate");
   const daysEl = document.getElementById("scrDays");
   const yrsEl = document.getElementById("scrYears");
@@ -828,7 +832,8 @@ async function runScreener(forceRescan){
 
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
   if(progBar) progBar.style.display = "block";
-  if(progFill) progFill.style.width = "10%";
+  if(progFill) progFill.style.width = "5%";
+  if(countLbl) countLbl.textContent = "⏳ Încarc baza de date...";
 
   try{
     await ensureRequiredDatabasesForMarket(mkt, minMc);
@@ -844,12 +849,12 @@ async function runScreener(forceRescan){
     const universe = getScreenerUniverse();
     const totalUniv = universe.length;
 
-    if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
+    if(countLbl) countLbl.textContent = "⏳ Scanez 0 / " + totalUniv + " companii...";
     await yieldFrame();
 
     st.scrResults = [];
     const seenSyms = new Set();
-    const CHUNK_SIZE = 350;
+    const CHUNK_SIZE = 35;
 
     for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
       if(st.scrStopFlag) break;
@@ -875,6 +880,7 @@ async function runScreener(forceRescan){
       }
 
       if(progFill) progFill.style.width = Math.round((end / Math.max(1, totalUniv)) * 100) + "%";
+      if(countLbl) countLbl.textContent = "⏳ Scanez " + end + " / " + totalUniv + " companii...";
       await yieldFrame();
     }
 
