@@ -88,6 +88,9 @@ function refreshBadgeWithActionStatus(){
     const nextHtml = baseTxt + " " + statusStr;
     if(badge.innerHTML !== nextHtml){
       badge.innerHTML = nextHtml;
+      badge.style.cursor = "pointer";
+      badge.title = "Click pentru a re-verifica acum statusul GitHub Actions";
+      badge.onclick = function(){ checkAndEnsureDbWorkflowUpdate(true); };
     }
   }
 }
@@ -141,10 +144,12 @@ async function triggerDbWorkflowDispatch(baseApi, workflowIdOrFile, token){
 
 async function checkAndEnsureDbWorkflowUpdate(forceCheck){
   const { repo, token } = getGhRepoAndToken();
-  if(!forceCheck){
+  const cached = getCachedDbActionStatusStr();
+  const hadErrorCached = cached && cached.includes("eșuat");
+
+  if(!forceCheck && !hadErrorCached){
     try{
       const nextTs = Number(localStorage.getItem(DB_ACTION_NEXT_CHECK_KEY) || "0");
-      const cached = getCachedDbActionStatusStr();
       if(cached && nextTs > Date.now()){
         refreshBadgeWithActionStatus();
         scheduleNextDbActionCheck(nextTs - Date.now());
@@ -155,14 +160,19 @@ async function checkAndEnsureDbWorkflowUpdate(forceCheck){
 
   const baseApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions";
   try{
-    const rRes = await ghFetchWithFallback(baseApi + "/runs?per_page=15&t=" + Date.now(), token);
+    const rRes = await ghFetchWithFallback(baseApi + "/runs?per_page=20&t=" + Date.now(), token);
     if(!rRes || !rRes.ok){
       scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
       return getCachedDbActionStatusStr();
     }
 
     const rData = await rRes.json();
-    const runs = (rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : []).filter(r => {
+    const allRuns = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : [];
+    const dbRuns = allRuns.filter(r => {
+      const wName = String(r.name || r.display_title || "").toLowerCase();
+      return wName.includes("yahoo") || wName.includes("db update");
+    });
+    const runs = dbRuns.length > 0 ? dbRuns : allRuns.filter(r => {
       const wName = String(r.name || r.display_title || "").toLowerCase();
       const wPath = String(r.path || "").toLowerCase();
       return !wName.includes("pages") && !wPath.includes("pages");
