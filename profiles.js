@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798692466490,
+    "updatedAt": 1798692571429,
     "market": "eu600",
     "years": "99",
     "days": "5-30",
@@ -87,7 +87,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 6,
         "favKey": "UCG.MI_0_23_pre",
-        "comment": "",
+        "comment": "tw bun note 0.6",
         "addedAt": 1798691933232
       },
       {
@@ -132,7 +132,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 5,
         "favKey": "TDG_0_30_pre",
-        "comment": "2 din 2",
+        "comment": "2 din 2 bun",
         "addedAt": 1798691853607
       },
       {
@@ -188,7 +188,9 @@ var SAVED_SCREENER_PROFILES = {
       "BX|0|30|pre": "tw slab note slabe",
       "BX|0|30": "tw slab note slabe",
       "TDG|0|30|pre": "2 din 2 bun",
-      "TDG|0|30": "2 din 2 bun"
+      "TDG|0|30": "2 din 2 bun",
+      "UCG.MI|0|23|pre": "tw bun note 0.6",
+      "UCG.MI|0|23": "tw bun note 0.6"
     }
   }
 };
