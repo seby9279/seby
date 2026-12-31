@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798692459599,
+    "updatedAt": 1798692466491,
     "market": "eu600",
     "years": "99",
     "days": "5-30",
@@ -132,7 +132,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 5,
         "favKey": "TDG_0_30_pre",
-        "comment": "",
+        "comment": "2 din 2 bun",
         "addedAt": 1798691853607
       },
       {
@@ -187,8 +187,8 @@ var SAVED_SCREENER_PROFILES = {
       "EW": "tot de test",
       "BX|0|30|pre": "tw slab note slabe",
       "BX|0|30": "tw slab note slabe",
-      "TDG|0|30|pre": "2 din 2",
-      "TDG|0|30": "2 din 2"
+      "TDG|0|30|pre": "2 din 2 bun",
+      "TDG|0|30": "2 din 2 bun"
     }
   }
 };
