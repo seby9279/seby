@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798693220837,
+    "updatedAt": 1798693220836,
     "market": "sp_eu",
     "years": "99",
     "days": "31-60",
@@ -86,7 +86,7 @@ var SAVED_SCREENER_PROFILES = {
         "qHitTotal": 3,
         "cyWins": 4,
         "cyCnt": 4,
-        "comment": "nu sta prea bine la grafic si puncte",
+        "comment": "",
         "addedAt": 1798693089483
       },
       {
