@@ -73,7 +73,7 @@
 <div id="root"></div>
 
 <script>
-const APP_VER = "123";
+const APP_VER = "124";
 const APP_AUTH_KEY = "seasonax_auth_ok_v1";
 const APP_PASS_HASH = "e8c92a4b";
 
@@ -85,15 +85,32 @@ window.addEventListener("error", function(ev){
   if(lbl) lbl.innerHTML = '<span style="color:#dc2626;font-weight:800">⚠️ Eroare JS: ' + msg + ' (' + file + line + ')</span>';
 });
 
-(async function unregisterAllSwAndCaches(){
+(async function resetOldSwIfNeeded(){
   try{
-    if("serviceWorker" in navigator){
-      const regs = await navigator.serviceWorker.getRegistrations();
-      for(const r of regs) await r.unregister();
-    }
+    let hadOldCache = false;
     if("caches" in window){
       const keys = await caches.keys();
-      for(const k of keys) await caches.delete(k);
+      for(const k of keys){
+        if(!k.includes("v" + APP_VER)){
+          await caches.delete(k);
+          hadOldCache = true;
+        }
+      }
+    }
+    if("serviceWorker" in navigator){
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for(const r of regs){
+        if(!r.active || !r.active.scriptURL.includes("v=" + APP_VER)){
+          await r.unregister();
+          hadOldCache = true;
+        }
+      }
+      if(hadOldCache && !sessionStorage.getItem("sw_reloaded_" + APP_VER)){
+        sessionStorage.setItem("sw_reloaded_" + APP_VER, "1");
+        window.location.reload();
+        return;
+      }
+      navigator.serviceWorker.register("./sw.js?v=" + APP_VER).catch(() => {});
     }
   }catch(e){}
 })();
@@ -187,25 +204,25 @@ window.fetchSingleSymbolJson = async function(sym){
 };
 </script>
 
-<script src="sp500_a.js?v=123"></script>
-<script src="sp500_b.js?v=123"></script>
-<script src="eu600.js?v=123"></script>
-<script src="ftse_intl.js?v=123"></script>
-<script src="profiles.js?v=123"></script>
-<script src="portfolio_data.js?v=123"></script>
-<script src="mega_db.js?v=123"></script>
+<script src="sp500_a.js?v=124"></script>
+<script src="sp500_b.js?v=124"></script>
+<script src="eu600.js?v=124"></script>
+<script src="ftse_intl.js?v=124"></script>
+<script src="profiles.js?v=124"></script>
+<script src="portfolio_data.js?v=124"></script>
+<script src="mega_db.js?v=124"></script>
 
-<script src="ui_chart.js?v=123"></script>
-<script src="ui_screener.js?v=123"></script>
-<script src="core.js?v=123"></script>
-<script src="chart_calc.js?v=123"></script>
-<script src="chart_draw.js?v=123"></script>
-<script src="chart_ui.js?v=123"></script>
-<script src="screener.js?v=123"></script>
-<script src="screener_tbl.js?v=123"></script>
-<script src="screener_io.js?v=123"></script>
-<script src="portfolio.js?v=123"></script>
-<script src="app.js?v=123"></script>
+<script src="ui_chart.js?v=124"></script>
+<script src="ui_screener.js?v=124"></script>
+<script src="core.js?v=124"></script>
+<script src="chart_calc.js?v=124"></script>
+<script src="chart_draw.js?v=124"></script>
+<script src="chart_ui.js?v=124"></script>
+<script src="screener.js?v=124"></script>
+<script src="screener_tbl.js?v=124"></script>
+<script src="screener_io.js?v=124"></script>
+<script src="portfolio.js?v=124"></script>
+<script src="app.js?v=124"></script>
 
 <script>
 function bootSeasonaxApp(){
