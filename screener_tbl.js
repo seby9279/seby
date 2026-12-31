@@ -231,6 +231,7 @@ const SCR_COL_DEFS = [
     }
   }
 ];
+
 function getOrderedScreenerCols(){
   const defaultIds = SCR_COL_DEFS.map(c => c.id);
   let savedIds = null;
