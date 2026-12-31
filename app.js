@@ -1,5 +1,6 @@
 async function ensureAllDatabasesLoaded(){
   const tasks = [];
+  if(typeof window.ensureMegaDbLoaded === "function") tasks.push(window.ensureMegaDbLoaded());
   if(typeof window.ensureSp500DbLoaded === "function") tasks.push(window.ensureSp500DbLoaded());
   if(typeof window.ensureEuDbLoaded === "function") tasks.push(window.ensureEuDbLoaded());
   if(typeof window.ensureIntlDbLoaded === "function") tasks.push(window.ensureIntlDbLoaded());
@@ -9,10 +10,17 @@ async function ensureAllDatabasesLoaded(){
 async function ensureDbForSymbolIfNeeded(sym){
   if(!sym) return;
   if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+
   if(typeof window.fetchSingleSymbolJson === "function"){
     const gotJson = await window.fetchSingleSymbolJson(sym);
     if(gotJson) return;
   }
+
+  if(typeof window.ensureMegaDbLoaded === "function"){
+    await window.ensureMegaDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+  }
+
   const isEu = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
   if(isEu){
     if(typeof window.ensureEuDbLoaded === "function") await window.ensureEuDbLoaded();
@@ -21,6 +29,7 @@ async function ensureDbForSymbolIfNeeded(sym){
     if(typeof window.ensureSp500DbLoaded === "function") await window.ensureSp500DbLoaded();
     if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
   }
+
   if(typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
     if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
