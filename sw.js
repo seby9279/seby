@@ -1,4 +1,4 @@
-const CACHE_NAME = "seasonax-4y-v116";
+const CACHE_NAME = "seasonax-4y-v119";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -29,6 +29,8 @@ self.addEventListener("fetch", event => {
   if(
     url.includes("_db.js") ||
     url.includes("/db/") ||
+    url.includes("portfolio_data.js") ||
+    url.includes("profiles.js") ||
     url.includes("github.com") ||
     url.includes("githubusercontent.com") ||
     url.includes("yahoo.com") ||
