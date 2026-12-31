@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798692035228,
+    "updatedAt": 1798692404355,
     "market": "eu600",
     "years": "99",
     "days": "5-30",
@@ -184,7 +184,9 @@ var SAVED_SCREENER_PROFILES = {
     "notes": {
       "PLD": "gigi duru",
       "DHL.DE": "de test",
-      "EW": "tot de test"
+      "EW": "tot de test",
+      "BX|0|30|pre": "tw slab note slabe",
+      "BX|0|30": "tw slab note slabe"
     }
   }
 };
