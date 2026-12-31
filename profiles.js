@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798693089483,
+    "updatedAt": 1798693220837,
     "market": "sp_eu",
     "years": "99",
     "days": "31-60",
@@ -86,7 +86,7 @@ var SAVED_SCREENER_PROFILES = {
         "qHitTotal": 3,
         "cyWins": 4,
         "cyCnt": 4,
-        "comment": "",
+        "comment": "nu sta prea bine la grafic si puncte",
         "addedAt": 1798693089483
       },
       {
@@ -234,7 +234,9 @@ var SAVED_SCREENER_PROFILES = {
       "TDG|0|30|pre": "2 din 2 bun",
       "TDG|0|30": "2 din 2 bun",
       "UCG.MI|0|23|pre": "tw bun note 0.6",
-      "UCG.MI|0|23": "tw bun note 0.6"
+      "UCG.MI|0|23": "tw bun note 0.6",
+      "NXPI|2|59|pre": "nu sta prea bine la grafic si puncte",
+      "NXPI|2|59": "nu sta prea bine la grafic si puncte"
     }
   }
 };
