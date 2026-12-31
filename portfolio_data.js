@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798697373369,
+  "updatedAt": 1798697375384,
   "open": [
     {
       "id": "pos_1798697356163_516",
@@ -25,27 +25,6 @@ var SAVED_PORTFOLIO_DATA = {
       "sDoy": 0,
       "eDoy": 50,
       "cycle": "pre",
-      "yrsCount": 99
-    },
-    {
-      "id": "pos_1798618684710_198",
-      "sym": "CAST.ST",
-      "name": "Castellum AB (Sweden)",
-      "dir": "long",
-      "investedEur": 1500,
-      "entryDate": "2026-12-30",
-      "endDate": "2027-03-08",
-      "entryPriceEur": 132,
-      "entryPriceUsd": 143.4783,
-      "targetPriceEur": 135.7752,
-      "targetPriceUsd": 147.5817,
-      "targetPct": 2.86,
-      "worstDropPct": 5.95,
-      "hitPct": 100,
-      "comment": "",
-      "sDoy": 363,
-      "eDoy": 66,
-      "cycle": "mid",
       "yrsCount": 99
     }
   ],
