@@ -85,7 +85,10 @@ function refreshBadgeWithActionStatus(){
   if(m3 !== -1) baseTxt = baseTxt.slice(0, m3);
 
   if(baseTxt.includes("Screener:") || baseTxt.includes("Screener Pregătit") || baseTxt.includes("DB Online:")){
-    badge.innerHTML = baseTxt + " " + statusStr;
+    const nextHtml = baseTxt + " " + statusStr;
+    if(badge.innerHTML !== nextHtml){
+      badge.innerHTML = nextHtml;
+    }
   }
 }
 
@@ -613,8 +616,9 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   if(allAvailYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
-  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 0;
+  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Math.min(3, Math.max(0, Number(maxShift))) : 0;
   const maxMissAllowed = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
+  const minTargetFilter = parseFloat(document.getElementById("scrMinTargetAvg")?.value || "-999");
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
@@ -622,6 +626,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   if(sliceYrs.length < 2) return null;
 
   let best = null;
+  const strictMissMode = (!isNaN(maxMissAllowed) && maxMissAllowed < 900);
 
   for(let shift = -shiftRange; shift <= shiftRange; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
@@ -650,12 +655,14 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
       }
       if(cnt < 2) continue;
       const avgRet = sum / cnt;
+      if(!isNaN(minTargetFilter) && minTargetFilter > 0 && avgRet < minTargetFilter * 0.45) continue;
+
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
 
       if(best && score <= best.score) continue;
 
-      if(!isNaN(maxMissAllowed) && maxMissAllowed < 900){
+      if(strictMissMode){
         const candTrades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, "long", 0);
         if(candTrades.length < 2) continue;
         const candAlpha = calcAlphaMetricsFromTrades(candTrades, recMode, volMode, maxMissAllowed);
@@ -749,10 +756,8 @@ async function ensureRequiredDatabasesForMarket(mkt, minMc){
 }
 
 async function runScreener(forceRescan){
-  if(st.scrScanning){
-    st.scrStopFlag = true;
-    st.scrScanning = false;
-  }
+  const scanRunId = (st._scrRunSeq = (st._scrRunSeq || 0) + 1);
+  st.scrStopFlag = false;
 
   const sdEl = document.getElementById("scrStartDate");
   const daysEl = document.getElementById("scrDays");
@@ -794,13 +799,14 @@ async function runScreener(forceRescan){
   if(progFill) progFill.style.width = "5%";
   if(countLbl) countLbl.textContent = "⏳ Încarc baza de date...";
   await yieldFrame(20);
+  if(scanRunId !== st._scrRunSeq) return;
 
   await ensureRequiredDatabasesForMarket(mkt, minMc);
   await yieldFrame(20);
+  if(scanRunId !== st._scrRunSeq) return;
 
   hydrateSymbolOnDemand("EUR/USD");
   st.scrScanning = true;
-  st.scrStopFlag = false;
   st.scrPage = 1;
 
   const parts = sdVal.split("-").map(Number);
@@ -814,40 +820,47 @@ async function runScreener(forceRescan){
   if(progFill) progFill.style.width = "10%";
   if(countLbl) countLbl.textContent = "⏳ Scanez 0 / " + totalUniv + " companii...";
   await yieldFrame(20);
+  if(scanRunId !== st._scrRunSeq) return;
 
   st.scrResults = [];
   const seenSyms = new Set();
   const isMobile = (typeof window !== "undefined" && window.innerWidth <= 768) || /Android|iPhone|iPad/i.test(navigator.userAgent || "");
-  const CHUNK_SIZE = isMobile ? 20 : 120;
+  let sliceStart = performance.now();
 
-  for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
-    if(st.scrStopFlag) break;
-    const end = Math.min(totalUniv, start + CHUNK_SIZE);
+  for(let i = 0; i < totalUniv; i++){
+    if(st.scrStopFlag || scanRunId !== st._scrRunSeq) break;
 
-    for(let i = start; i < end; i++){
-      const it = universe[i];
-      if(!it || !it.s) continue;
+    const it = universe[i];
+    if(it && it.s){
       const normSym = it.s.trim().toUpperCase();
-      if(seenSyms.has(normSym)) continue;
-      seenSyms.add(normSym);
-
-      if(minMc > 1){
-        const mcVal = getSymbolMarketCap(it.s);
-        if(mcVal <= 0 || mcVal < minMc) continue;
-      }
-
-      hydrateSymbolOnDemand(it.s);
-      if(hasAnyCache(it.s)){
-        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift);
-        if(res) st.scrResults.push(res);
+      if(!seenSyms.has(normSym)){
+        seenSyms.add(normSym);
+        let skipByMc = false;
+        if(minMc > 1){
+          const mcVal = getSymbolMarketCap(it.s);
+          if(mcVal <= 0 || mcVal < minMc) skipByMc = true;
+        }
+        if(!skipByMc){
+          hydrateSymbolOnDemand(it.s);
+          if(hasAnyCache(it.s)){
+            const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift);
+            if(res) st.scrResults.push(res);
+          }
+        }
       }
     }
 
-    const pctDone = Math.round((end / Math.max(1, totalUniv)) * 100);
-    if(progFill) progFill.style.width = pctDone + "%";
-    if(countLbl) countLbl.textContent = "⏳ Scanez " + end + " / " + totalUniv + " (" + st.scrResults.length + " găsite)...";
-    await yieldFrame(isMobile ? 16 : 4);
+    if((performance.now() - sliceStart) >= 18){
+      const pctDone = Math.round(((i + 1) / Math.max(1, totalUniv)) * 100);
+      if(progFill) progFill.style.width = pctDone + "%";
+      if(countLbl) countLbl.textContent = "⏳ Scanez " + (i + 1) + " / " + totalUniv + " (" + st.scrResults.length + " găsite)...";
+      await yieldFrame(isMobile ? 16 : 6);
+      if(scanRunId !== st._scrRunSeq) return;
+      sliceStart = performance.now();
+    }
   }
+
+  if(scanRunId !== st._scrRunSeq) return;
 
   deduplicateScreenerResults();
   renderScreenerTable();
