@@ -1,7 +1,7 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
-var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v5";
-var DB_ACTION_NEXT_CHECK_KEY = "seasonax_db_action_next_check_v3";
+var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v4";
+var DB_ACTION_NEXT_CHECK_KEY = "seasonax_db_action_next_check_v2";
 var DB_ACTION_RETRY_15M_MS = 15 * 60 * 1000;
 var DB_ACTION_OK_24H_MS = 24 * 60 * 60 * 1000;
 
@@ -47,8 +47,6 @@ function promptSaveGhActionToken(){
     prev.repo = cur.repo || "seby9279/seby";
     prev.token = clean;
     localStorage.setItem("seasonax_4y_gh_cfg_v1", JSON.stringify(prev));
-    localStorage.removeItem("seasonax_last_db_action_update_v4");
-    localStorage.removeItem(LAST_DB_ACTION_UPDATE_KEY);
   }catch(e){}
   checkAndEnsureDbWorkflowUpdate(true);
 }
@@ -56,7 +54,6 @@ function promptSaveGhActionToken(){
 function getCachedDbActionStatusStr(){
   if(window._lastDbActionStatusStr) return window._lastDbActionStatusStr;
   try{
-    localStorage.removeItem("seasonax_last_db_action_update_v4");
     const saved = localStorage.getItem(LAST_DB_ACTION_UPDATE_KEY);
     if(saved){
       window._lastDbActionStatusStr = saved;
@@ -88,13 +85,7 @@ function refreshBadgeWithActionStatus(){
   if(m3 !== -1) baseTxt = baseTxt.slice(0, m3);
 
   if(baseTxt.includes("Screener:") || baseTxt.includes("Screener Pregătit") || baseTxt.includes("DB Online:")){
-    const nextHtml = baseTxt + " " + statusStr;
-    if(badge.innerHTML !== nextHtml){
-      badge.innerHTML = nextHtml;
-      badge.style.cursor = "pointer";
-      badge.title = "Click pentru a re-verifica acum statusul GitHub Actions";
-      badge.onclick = function(){ checkAndEnsureDbWorkflowUpdate(true); };
-    }
+    badge.innerHTML = baseTxt + " " + statusStr;
   }
 }
 
@@ -147,12 +138,10 @@ async function triggerDbWorkflowDispatch(baseApi, workflowIdOrFile, token){
 
 async function checkAndEnsureDbWorkflowUpdate(forceCheck){
   const { repo, token } = getGhRepoAndToken();
-  const cached = getCachedDbActionStatusStr();
-  const hadErrorCached = cached && cached.includes("eșuat");
-
-  if(!forceCheck && !hadErrorCached){
+  if(!forceCheck){
     try{
       const nextTs = Number(localStorage.getItem(DB_ACTION_NEXT_CHECK_KEY) || "0");
+      const cached = getCachedDbActionStatusStr();
       if(cached && nextTs > Date.now()){
         refreshBadgeWithActionStatus();
         scheduleNextDbActionCheck(nextTs - Date.now());
@@ -161,38 +150,16 @@ async function checkAndEnsureDbWorkflowUpdate(forceCheck){
     }catch(e){}
   }
 
-  const repoApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo;
-  const baseApi = repoApi + "/actions";
+  const baseApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions";
   try{
-    let rRes = await ghFetchWithFallback(baseApi + "/workflows/daily_update.yml/runs?per_page=10&t=" + Date.now(), token);
+    const rRes = await ghFetchWithFallback(baseApi + "/runs?per_page=15&t=" + Date.now(), token);
     if(!rRes || !rRes.ok){
-      rRes = await ghFetchWithFallback(baseApi + "/runs?per_page=20&t=" + Date.now(), token);
-    }
-
-    if(!rRes || !rRes.ok){
-      const cRes = await ghFetchWithFallback(repoApi + "/commits?path=mega_db.js&per_page=1&t=" + Date.now(), token);
-      if(cRes && cRes.ok){
-        const cArr = await cRes.json();
-        const cDate = cArr && cArr[0] && cArr[0].commit && cArr[0].commit.committer ? cArr[0].commit.committer.date : "";
-        const okStr = formatActionTimestampRo(cDate);
-        if(okStr){
-          setDbActionStatusStr('• 🕒 DB Update: <b>' + okStr + '</b> ✅');
-          scheduleNextDbActionCheck(DB_ACTION_OK_24H_MS);
-          return okStr;
-        }
-      }
       scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
       return getCachedDbActionStatusStr();
     }
 
     const rData = await rRes.json();
-    const allRuns = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : [];
-    const dbRuns = allRuns.filter(r => {
-      const wName = String(r.name || r.display_title || "").toLowerCase();
-      const wPath = String(r.path || "").toLowerCase();
-      return wName.includes("yahoo") || wName.includes("db update") || wPath.includes("daily_update");
-    });
-    const runs = dbRuns.length > 0 ? dbRuns : allRuns.filter(r => {
+    const runs = (rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : []).filter(r => {
       const wName = String(r.name || r.display_title || "").toLowerCase();
       const wPath = String(r.path || "").toLowerCase();
       return !wName.includes("pages") && !wPath.includes("pages");
@@ -218,8 +185,8 @@ async function checkAndEnsureDbWorkflowUpdate(forceCheck){
       return lastOkTime;
     }
 
-    const wfTarget = (latestRun && latestRun.workflow_id) ? latestRun.workflow_id : "daily_update.yml";
-    const dispRes = await triggerDbWorkflowDispatch(baseApi, wfTarget, token);
+    const wfTarget = latestRun && latestRun.workflow_id ? latestRun.workflow_id : null;
+    const dispRes = wfTarget ? await triggerDbWorkflowDispatch(baseApi, wfTarget, token) : { ok: false };
     const okNote = lastOkTime ? (' | Ultimul OK: ' + lastOkTime) : '';
     if(dispRes.ok){
       setDbActionStatusStr('• ⚠️ Ultimul update eșuat → 🔄 <b>Auto-Update Pornit</b> (recheck 15m)' + okNote);
@@ -286,14 +253,13 @@ for(let i = 0; i < 365; i++){
 }
 
 function parseRawDbEntry(sym, entry){
-  if(!entry || typeof entry !== "object" || !entry.y || typeof entry.y !== "object") return null;
+  if(!entry || !entry.y) return null;
   const byYr = {};
   const yrKeys = Object.keys(entry.y);
   for(let k = 0; k < yrKeys.length; k++){
     const yrStr = yrKeys[k];
     const yr = Number(yrStr);
-    if(!yr || isNaN(yr)) continue;
-    const rawStr = String(entry.y[yrStr] || "");
+    const rawStr = String(entry.y[yrStr]);
     if(!rawStr) continue;
     const tokens = rawStr.split("|");
     const pts = [];
@@ -303,19 +269,18 @@ function parseRawDbEntry(sym, entry){
       if(sep === -1) continue;
       const d = Number(tok.slice(0, sep));
       const c = Number(tok.slice(sep + 1));
-      if(c > 0 && !isNaN(c) && d >= 0 && d < 365){
+      if(c > 0 && d >= 0 && d < 365){
         pts.push({ doy: d, dt: DOY_STR_CACHE[d] + " " + yrStr, c });
       }
     }
     if(pts.length) byYr[yr] = pts;
   }
-  if(!Object.keys(byYr).length) return null;
   const meta = Object.assign({ exchange: "Global", currency: "USD" }, entry.m || {});
   return { byYr, m: meta, meta, mc: Number(entry.mc) || 0, exch: meta.exchange || "Global", ts: entry.ts || Date.now() };
 }
 
 function hydrateSymbolOnDemand(sym){
-  if(!sym || typeof st === "undefined" || !st.cache) return false;
+  if(typeof st === "undefined" || !st.cache) return false;
   if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0){
     if(!st.cache[sym].m) st.cache[sym].m = { exchange: st.cache[sym].exch || "Global", currency: "USD" };
     return true;
@@ -339,13 +304,11 @@ function hydrateSymbolOnDemand(sym){
   for(let i = 0; i < sources.length; i++){
     const db = sources[i];
     if(db && db[sym] && db[sym].y){
-      try{
-        const parsed = parseRawDbEntry(sym, db[sym]);
-        if(parsed){
-          st.cache[sym] = parsed;
-          return true;
-        }
-      }catch(e){}
+      const parsed = parseRawDbEntry(sym, db[sym]);
+      if(parsed){
+        st.cache[sym] = parsed;
+        return true;
+      }
     }
   }
   return false;
@@ -354,7 +317,7 @@ function hydrateSymbolOnDemand(sym){
 function hydratePreloadedDatabases(){
   if(typeof st === "undefined" || !st.cache) return;
   hydrateSymbolOnDemand("EUR/USD");
-  hydrateSymbolOnDemand("^GSPC");
+  hydrateSymbolOnDemand("SPY");
 }
 
 function populateGlobalSearchDatalist(){
@@ -488,17 +451,16 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   for(let k = 0; k < yrsList.length; k++){
     const yr = yrsList[k] + off;
     const tCur = fast[yr];
-    if(!tCur || !tCur.arr || !tCur.arr.length) continue;
+    if(!tCur) continue;
     const arr = tCur.arr;
 
     if(eDoy >= sDoy){
       if(sDoy > tCur.lastDoy) continue;
       const sIdx = tCur.nextIdx[sDoy];
       const eIdx = tCur.nextIdx[eDoy];
-      if(eIdx <= sIdx || !arr[sIdx] || !arr[eIdx]) continue;
+      if(eIdx <= sIdx) continue;
       const sC = arr[sIdx].c;
       const eC = arr[eIdx].c;
-      if(!(sC > 0) || !(eC > 0)) continue;
       const rawPct = ((eC - sC) / sC) * 100;
       let mxR = 0, mxD = 0;
       for(let j = sIdx; j <= eIdx; j++){
@@ -509,16 +471,14 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
     } else {
       const tNext = fast[yr + 1];
-      if(!tNext || !tNext.arr || !tNext.arr.length) continue;
+      if(!tNext) continue;
       const nextArr = tNext.arr;
       const eIdxNext = tNext.nextIdx[eDoy];
-      if(!nextArr[eIdxNext]) continue;
 
       if(sDoy > tCur.lastDoy){
         if(sDoy < 350 || eIdxNext < 1) continue;
         const sC = nextArr[0].c;
         const eC = nextArr[eIdxNext].c;
-        if(!(sC > 0) || !(eC > 0)) continue;
         const rawPct = ((eC - sC) / sC) * 100;
         let mxR = 0, mxD = 0;
         for(let j = 0; j <= eIdxNext; j++){
@@ -529,12 +489,10 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
         trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       } else {
         const sIdx = tCur.nextIdx[sDoy];
-        if(!arr[sIdx]) continue;
         const totalPts = (arr.length - sIdx) + (eIdxNext + 1);
         if(totalPts < 2) continue;
         const sC = arr[sIdx].c;
         const eC = nextArr[eIdxNext].c;
-        if(!(sC > 0) || !(eC > 0)) continue;
         const rawPct = ((eC - sC) / sC) * 100;
         let mxR = 0, mxD = 0;
         for(let j = sIdx; j < arr.length; j++){
@@ -655,9 +613,8 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   if(allAvailYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
-  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Math.min(3, Math.max(0, Number(maxShift))) : 0;
+  const shiftRange = (maxShift !== undefined && maxShift !== null && !isNaN(maxShift)) ? Number(maxShift) : 0;
   const maxMissAllowed = parseInt(document.getElementById("scrCombHitStrict")?.value || "999", 10);
-  const minTargetFilter = parseFloat(document.getElementById("scrMinTargetAvg")?.value || "-999");
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
 
@@ -665,7 +622,6 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   if(sliceYrs.length < 2) return null;
 
   let best = null;
-  const strictMissMode = (!isNaN(maxMissAllowed) && maxMissAllowed < 900);
 
   for(let shift = -shiftRange; shift <= shiftRange; shift++){
     const sDoy = (baseSDoy + shift + 365) % 365;
@@ -684,25 +640,22 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
           sP = tCur.nextC[sDoy]; eP = tCur.nextC[eDoy];
         } else {
           const tNext = fast[yr + 1];
-          if(!tNext || !tNext.arr || !tNext.arr.length) continue;
+          if(!tNext) continue;
           eP = tNext.nextC[eDoy];
           if(sDoy > tCur.lastDoy){ if(sDoy < 350) continue; sP = tNext.arr[0].c; }
           else sP = tCur.nextC[sDoy];
         }
-        if(!(sP > 0) || !(eP > 0)) continue;
         const pct = ((eP - sP) / sP) * 100;
         sum += pct; if(pct > 0) wins++; cnt++;
       }
       if(cnt < 2) continue;
       const avgRet = sum / cnt;
-      if(!isNaN(minTargetFilter) && minTargetFilter > 0 && avgRet < minTargetFilter * 0.45) continue;
-
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
 
       if(best && score <= best.score) continue;
 
-      if(strictMissMode){
+      if(!isNaN(maxMissAllowed) && maxMissAllowed < 900){
         const candTrades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, "long", 0);
         if(candTrades.length < 2) continue;
         const candAlpha = calcAlphaMetricsFromTrades(candTrades, recMode, volMode, maxMissAllowed);
@@ -751,7 +704,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   };
 }
 
-function yieldFrame(ms){ return new Promise(resolve => setTimeout(resolve, ms || 12)); }
+function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 0)); }
 
 function deduplicateScreenerResults(){
   if(!Array.isArray(st.scrResults)) return;
@@ -796,8 +749,10 @@ async function ensureRequiredDatabasesForMarket(mkt, minMc){
 }
 
 async function runScreener(forceRescan){
-  const scanRunId = (st._scrRunSeq = (st._scrRunSeq || 0) + 1);
-  st.scrStopFlag = false;
+  if(st.scrScanning){
+    st.scrStopFlag = true;
+    st.scrScanning = false;
+  }
 
   const sdEl = document.getElementById("scrStartDate");
   const daysEl = document.getElementById("scrDays");
@@ -806,7 +761,7 @@ async function runScreener(forceRescan){
   if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
 
   const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
-  const sdVal = sdEl.value || "2026-12-31";
+  const sdVal = sdEl.value || "2026-12-30";
   const daysVal = daysEl.value || "5-30";
   const yrsCount = parseInt(yrsEl.value || "40", 10);
   const cycle = cycEl.value || "mid";
@@ -829,97 +784,70 @@ async function runScreener(forceRescan){
     }catch(e){}
   }
 
+  await ensureRequiredDatabasesForMarket(mkt, minMc);
+
+  hydrateSymbolOnDemand("EUR/USD");
+  st.scrScanning = true;
+  st.scrStopFlag = false;
+  st.scrPage = 1;
+
   const btn = document.getElementById("btnRunScr");
   const progBar = document.getElementById("scrProgBar");
   const progFill = document.getElementById("scrProgFill");
   const badge = document.getElementById("statusBadge");
   const countLbl = document.getElementById("scrCountLbl");
 
-  if(typeof renderScreenerTable === "function"){
-    try{ renderScreenerTable(); }catch(e){}
-  }
-
-  if(progBar) progBar.style.display = "block";
-  if(progFill) progFill.style.width = "5%";
-  if(countLbl) countLbl.textContent = "⏳ Încarc baza de date...";
-  await yieldFrame(20);
-  if(scanRunId !== st._scrRunSeq) return;
-
-  await ensureRequiredDatabasesForMarket(mkt, minMc);
-  await yieldFrame(20);
-  if(scanRunId !== st._scrRunSeq) return;
-
-  hydrateSymbolOnDemand("EUR/USD");
-  st.scrScanning = true;
-  st.scrPage = 1;
-
   const parts = sdVal.split("-").map(Number);
-  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||31);
+  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||30);
   const [minD, maxD] = daysVal.split("-").map(Number);
 
   const universe = getScreenerUniverse();
   const totalUniv = universe.length;
 
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
+  if(progBar) progBar.style.display = "block";
   if(progFill) progFill.style.width = "10%";
-  if(countLbl) countLbl.textContent = "⏳ Scanez 0 / " + totalUniv + " companii...";
-  await yieldFrame(20);
-  if(scanRunId !== st._scrRunSeq) return;
+  if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
+  await yieldFrame();
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const isMobile = (typeof window !== "undefined" && window.innerWidth <= 768) || /Android|iPhone|iPad/i.test(navigator.userAgent || "");
-  let sliceStart = performance.now();
+  const CHUNK_SIZE = 500;
 
-  try{
-    for(let i = 0; i < totalUniv; i++){
-      if(st.scrStopFlag || scanRunId !== st._scrRunSeq) break;
+  for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
+    if(st.scrStopFlag) break;
+    const end = Math.min(totalUniv, start + CHUNK_SIZE);
 
+    for(let i = start; i < end; i++){
       const it = universe[i];
-      if(it && it.s){
-        const normSym = it.s.trim().toUpperCase();
-        if(!seenSyms.has(normSym)){
-          seenSyms.add(normSym);
-          try{
-            let skipByMc = false;
-            if(minMc > 1){
-              const mcVal = getSymbolMarketCap(it.s);
-              if(mcVal <= 0 || mcVal < minMc) skipByMc = true;
-            }
-            if(!skipByMc){
-              hydrateSymbolOnDemand(it.s);
-              if(hasAnyCache(it.s)){
-                const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift);
-                if(res) st.scrResults.push(res);
-              }
-            }
-          }catch(symErr){}
-        }
+      if(!it || !it.s) continue;
+      const normSym = it.s.trim().toUpperCase();
+      if(seenSyms.has(normSym)) continue;
+      seenSyms.add(normSym);
+
+      if(minMc > 1){
+        const mcVal = getSymbolMarketCap(it.s);
+        if(mcVal <= 0 || mcVal < minMc) continue;
       }
 
-      if((performance.now() - sliceStart) >= 18){
-        const pctDone = Math.round(((i + 1) / Math.max(1, totalUniv)) * 100);
-        if(progFill) progFill.style.width = pctDone + "%";
-        if(countLbl) countLbl.textContent = "⏳ Scanez " + (i + 1) + " / " + totalUniv + " (" + st.scrResults.length + " găsite)...";
-        await yieldFrame(isMobile ? 16 : 6);
-        if(scanRunId !== st._scrRunSeq) return;
-        sliceStart = performance.now();
+      hydrateSymbolOnDemand(it.s);
+      if(hasAnyCache(it.s)){
+        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift);
+        if(res) st.scrResults.push(res);
       }
     }
-  } finally {
-    if(scanRunId === st._scrRunSeq){
-      st.scrScanning = false;
-      if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
-      if(progBar) progBar.style.display = "none";
-    }
+
+    if(progFill) progFill.style.width = Math.round((end / Math.max(1, totalUniv)) * 100) + "%";
+    await yieldFrame();
   }
-
-  if(scanRunId !== st._scrRunSeq) return;
 
   deduplicateScreenerResults();
   renderScreenerTable();
   saveLastScreenerResults(scanSig);
 
+  st.scrScanning = false;
+  if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+  if(progBar) progBar.style.display = "none";
   if(badge){
     badge.style.background = "#dcfce7";
     badge.style.color = "#166534";

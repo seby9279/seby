@@ -262,18 +262,14 @@ function getLivePriceEurForSym(sym){
 }
 
 function computePositionMaxDropPct(pos){
-  if(pos.worstDropPct !== undefined && pos.worstDropPct !== null && !isNaN(Number(pos.worstDropPct))){
-    return Math.max(0, Number(pos.worstDropPct));
-  }
-  if(pos.maxDropPct !== undefined && pos.maxDropPct !== null && !isNaN(Number(pos.maxDropPct))){
-    return Math.max(0, Number(pos.maxDropPct));
-  }
+  const savedDrop = Number(pos.worstDropPct || pos.maxDropPct || 0);
+  if(savedDrop > 0) return savedDrop;
 
   const sym = pos.sym;
-  if(!sym) return 0;
+  if(!sym) return 10;
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   const pack = (typeof st !== "undefined" && st.cache) ? st.cache[sym] : null;
-  if(!pack || !pack.byYr) return 0;
+  if(!pack || !pack.byYr) return 10;
 
   const sDoy = Number(pos.sDoy || 0);
   const eDoy = Number(pos.eDoy || 0);
@@ -324,7 +320,7 @@ function computePositionMaxDropPct(pos){
       }
     }
   }
-  return Math.max(0, worstDrop);
+  return worstDrop > 0.1 ? worstDrop : 10;
 }
 
 function resolveCommentForPatternBuy(sym, sDoy, eDoy, cycle, explicitComment){
@@ -361,9 +357,7 @@ function addPatternObjectToPortfolio(item){
   const eDoy = Number(item.eDoy || 0);
   const cycle = String(item.cycle || "all");
   const comment = resolveCommentForPatternBuy(item.sym, sDoy, eDoy, cycle, item.comment);
-  const worstDrop = (item.worstDropPct !== undefined && item.worstDropPct !== null)
-    ? Math.max(0, Number(item.worstDropPct))
-    : computePositionMaxDropPct({ sym: item.sym, sDoy, eDoy, cycle, yrsCount: item.yrsCount || 99 });
+  const worstDrop = Number(item.worstDropPct) || computePositionMaxDropPct({ sym: item.sym, sDoy, eDoy, cycle, yrsCount: item.yrsCount || 99 });
 
   if(ps.open.some(p => p.sym === item.sym && Number(p.sDoy) === sDoy && Number(p.eDoy) === eDoy) && !confirm(item.sym + " (" + doyToStr(sDoy) + " – " + doyToStr(eDoy) + ") este deja în portofoliu. Adaugi încă o tranșă?")) return;
 
@@ -645,13 +639,10 @@ function buildPnlRiskBarHtml(p, compactMob){
     barBg = "linear-gradient(90deg, #34d399, #009bb0)";
     subTxt = fillPct + "% din Target (+" + tgt.toFixed(1) + "%)";
   } else {
-    const rawDrop = Math.max(0, Number(p.maxDropPct) || 0);
-    const scaleDrop = Math.max(1.0, rawDrop);
-    fillPct = Math.min(100, Math.round((Math.abs(pct) / scaleDrop) * 100));
+    const maxDrop = Math.max(0.5, Number(p.maxDropPct) || 10);
+    fillPct = Math.min(100, Math.round((Math.abs(pct) / maxDrop) * 100));
     barBg = "linear-gradient(90deg, #fde047 0%, #f97316 45%, #dc2626 100%)";
-    subTxt = rawDrop > 0
-      ? (fillPct + "% din Max Drop (-" + rawDrop.toFixed(1) + "%)")
-      : ("Fără drawdown istoric (0.0%)");
+    subTxt = fillPct + "% din Max Drop (-" + maxDrop.toFixed(1) + "%)";
   }
 
   return '<div style="min-width:' + (compactMob ? "125px" : "148px") + ';text-align:right">' +
@@ -764,6 +755,7 @@ function buildSlotRotationCalendarHtml(enrichedOpen, todayIso){
     monthCalHtml +
   '</div>';
 }
+
 function renderPortfolioView(){
   const el = document.getElementById("portfolioView");
   if(!el) return;

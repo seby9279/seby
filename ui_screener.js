@@ -1,293 +1,127 @@
-document.getElementById("root").insertAdjacentHTML("beforeend", `
-<div id="screenerView" class="view-sec">
-  <div class="scr-banner">
-    <h2>Seasonality Screener</h2>
-    <p>Spot better seasonal opportunities faster across S&amp;P 500, STOXX Europe 600 &amp; FTSE All-World (by Market Cap) companies. It only takes one click.</p>
-  </div>
-  <div class="scr-filters">
-    <div class="sf-row" style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #cbd5e1;justify-content:space-between">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <span style="font-size:10px;font-weight:800;color:#009bb0;text-transform:uppercase;letter-spacing:.4px;background:#e6f7f9;padding:3px 7px;border-radius:4px">SEASONAX FILTERS</span>
-        <span style="font-size:11px;color:#475569">Parametrii clasici de sezonalitate anuală &amp; ciclu electoral (Long / Buy)</span>
-      </div>
-      <div class="sf-prof-box" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-        <span style="font-size:11px;font-weight:700;color:#0f172a">📁 Profiluri:</span>
-        <select id="scrProfileSel" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;min-width:155px;background:#fff" onchange="applyScreenerProfile(this.value)">
-          <option value="">-- Alege Profil (0) --</option>
-        </select>
-        <button class="btn teal-solid" style="height:28px;padding:0 9px;font-size:11px" onclick="saveCurrentProfile()" title="Salvează filtrele curente ca profil">💾 Save Profile</button>
-        <button class="btn" style="height:28px;padding:0 7px;font-size:11px;color:#e0483e" onclick="deleteCurrentProfile()" title="Șterge profilul selectat">🗑</button>
-        <button class="btn" style="height:28px;padding:0 8px;font-size:11px;background:#eef2ff;border-color:#c7d2fe;color:#3730a3;font-weight:700" onclick="forcePushScreenerCloudNow()" title="Sincronizează filtrele, profilurile, coloanele și favoritele cu GitHub Cloud (PC ↔ Telefon)">🔄 Sync</button>
-      </div>
-    </div>
-
-    <div class="sf-row" style="margin-bottom:8px">
-      <div class="sf-grp">
-        <label>Market <span class="info-i">i</span></label>
-        <select id="scrMarket" onchange="saveStickyScreenerFilters(true);runScreener(true)">
-          <option value="sp_eu" selected>🇺🇸🇪🇺 S&amp;P 500 + STOXX 600 (~1100)</option>
-          <option value="sp500">🇺🇸 S&amp;P 500 (All 500)</option>
-          <option value="eu600">🇪🇺 STOXX Europe 600 (600)</option>
-          <option value="ftse_all">🌍 FTSE All-World (~1500+)</option>
-          <option value="ftse_intl">🌐 FTSE International (Ex-US)</option>
-          <option value="top50">S&amp;P 500 (Top 50 Mega Cap)</option>
-          <option value="tech">S&amp;P 500 - Tech</option>
-          <option value="fin">S&amp;P 500 - Financials</option>
-          <option value="hc">S&amp;P 500 - Healthcare</option>
-          <option value="cons">S&amp;P 500 - Consumer</option>
-          <option value="ind">S&amp;P 500 - Industrials &amp; Energy</option>
-          <option value="cached">Cached Symbols Only</option>
-        </select>
-      </div>
-      <div class="sf-grp">
-        <label>Start date <span class="info-i">i</span></label>
-        <input type="date" id="scrStartDate" value="2026-12-31" onchange="onScreenerStartDateChanged(this.value)">
-      </div>
-      <div class="sf-grp">
-        <label>Start flex. <span class="info-i">i</span></label>
-        <select id="scrStartShift" onchange="saveStickyScreenerFilters(true);runScreener(true)" title="Caută cea mai bună zi de intrare în jurul datei de start">
-          <option value="0">Exact (0 zile)</option>
-          <option value="1">± 1 zi</option>
-          <option value="2">± 2 zile</option>
-          <option value="3" selected>± 3 zile</option>
-        </select>
-      </div>
-      <div class="sf-grp">
-        <label>Examination period <span class="info-i">i</span></label>
-        <select id="scrYears" onchange="onScreenerYearsChanged()">
-          <option value="40" selected>40 years</option>
-          <option value="30">30 years</option>
-          <option value="25">25 years</option>
-          <option value="20">20 years</option>
-          <option value="15">15 years</option>
-          <option value="10">10 years</option>
-          <option value="5">5 years</option>
-          <option value="99">Max Available</option>
-        </select>
-      </div>
-      <div class="sf-grp">
-        <label>Istoric ani <span class="info-i">i</span></label>
-        <select id="scrExactYearsOnly" onchange="saveStickyScreenerFilters(true);renderScreenerTable()" title="Filtrează companiile care au suficienți ani istorici">
-          <option value="exact" selected>Doar complet (MIN)</option>
-          <option value="all">Toate companiile</option>
-        </select>
-      </div>
-      <div class="sf-grp">
-        <label>Time period <span class="info-i">i</span></label>
-        <select id="scrDays" onchange="saveStickyScreenerFilters(true);runScreener(true)">
-          <option value="5-30" selected>5 - 30 days</option>
-          <option value="5-20">5 - 20 days</option>
-          <option value="15-45">15 - 45 days</option>
-          <option value="30-90">30 - 90 days</option>
-          <option value="60-180">60 - 180 days</option>
-          <option value="5-15">5 - 15 days</option>
-        </select>
-      </div>
-      <div class="sf-grp">
-        <label>U.S. election cycle <span class="info-i">i</span></label>
-        <select id="scrCycle" onchange="saveStickyScreenerFilters(true);runScreener(true)">
-          <option value="all">All years</option>
-          <option value="mid" selected>Midterm years (2026)</option>
-          <option value="pre">Pre-election years (2027)</option>
-          <option value="elec">Election years (2028)</option>
-          <option value="post">Post-election years (2029)</option>
-        </select>
-      </div>
-      <div class="sf-grp">
-        <label>Filter win % <span class="info-i">i</span></label>
-        <select id="scrWinFilter" onchange="saveStickyScreenerFilters(true);renderScreenerTable()">
-          <option value="all" selected>---</option>
-          <option value="100">100%</option>
-          <option value="95">&gt;= 95%</option>
-          <option value="90">&gt;= 90%</option>
-          <option value="85">&gt;= 85%</option>
-          <option value="80">&gt;= 80%</option>
-          <option value="75">&gt;= 75%</option>
-          <option value="70">&gt;= 70%</option>
-        </select>
-      </div>
-      <button class="btn-scan" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button>
-    </div>
-
-    <div class="sf-row" style="padding-top:8px;border-top:1px solid #e2e8f0;background:#f8faff;margin:0 -16px -10px;padding-left:16px;padding-right:16px;padding-bottom:10px">
-      <span style="font-size:10px;font-weight:800;color:#4f46e5;text-transform:uppercase;letter-spacing:.4px;background:#eef2ff;padding:3px 7px;border-radius:4px">ALPHA 4Y FILTERS</span>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Max Ratări:</span>
-        <select id="scrCombHitStrict" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff;font-weight:600;color:#0f172a" onchange="saveStickyScreenerFilters(true);runScreener(true)">
-          <option value="999" selected>Toate</option>
-          <option value="0">0 ratări (100% Hit)</option>
-          <option value="1">Max 1 ratare</option>
-          <option value="2">Max 2 ratări</option>
-          <option value="3">Max 3 ratări</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Min. Comb. Target (%):</span>
-        <input type="number" id="scrMinTargetAvg" value="1" step="0.5" placeholder="Ex: 5" style="width:65px;height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;color:#0f766e" oninput="saveStickyScreenerFilters(false);renderScreenerTable()" onchange="saveStickyScreenerFilters(true)">
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Max Drop &lt;= (%):</span>
-        <input type="number" id="scrMaxDrop" value="7" step="0.5" min="0" placeholder="Ex: 10" style="width:65px;height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;color:#e0483e" oninput="saveStickyScreenerFilters(false);renderScreenerTable()" onchange="saveStickyScreenerFilters(true)">
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Max Results:</span>
-        <select id="scrTopN" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true);renderScreenerTable()">
-          <option value="9999" selected>Toate</option>
-          <option value="20">Top 20</option>
-          <option value="30">Top 30</option>
-          <option value="50">Top 50</option>
-          <option value="100">Top 100</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Min. Market Cap:</span>
-        <select id="scrMinMarketCap" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true);runScreener(true)">
-          <option value="0">All Caps</option>
-          <option value="1">&gt;= 1 B$</option>
-          <option value="2">&gt;= 2 B$</option>
-          <option value="5">&gt;= 5 B$</option>
-          <option value="10">&gt;= 10 B$</option>
-          <option value="20">&gt;= 20 B$</option>
-          <option value="50" selected>&gt;= 50 B$</option>
-          <option value="100">&gt;= 100 B$</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Max Target Div %:</span>
-        <select id="scrMaxTargetDiv" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true);renderScreenerTable()">
-          <option value="999">Toate</option>
-          <option value="10">&lt;= 10%</option>
-          <option value="15" selected>&lt;= 15%</option>
-          <option value="20">&lt;= 20%</option>
-          <option value="25">&lt;= 25%</option>
-          <option value="30">&lt;= 30%</option>
-          <option value="40">&lt;= 40%</option>
-          <option value="50">&lt;= 50%</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Data Source:</span>
-        <select id="scrDataSource" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true)">
-          <option value="github" selected>GitHub DB (Instant • Zilnic)</option>
-          <option value="yahoo">Yahoo Live (Online Direct)</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Recency:</span>
-        <select id="scrAcRec" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true);runScreener(true)">
-          <option value="auto" selected>Auto (Quant 35%)</option>
-          <option value="off">Equal Weight</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Auto Vol:</span>
-        <select id="scrAcVol" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true);runScreener(true)">
-          <option value="on" selected>ON (Decay)</option>
-          <option value="off">OFF (1.0x)</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Min. Real Odds:</span>
-        <select id="scrAcProb" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true);renderScreenerTable()">
-          <option value="0">All</option>
-          <option value="65">&gt;= 65%</option>
-          <option value="75">&gt;= 75%</option>
-          <option value="80" selected>&gt;= 80%</option>
-          <option value="85">&gt;= 85%</option>
-          <option value="90">&gt;= 90%</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:4px">
-        <span style="font-size:11px;font-weight:600;color:#334155">Min. Cycles:</span>
-        <select id="scrAcMinCy" style="height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font-size:11.5px;background:#fff" onchange="saveStickyScreenerFilters(true);renderScreenerTable()">
-          <option value="2" selected>&gt;= 2 cyc</option>
-          <option value="3">&gt;= 3 cyc</option>
-          <option value="4">&gt;= 4 cyc</option>
-          <option value="5">&gt;= 5 cyc</option>
-        </select>
-      </div>
-    </div>
-    <div id="scrProgBar" class="prog-bar"><div id="scrProgFill" class="prog-fill"></div></div>
-  </div>
-
-  <div class="scr-body">
-    <div class="scr-res-hdr">
-      <div class="scr-count" id="scrCountLbl">Showing 0 – 0 of 0 seasonal patterns</div>
-      <div class="scr-pag">
-        <button class="btn" id="btnPrevPage" onclick="changeScrPage(-1)" disabled>&lt;</button>
-        <span id="scrPageLbl" style="font-weight:600;color:#0f172a">Page 1 of 1</span>
-        <button class="btn" id="btnNextPage" onclick="changeScrPage(1)" disabled>&gt;</button>
-        <select id="scrPageSizeSel" style="border:1px solid #cbd5e1;border-radius:4px;padding:3px 6px;font-size:11px" onchange="st.scrPageSize=+this.value;st.scrPage=1;renderScreenerTable()">
-          <option value="25">25</option><option value="50">50</option><option value="100" selected>100</option>
-        </select>
-        <button class="btn" style="padding:3px 8px;font-size:11px" onclick="resetScreenerColumns()" title="Resetează ordinea coloanelor">↺ Reset Cols</button>
-        <button class="btn" style="padding:3px 8px;font-size:11px" onclick="expScreenerCSV()">⬇ Export CSV</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="twrap">
-        <table id="scrTbl">
-          <thead id="scrTHead">
-            <tr>
-              <th style="text-align:left" onclick="sortScreener('sym')">Symbol</th>
-              <th style="text-align:left" onclick="sortScreener('name')">Company</th>
-              <th onclick="sortScreener('marketCapB')">Mkt Cap</th>
-              <th onclick="sortScreener('sDoy')">Start</th>
-              <th onclick="sortScreener('eDoy')">End</th>
-              <th onclick="sortScreener('days')">Period</th>
-              <th class="th-sx" onclick="sortScreener('avgRet')">Avg Ret (SX)</th>
-              <th class="th-sx" onclick="sortScreener('annRet')">Ann. Ret</th>
-              <th class="th-sx" onclick="sortScreener('winPct')">Win %</th>
-              <th class="th-sx" onclick="sortScreener('sxHitRate')">SX Hit</th>
-              <th class="th-al" onclick="sortScreener('quantRet')">4Y Target</th>
-              <th class="th-al" onclick="sortScreener('volFactor')">Vol.F</th>
-              <th class="th-al" onclick="sortScreener('rOdds')">Real Odds</th>
-              <th class="th-al" onclick="sortScreener('qHitRate')">4Y Hit</th>
-              <th class="th-cb" onclick="sortScreener('avgTarget')">Comb. Target</th>
-              <th class="th-cb" onclick="sortScreener('targetPriceUsd')">Target Price ($ / €)</th>
-              <th class="th-cb" onclick="sortScreener('combHits')">Comb. Hit</th>
-              <th onclick="sortScreener('avgDropPct')">Avg Drop</th>
-              <th onclick="sortScreener('worstDropPct')">Max Drop</th>
-              <th style="text-align:center">Fav / Buy</th>
-              <th style="text-align:left">Comentariu Pattern</th>
-            </tr>
-          </thead>
-          <tbody id="scrTBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:12px">
-      <div class="ch" style="padding:8px 12px">
-        <b style="color:#b45309;font-size:12.5px">⭐ Lista Favorite (<span id="scrFavCount">0</span>)</b>
-        <span style="font-size:11px;color:#64748b">Rămân salvate aici până apeși <b>+ Buy</b> (se mută automat în Portfolio cu tot cu comentariu) sau <b>✕ Remove</b></span>
-      </div>
-      <div class="twrap">
-        <table id="scrFavTbl">
-          <thead id="scrFavTHead"></thead>
-          <tbody id="scrFavTBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-</div>
-`);
 const SCR_STICKY_LS_KEY = "seasonax_scr_sticky_filters_v1";
 const SCR_STICKY_TS_KEY = "seasonax_scr_sticky_ts_v1";
 const SCR_SESSION_DATE_KEY = "seasonax_scr_session_date_v1";
-const SCR_GH_CFG_KEY = "seasonax_4y_gh_cfg_v1";
 const SCR_GH_API = ["https://api", "github", "com"].join(".") + "/repos/";
 const SCR_GH_RAW = ["https://raw", "githubusercontent", "com"].join(".") + "/";
 
-const SCR_FILTER_IDS = [
-  "scrMarket", "scrStartShift", "scrYears", "scrExactYearsOnly", "scrDays", "scrCycle", "scrWinFilter",
-  "scrCombHitStrict", "scrMinTargetAvg", "scrMaxDrop", "scrTopN", "scrMinMarketCap",
-  "scrMaxTargetDiv", "scrDataSource", "scrAcRec", "scrAcVol", "scrAcProb", "scrAcMinCy"
-];
+let scrCloudPushTimer = null;
+
+function getTodayIsoDateStr(){
+  const now = new Date();
+  return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+}
+
+function getInitialScreenerDate(){
+  try{
+    const params = new URLSearchParams(window.location.search);
+    const urlDate = params.get("scrDate");
+    if(urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate)){
+      sessionStorage.setItem(SCR_SESSION_DATE_KEY, urlDate);
+      return urlDate;
+    }
+    const navEntries = (typeof performance !== "undefined" && performance.getEntriesByType)
+      ? performance.getEntriesByType("navigation")
+      : [];
+    const navType = (navEntries && navEntries[0] && navEntries[0].type) || "";
+    if(navType === "reload" || navType === "navigate"){
+      sessionStorage.removeItem(SCR_SESSION_DATE_KEY);
+      return getTodayIsoDateStr();
+    }
+    const sessDate = sessionStorage.getItem(SCR_SESSION_DATE_KEY);
+    if(sessDate && /^\d{4}-\d{2}-\d{2}$/.test(sessDate)) return sessDate;
+  }catch(e){}
+  return getTodayIsoDateStr();
+}
+
+function collectScreenerStickyPayload(){
+  let colOrder = null;
+  let favList = [];
+  let notesMap = {};
+  try{ colOrder = JSON.parse(localStorage.getItem("seasonax_scr_col_order_v1") || "null"); }catch(e){}
+  try{ favList = JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]"); }catch(e){}
+  try{ notesMap = JSON.parse(localStorage.getItem("seasonax_scr_notes_v1") || "{}"); }catch(e){}
+  return {
+    updatedAt: Date.now(),
+    market: document.getElementById("scrMarket")?.value,
+    years: document.getElementById("scrYears")?.value,
+    days: document.getElementById("scrDays")?.value,
+    startShift: document.getElementById("scrStartShift")?.value,
+    strictHist: document.getElementById("scrStrictHist")?.value,
+    dir: "long",
+    cycle: document.getElementById("scrCycle")?.value,
+    winFilter: document.getElementById("scrWinFilter")?.value,
+    maxResults: document.getElementById("scrMaxResults")?.value,
+    minMarketCap: document.getElementById("scrMinMarketCap")?.value,
+    maxDivPct: document.getElementById("scrMaxDivPct")?.value,
+    combHitStrict: document.getElementById("scrCombHitStrict")?.value,
+    minTargetAvg: document.getElementById("scrMinTargetAvg")?.value,
+    maxDropLimit: document.getElementById("scrMaxDropLimit")?.value,
+    dataSrc: document.getElementById("scrDataSrc")?.value,
+    acRec: document.getElementById("scrAcRec")?.value,
+    acVol: document.getElementById("scrAcVol")?.value,
+    oddsFilter: document.getElementById("scrOddsFilter")?.value,
+    minCycles: document.getElementById("scrMinCycles")?.value,
+    pageSize: document.getElementById("scrPageSize")?.value,
+    colOrder: Array.isArray(colOrder) ? colOrder : null,
+    favorites: Array.isArray(favList) ? favList : [],
+    notes: (notesMap && typeof notesMap === "object") ? notesMap : {}
+  };
+}
+
+function applyScreenerStickyObject(saved){
+  if(!saved || typeof saved !== "object") return;
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if(el && val !== undefined && val !== null) el.value = String(val);
+  };
+
+  setVal("scrMarket", saved.market);
+  setVal("scrYears", saved.years);
+
+  const validDays = ["5-30", "31-60", "61-90"];
+  if(saved.days && validDays.includes(String(saved.days))){
+    setVal("scrDays", saved.days);
+  } else {
+    setVal("scrDays", "5-30");
+  }
+
+  const validShifts = ["0", "1", "2", "3"];
+  if(saved.startShift !== undefined && validShifts.includes(String(saved.startShift))){
+    setVal("scrStartShift", saved.startShift);
+  } else {
+    setVal("scrStartShift", "0");
+  }
+
+  setVal("scrStrictHist", saved.strictHist);
+  setVal("scrCycle", saved.cycle);
+  setVal("scrWinFilter", saved.winFilter);
+  setVal("scrMaxResults", saved.maxResults);
+  setVal("scrMinMarketCap", saved.minMarketCap);
+  setVal("scrMaxDivPct", saved.maxDivPct);
+  setVal("scrCombHitStrict", saved.combHitStrict);
+  setVal("scrMinTargetAvg", saved.minTargetAvg);
+  setVal("scrMaxDropLimit", saved.maxDropLimit);
+  setVal("scrDataSrc", saved.dataSrc);
+  setVal("scrAcRec", saved.acRec);
+  setVal("scrAcVol", saved.acVol);
+  setVal("scrOddsFilter", saved.oddsFilter);
+  setVal("scrMinCycles", saved.minCycles);
+  setVal("scrPageSize", saved.pageSize);
+
+  if(Array.isArray(saved.colOrder) && saved.colOrder.length){
+    try{ localStorage.setItem("seasonax_scr_col_order_v1", JSON.stringify(saved.colOrder)); }catch(e){}
+  }
+  if(Array.isArray(saved.favorites)){
+    try{ localStorage.setItem("seasonax_scr_favorites_v1", JSON.stringify(saved.favorites)); }catch(e){}
+  }
+  if(saved.notes && typeof saved.notes === "object"){
+    try{ localStorage.setItem("seasonax_scr_notes_v1", JSON.stringify(saved.notes)); }catch(e){}
+  }
+}
 
 function getScrGithubCfg(){
   try{
-    const raw = JSON.parse(localStorage.getItem(SCR_GH_CFG_KEY) || "null");
+    const raw = JSON.parse(localStorage.getItem("seasonax_4y_gh_cfg_v1") || "null");
     if(raw && raw.repo && raw.token){
       return {
         repo: raw.repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
@@ -298,149 +132,12 @@ function getScrGithubCfg(){
   return null;
 }
 
-function getEffectiveScreenerDate(){
-  const inp = document.getElementById("scrStartDate");
-  if(inp && inp.value && /^\d{4}-\d{2}-\d{2}$/.test(inp.value)) return inp.value;
-  try{
-    const sess = sessionStorage.getItem(SCR_SESSION_DATE_KEY);
-    if(sess && /^\d{4}-\d{2}-\d{2}$/.test(sess)) return sess;
-  }catch(e){}
-  const tom = new Date(Date.now() + 86400000);
-  return tom.toISOString().slice(0, 10);
-}
-
-function setSessionScreenerDate(dateStr){
-  if(!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
-  try{ sessionStorage.setItem(SCR_SESSION_DATE_KEY, dateStr); }catch(e){}
-  const inp = document.getElementById("scrStartDate");
-  if(inp && inp.value !== dateStr) inp.value = dateStr;
-}
-
-function syncScreenerCycleWithDate(dateStr){
-  if(!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
-  const yr = parseInt(dateStr.slice(0, 4), 10);
-  if(isNaN(yr) || yr < 1900) return false;
-  const mapByMod = { 0: "elec", 1: "post", 2: "mid", 3: "pre" };
-  const targetCyc = mapByMod[yr % 4];
-  const cycSel = document.getElementById("scrCycle");
-  if(!cycSel || !targetCyc || cycSel.value === "all") return false;
-  if(cycSel.value !== targetCyc){
-    cycSel.value = targetCyc;
-    return true;
-  }
-  return false;
-}
-
-function onScreenerStartDateChanged(dateStr){
-  setSessionScreenerDate(dateStr);
-  syncScreenerCycleWithDate(dateStr);
-  saveStickyScreenerFilters(true);
-  if(typeof runScreener === "function") runScreener(true);
-}
-
-function getLockedScreenerYearsValue(){
-  const yrsSel = document.getElementById("scrYears");
-  if(yrsSel && yrsSel.value) return parseInt(yrsSel.value, 10);
-  try{
-    const saved = JSON.parse(localStorage.getItem(SCR_STICKY_LS_KEY) || "null");
-    if(saved && saved.scrYears) return parseInt(saved.scrYears, 10);
-  }catch(e){}
-  return 40;
-}
-
-function applyChartAndYearsLockState(){
-  const lockedYrs = getLockedScreenerYearsValue();
-  const lockedCycle = document.getElementById("scrCycle")?.value || "all";
-
-  if(typeof st !== "undefined"){
-    st.chartExamYears = lockedYrs;
-    if(lockedCycle) st.activeChartCycle = lockedCycle;
-  }
-
-  const chartYrsSel = document.getElementById("chartExamYears");
-  if(chartYrsSel && !isNaN(lockedYrs)){
-    chartYrsSel.value = String(lockedYrs);
-  }
-}
-
-function onScreenerYearsChanged(){
-  applyChartAndYearsLockState();
-  saveStickyScreenerFilters(true);
-  if(typeof runScreener === "function") runScreener(true);
-}
-
-function collectScreenerStickyPayload(){
-  const payload = { updatedAt: Date.now() };
-  SCR_FILTER_IDS.forEach(id => {
-    const el = document.getElementById(id);
-    if(el) payload[id] = el.value;
-  });
-  try{
-    const colOrder = JSON.parse(localStorage.getItem("seasonax_scr_col_order_v1") || "null");
-    if(Array.isArray(colOrder) && colOrder.length > 0) payload.colOrder = colOrder;
-  }catch(e){}
-  try{
-    const chartColOrder = JSON.parse(localStorage.getItem("seasonax_chart_col_order_v1") || "null");
-    if(Array.isArray(chartColOrder) && chartColOrder.length > 0) payload.chartColOrder = chartColOrder;
-  }catch(e){}
-  try{
-    const favs = JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "null");
-    if(Array.isArray(favs)) payload.favorites = favs;
-  }catch(e){}
-  try{
-    const notes = JSON.parse(localStorage.getItem("seasonax_scr_notes_v1") || "null");
-    if(notes && typeof notes === "object") payload.notes = notes;
-  }catch(e){}
-  return payload;
-}
-
-function applyScreenerStickyObject(obj){
-  if(!obj || typeof obj !== "object") return;
-  SCR_FILTER_IDS.forEach(id => {
-    if(obj[id] !== undefined && obj[id] !== null){
-      const el = document.getElementById(id);
-      if(el) el.value = String(obj[id]);
-    }
-  });
-  if(Array.isArray(obj.colOrder) && obj.colOrder.length > 0){
-    try{ localStorage.setItem("seasonax_scr_col_order_v1", JSON.stringify(obj.colOrder)); }catch(e){}
-  }
-  if(Array.isArray(obj.chartColOrder) && obj.chartColOrder.length > 0){
-    try{ localStorage.setItem("seasonax_chart_col_order_v1", JSON.stringify(obj.chartColOrder)); }catch(e){}
-  }
-  if(Array.isArray(obj.favorites)){
-    try{ localStorage.setItem("seasonax_scr_favorites_v1", JSON.stringify(obj.favorites)); }catch(e){}
-  }
-  if(obj.notes && typeof obj.notes === "object"){
-    try{
-      const prevNotes = JSON.parse(localStorage.getItem("seasonax_scr_notes_v1") || "{}");
-      const mergedNotes = Object.assign({}, obj.notes, prevNotes);
-      localStorage.setItem("seasonax_scr_notes_v1", JSON.stringify(mergedNotes));
-    }catch(e){}
-  }
-  applyChartAndYearsLockState();
-}
-
-let _scrCloudPushTimer = null;
-
 async function pushScreenerStickyToGithub(payload){
   const cfg = getScrGithubCfg();
   if(!cfg || !cfg.repo || !cfg.token) return false;
   try{
     const apiUrl = SCR_GH_API + cfg.repo + "/contents/profiles.js";
     const headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" };
-
-    let localCustomProfiles = {};
-    try{
-      const rawP = JSON.parse(localStorage.getItem("seasonax_scr_custom_profiles_v1") || "{}");
-      if(rawP && typeof rawP === "object") localCustomProfiles = rawP;
-    }catch(e){}
-
-    let deletedProfiles = [];
-    try{
-      const delArr = JSON.parse(localStorage.getItem("seasonax_scr_deleted_profiles_v1") || "[]");
-      if(Array.isArray(delArr)) deletedProfiles = delArr;
-    }catch(e){}
 
     for(let attempt = 0; attempt < 2; attempt++){
       let sha = null;
@@ -467,16 +164,6 @@ async function pushScreenerStickyToGithub(payload){
         }
       }
 
-      deletedProfiles.forEach(delName => {
-        if(delName && delName !== "__STICKY_FILTERS__") delete profilesObj[delName];
-      });
-
-      Object.keys(localCustomProfiles).forEach(k => {
-        if(k && k !== "__STICKY_FILTERS__" && localCustomProfiles[k] && typeof localCustomProfiles[k] === "object"){
-          profilesObj[k] = localCustomProfiles[k];
-        }
-      });
-
       profilesObj.__STICKY_FILTERS__ = payload;
       const fileTxt = "var SAVED_SCREENER_PROFILES = " + JSON.stringify(profilesObj, null, 2) + ";\n";
       const bytesOut = new TextEncoder().encode(fileTxt);
@@ -488,59 +175,18 @@ async function pushScreenerStickyToGithub(payload){
         cache: "no-store",
         headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: "Sync screener sticky filters, profiles, columns & favorites",
+          message: "Sync screener sticky filters, columns & favorites",
           content: btoa(binOut),
           ...(sha ? { sha } : {})
         })
       });
       if(putRes.ok){
         window.SAVED_SCREENER_PROFILES = profilesObj;
-        try{ localStorage.removeItem("seasonax_scr_deleted_profiles_v1"); }catch(e){}
-        if(typeof populateScreenerProfilesDropdown === "function"){
-          populateScreenerProfilesDropdown(document.getElementById("scrProfileSel")?.value || "");
-        }
         return true;
       }
     }
   }catch(e){}
   return false;
-}
-
-function saveStickyScreenerFilters(syncCloud){
-  const payload = collectScreenerStickyPayload();
-  try{
-    localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(payload));
-    localStorage.setItem(SCR_STICKY_TS_KEY, String(payload.updatedAt));
-  }catch(e){}
-  applyChartAndYearsLockState();
-
-  if(syncCloud){
-    clearTimeout(_scrCloudPushTimer);
-    _scrCloudPushTimer = setTimeout(() => { pushScreenerStickyToGithub(payload); }, 350);
-  }
-}
-
-async function forcePushScreenerCloudNow(){
-  const cfg = getScrGithubCfg();
-  if(!cfg || !cfg.repo || !cfg.token){
-    if(typeof setupPortfolioCloudSync === "function") setupPortfolioCloudSync();
-    return;
-  }
-  const badge = document.getElementById("statusBadge");
-  if(badge){ badge.style.background = "#e0f2fe"; badge.style.color = "#0369a1"; badge.textContent = "⏳ Sincronizez filtrele, coloanele și favoritele..."; }
-  const payload = collectScreenerStickyPayload();
-  try{
-    localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(payload));
-    localStorage.setItem(SCR_STICKY_TS_KEY, String(payload.updatedAt));
-  }catch(e){}
-  const ok = await pushScreenerStickyToGithub(payload);
-  if(badge){
-    if(ok){
-      badge.style.background = "#dcfce7"; badge.style.color = "#166534"; badge.textContent = "☁️ Filtre, coloane & favorite sincronizate!";
-    } else {
-      badge.style.background = "#fee2e2"; badge.style.color = "#991b1b"; badge.textContent = "⚠️ Eroare sincronizare GitHub";
-    }
-  }
 }
 
 async function pullScreenerStickyFromGithub(forceApply){
@@ -586,25 +232,6 @@ async function pullScreenerStickyFromGithub(forceApply){
     }catch(e){}
   }
 
-  if(remoteProfiles && typeof remoteProfiles === "object"){
-    try{
-      const localP = JSON.parse(localStorage.getItem("seasonax_scr_custom_profiles_v1") || "{}");
-      let profChanged = false;
-      Object.keys(remoteProfiles).forEach(k => {
-        if(k !== "__STICKY_FILTERS__" && remoteProfiles[k] && typeof remoteProfiles[k] === "object"){
-          localP[k] = remoteProfiles[k];
-          profChanged = true;
-        }
-      });
-      if(profChanged){
-        localStorage.setItem("seasonax_scr_custom_profiles_v1", JSON.stringify(localP));
-      }
-      if(typeof populateScreenerProfilesDropdown === "function"){
-        populateScreenerProfilesDropdown(document.getElementById("scrProfileSel")?.value || "");
-      }
-    }catch(e){}
-  }
-
   const remoteSticky = remoteProfiles && remoteProfiles.__STICKY_FILTERS__;
   if(!remoteSticky || typeof remoteSticky !== "object") return false;
 
@@ -629,10 +256,6 @@ async function pullScreenerStickyFromGithub(forceApply){
 
     if(typeof renderScreenerTable === "function") renderScreenerTable();
 
-    const qp = new URLSearchParams(window.location.search);
-    const isChartOrPortfolio = !!qp.get("sym") || qp.get("view") === "chart" || qp.get("view") === "portfolio";
-    if(isChartOrPortfolio) return true;
-
     const scanParamsChanged =
       prevMarket !== document.getElementById("scrMarket")?.value ||
       prevYears !== document.getElementById("scrYears")?.value ||
@@ -648,29 +271,416 @@ async function pullScreenerStickyFromGithub(forceApply){
   return false;
 }
 
-(function initScreenerStickyFiltersSafe(){
-  const qp = new URLSearchParams(window.location.search);
-  const hasSym = !!qp.get("sym");
-  const urlView = qp.get("view") || (hasSym ? "chart" : "");
-
+function saveStickyScreenerFilters(immediate){
   try{
-    const localRaw = JSON.parse(localStorage.getItem(SCR_STICKY_LS_KEY) || "null");
-    if(localRaw && typeof localRaw === "object"){
-      applyScreenerStickyObject(localRaw);
-    } else if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__){
-      applyScreenerStickyObject(SAVED_SCREENER_PROFILES.__STICKY_FILTERS__);
+    const data = collectScreenerStickyPayload();
+    localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(data));
+    localStorage.setItem(SCR_STICKY_TS_KEY, String(data.updatedAt));
+
+    clearTimeout(scrCloudPushTimer);
+    if(immediate){
+      pushScreenerStickyToGithub(data);
+    } else {
+      scrCloudPushTimer = setTimeout(() => {
+        pushScreenerStickyToGithub(data);
+      }, 900);
     }
   }catch(e){}
+}
 
-  const initDate = getEffectiveScreenerDate();
-  setSessionScreenerDate(initDate);
-  syncScreenerCycleWithDate(initDate);
+function restoreStickyScreenerFilters(){
+  try{
+    const localSaved = JSON.parse(localStorage.getItem(SCR_STICKY_LS_KEY) || "null");
+    const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || (localSaved && localSaved.updatedAt) || "0");
+    const remoteSaved = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__)
+      ? SAVED_SCREENER_PROFILES.__STICKY_FILTERS__
+      : null;
+    const remoteTs = Number(remoteSaved && remoteSaved.updatedAt) || 0;
 
-  if(hasSym || urlView === "chart" || urlView === "portfolio"){
+    let chosen = localSaved;
+    if(remoteSaved && remoteTs > localTs){
+      chosen = remoteSaved;
+      localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSaved));
+      localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs));
+    }
+    if(chosen) applyScreenerStickyObject(chosen);
+  }catch(e){}
+}
+
+function refreshScrCloudButtonVisual(){
+  try{
+    const cfg = getScrGithubCfg();
+    const btn = document.getElementById("btnGhSync");
+    const cfgBtn = document.getElementById("btnGhCfg");
+    if(btn && cfg && cfg.repo && cfg.token){
+      btn.textContent = "🔄 Sync";
+      btn.style.background = "#dcfce7";
+      btn.style.color = "#166534";
+      btn.style.borderColor = "#86efac";
+      btn.title = "Sincronizează instant setările, coloanele, favoritele și profilurile cu Cloud";
+      if(cfgBtn) cfgBtn.style.display = "inline-block";
+    } else if(btn){
+      btn.textContent = "☁️ Cloud Sync";
+      if(cfgBtn) cfgBtn.style.display = "none";
+    }
+  }catch(e){}
+}
+
+async function onScrCloudSyncClick(){
+  const cfg = getScrGithubCfg();
+  if(!cfg || !cfg.repo || !cfg.token){
+    setupGithubToken();
     return;
   }
+  const badge = document.getElementById("statusBadge");
+  if(badge){
+    badge.style.background = "#e0f2fe";
+    badge.style.color = "#0369a1";
+    badge.textContent = "⏳ Sincronizez cu Cloud...";
+  }
 
-  setTimeout(() => {
-    pullScreenerStickyFromGithub(false);
-  }, 450);
+  const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || "0");
+  const payload = collectScreenerStickyPayload();
+  let pushedOk = true;
+  if(localTs > 0){
+    pushedOk = await pushScreenerStickyToGithub(payload);
+  }
+
+  await pullScreenerStickyFromGithub(true);
+  if(typeof syncProfilesFromGithub === "function"){
+    await syncProfilesFromGithub();
+  }
+  if(typeof renderScreenerTable === "function"){
+    renderScreenerTable();
+  }
+  if(badge){
+    const favCnt = typeof getScreenerFavorites === "function" ? getScreenerFavorites().length : 0;
+    if(!pushedOk){
+      badge.style.background = "#fee2e2";
+      badge.style.color = "#991b1b";
+      badge.textContent = "⚠️ Eroare la trimitere în GitHub (verifică token-ul cu ⚙️)!";
+    } else {
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = "✅ Sincronizat PC ↔ Telefon (" + favCnt + " favorite)!";
+    }
+  }
+}
+
+function setupGithubToken(){
+  let cur = getScrGithubCfg() || { repo: "seby9279/seby", token: "" };
+  const repo = prompt("Introdu Repository-ul GitHub (ex: seby9279/seby):", cur.repo || "seby9279/seby");
+  if(!repo) return;
+  const token = prompt("Introdu GitHub Token (ghp_...):", cur.token || "");
+  if(!token) return;
+
+  const cleanCfg = {
+    repo: repo.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
+    token: token.trim()
+  };
+  try{ localStorage.setItem("seasonax_4y_gh_cfg_v1", JSON.stringify(cleanCfg)); }catch(e){}
+
+  refreshScrCloudButtonVisual();
+  onScrCloudSyncClick();
+}
+
+(function(){
+  const scrEl = document.getElementById("screenerView");
+  if(!scrEl) return;
+
+  const initDate = getInitialScreenerDate();
+
+  scrEl.innerHTML = `
+  <div class="scr-banner">
+    <h2>Seasonality Screener</h2>
+    <p>Spot better seasonal opportunities faster across S&amp;P 500, STOXX Europe 600 &amp; FTSE All-World (by Market Cap) companies. It only takes one click.</p>
+  </div>
+  <div class="scr-sx-wrap">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:4px">
+      <div style="display:flex;align-items:center;gap:8px"><span class="tag-sx">SEASONAX FILTERS</span><span style="font-size:11px;color:#64748b">Parametrii clasici de sezonalitate anuală &amp; ciclu electoral (Long / Buy)</span></div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        <span style="font-size:11px;font-weight:700;color:#475569">📁 Profiluri:</span>
+        <select id="scrProfileSel" onchange="applyScreenerProfile(this.value)" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:600;min-width:165px"></select>
+        <button class="btn teal-solid" style="padding:4px 9px;font-size:11px" onclick="saveCurrentProfile()">💾 Save Profile</button>
+        <button class="btn" style="padding:4px 8px;font-size:11px;color:#e0483e" onclick="deleteCurrentProfile()" title="Șterge profilul selectat">🗑</button>
+        <button class="btn" id="btnGhSync" style="padding:4px 8px;font-size:11px" onclick="onScrCloudSyncClick()">☁️ Cloud Sync</button>
+        <button class="btn" id="btnGhCfg" style="display:none;padding:4px 7px;font-size:11px" onclick="setupGithubToken()" title="Schimbă Repository sau Token GitHub">⚙️</button>
+      </div>
+    </div>
+    <div class="scr-filters" style="grid-template-columns:repeat(auto-fit,minmax(125px,1fr))">
+      <div class="sf-grp">
+        <label>Market ⓘ</label>
+        <select id="scrMarket" onchange="saveStickyScreenerFilters();runScreener(true)">
+          <option value="sp_eu" selected>🇺🇸🇪🇺 S&amp;P 500 + STOXX Europe 600</option>
+          <option value="sp500">🇺🇸 S&amp;P 500 (500 Companii)</option>
+          <option value="eu600">🇪🇺 STOXX Europe 600 (~600 EU)</option>
+          <option value="ftse_all">🌍 FTSE All-World + S&amp;P + EU (~1500+)</option>
+          <option value="ftse_intl">🌐 FTSE Non-US + Europa (~1000+)</option>
+          <option value="top50">🇺🇸 US Top 50 Mega-Cap</option>
+          <option value="tech">🇺🇸 US Information Technology</option>
+          <option value="fin">🇺🇸 US Financials &amp; Real Estate</option>
+          <option value="hc">🇺🇸 US Health Care</option>
+          <option value="cons">🇺🇸 US Consumer &amp; Comm.</option>
+          <option value="ind">🇺🇸 US Industrials &amp; Energy</option>
+          <option value="cached">⚡ Doar simbolurile din Cache</option>
+        </select>
+      </div>
+      <div class="sf-grp">
+        <label>Start date ⓘ</label>
+        <input type="date" id="scrStartDate" value="${initDate}" onchange="onScreenerStartDateChange(this.value)">
+      </div>
+      <div class="sf-grp">
+        <label>Start flex. ⓘ</label>
+        <select id="scrStartShift" onchange="saveStickyScreenerFilters();runScreener(true)">
+          <option value="0" selected>Exact (0 zile)</option>
+          <option value="1">± 1 zi</option>
+          <option value="2">± 2 zile</option>
+          <option value="3">± 3 zile</option>
+        </select>
+      </div>
+      <div class="sf-grp">
+        <label>Examination period ⓘ</label>
+        <select id="scrYears" onchange="saveStickyScreenerFilters();runScreener(true)">
+          <option value="10">10 years</option>
+          <option value="15">15 years</option>
+          <option value="20">20 years</option>
+          <option value="25">25 years</option>
+          <option value="30">30 years</option>
+          <option value="40" selected>40 years</option>
+          <option value="99">Max available (All)</option>
+        </select>
+      </div>
+      <div class="sf-grp">
+        <label>Istoric ani ⓘ</label>
+        <select id="scrStrictHist" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+          <option value="1" selected>Doar complet (N/N)</option>
+          <option value="0">Orice (&gt;= 2 ani)</option>
+        </select>
+      </div>
+      <div class="sf-grp">
+        <label>Time period ⓘ</label>
+        <select id="scrDays" onchange="saveStickyScreenerFilters();runScreener(true)">
+          <option value="5-30" selected>5 - 30 days</option>
+          <option value="31-60">31 - 60 days</option>
+          <option value="61-90">61 - 90 days</option>
+        </select>
+      </div>
+      <div class="sf-grp">
+        <label>U.S. election cycle ⓘ</label>
+        <select id="scrCycle" onchange="saveStickyScreenerFilters();runScreener(true)">
+          <option value="all">All years</option>
+          <option value="elec">Election years (2024, 2020, 2016...)</option>
+          <option value="post">Post-election years (2025, 2021, 2017...)</option>
+          <option value="mid">Midterm years (2026, 2022, 2018...)</option>
+          <option value="pre">Pre-election years (2027, 2023, 2019...)</option>
+        </select>
+      </div>
+      <div class="sf-grp">
+        <label>Filter win % ⓘ</label>
+        <select id="scrWinFilter" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+          <option value="0" selected>---</option>
+          <option value="60">&gt;= 60%</option>
+          <option value="70">&gt;= 70%</option>
+          <option value="75">&gt;= 75%</option>
+          <option value="80">&gt;= 80%</option>
+          <option value="85">&gt;= 85%</option>
+          <option value="90">&gt;= 90%</option>
+          <option value="95">&gt;= 95%</option>
+          <option value="100">100% (Toate pozitive)</option>
+        </select>
+      </div>
+      <div class="sf-grp" style="justify-content:flex-end">
+        <label>&nbsp;</label>
+        <button class="btn teal-solid" id="btnRunScr" onclick="toggleScreenerScan()">Scan Market</button>
+      </div>
+    </div>
+  </div>
+  <div class="scr-alpha-bar">
+    <span class="tag-al">ALPHA 4Y FILTERS</span>
+    <span><b>Max Ratări:</b>
+      <select id="scrCombHitStrict" onchange="saveStickyScreenerFilters();runScreener(true)">
+        <option value="0" selected>0</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="999">Toate</option>
+      </select>
+    </span>
+    <span><b>Min. Comb. Target (%):</b>
+      <input type="number" id="scrMinTargetAvg" value="7" step="0.5" placeholder="ex: 8" style="width:64px;padding:3px 6px;border:1px solid #0f766e;border-radius:4px;font-size:11.5px;font-weight:700;color:#0f766e" oninput="saveStickyScreenerFilters();renderScreenerTable()">
+    </span>
+    <span><b>Max Drop &lt;= (%):</b>
+      <input type="number" id="scrMaxDropLimit" value="" step="0.5" min="0" placeholder="ex: 8" style="width:64px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-weight:700;color:#991b1b" oninput="saveStickyScreenerFilters();renderScreenerTable()">
+    </span>
+    <span><b>Max Results:</b>
+      <select id="scrMaxResults" onchange="saveStickyScreenerFilters();st.scrPage=1;renderScreenerTable()">
+        <option value="10">Top 10</option>
+        <option value="25">Top 25</option>
+        <option value="50">Top 50</option>
+        <option value="100" selected>Top 100</option>
+        <option value="9999">Toate</option>
+      </select>
+    </span>
+    <span><b>Min. Market Cap:</b>
+      <select id="scrMinMarketCap" onchange="saveStickyScreenerFilters();runScreener(true)">
+        <option value="0">Toate</option>
+        <option value="10">&gt;= 10 B$</option>
+        <option value="25">&gt;= 25 B$</option>
+        <option value="50" selected>&gt;= 50 B$</option>
+        <option value="100">&gt;= 100 B$</option>
+        <option value="250">&gt;= 250 B$</option>
+      </select>
+    </span>
+    <span><b>Max Target Div %:</b>
+      <select id="scrMaxDivPct" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+        <option value="999">---</option>
+        <option value="10">&lt;= 10%</option>
+        <option value="15">&lt;= 15%</option>
+        <option value="20">&lt;= 20%</option>
+        <option value="25" selected>&lt;= 25%</option>
+        <option value="35">&lt;= 35%</option>
+        <option value="50">&lt;= 50%</option>
+      </select>
+    </span>
+    <span><b>Data Source:</b>
+      <select id="scrDataSrc" onchange="saveStickyScreenerFilters()">
+        <option value="auto" selected>GitHub DB (Instant • Zilnic)</option>
+      </select>
+    </span>
+    <span><b>Recency:</b>
+      <select id="scrAcRec" onchange="saveStickyScreenerFilters();runScreener(true)">
+        <option value="auto" selected>Auto (Quant 35%)</option>
+        <option value="off">Off (Equal Weight)</option>
+      </select>
+    </span>
+    <span><b>Auto Vol:</b>
+      <select id="scrAcVol" onchange="saveStickyScreenerFilters();runScreener(true)">
+        <option value="on" selected>ON (Decay)</option>
+        <option value="off">OFF (1.00x)</option>
+      </select>
+    </span>
+    <span><b>Min. Real Odds:</b>
+      <select id="scrOddsFilter" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+        <option value="0" selected>---</option>
+        <option value="55">&gt;= 55%</option>
+        <option value="60">&gt;= 60%</option>
+        <option value="65">&gt;= 65%</option>
+        <option value="70">&gt;= 70%</option>
+        <option value="75">&gt;= 75%</option>
+        <option value="80">&gt;= 80%</option>
+        <option value="85">&gt;= 85%</option>
+        <option value="90">&gt;= 90%</option>
+        <option value="95">&gt;= 95%</option>
+        <option value="100">100%</option>
+      </select>
+    </span>
+    <span><b>Min. Cycles:</b>
+      <select id="scrMinCycles" onchange="saveStickyScreenerFilters();renderScreenerTable()">
+        <option value="2">&gt;= 2 cyc</option>
+        <option value="3">&gt;= 3 cyc</option>
+        <option value="4">&gt;= 4 cyc</option>
+        <option value="5" selected>&gt;= 5 cyc</option>
+        <option value="6">&gt;= 6 cyc</option>
+        <option value="7">&gt;= 7 cyc</option>
+      </select>
+    </span>
+  </div>
+  <div class="scr-main">
+    <div class="prog-bar" id="scrProgBar"><div class="prog-fill" id="scrProgFill"></div></div>
+    <div class="scr-topbar">
+      <div class="scr-count" id="scrCountLbl">Pregătesc scanarea pieței...</div>
+      <div class="pg-btns">
+        <button class="btn" onclick="changeScrPage(-1)">&lt;</button>
+        <span id="scrPageLbl" style="font-weight:600;padding:0 6px">Page 1 of 1</span>
+        <button class="btn" onclick="changeScrPage(1)">&gt;</button>
+        <select id="scrPageSize" onchange="saveStickyScreenerFilters();st.scrPage=1;renderScreenerTable()" style="padding:4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px">
+          <option value="25">25</option><option value="50">50</option><option value="100" selected>100</option>
+        </select>
+        <button class="btn" onclick="resetScreenerColumns()" title="Resetează ordinea coloanelor la cea inițială">↺ Reset Cols</button>
+        <button class="btn" onclick="expScreenerCSV()">⬇ Export CSV</button>
+      </div>
+    </div>
+    <div class="card" style="padding:0">
+      <div class="twrap" style="max-height:520px">
+        <table id="scrTable">
+          <thead id="scrTHead"></thead>
+          <tbody id="scrTBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div style="margin-top:18px">
+      <div class="scr-topbar" style="margin-bottom:8px">
+        <div class="scr-count" id="scrFavCountLbl" style="color:#92400e">⭐ Lista Favorite (0)</div>
+        <span style="font-size:11.5px;color:#64748b">Rămân salvate aici până apeși <b>+ Buy</b> (se mută automat în Portfolio cu tot cu comentariu) sau <b>✕ Remove</b></span>
+      </div>
+      <div class="card" style="padding:0;border:1.5px solid #fde68a">
+        <div class="twrap" style="max-height:360px">
+          <table id="scrFavTable">
+            <thead id="scrFavTHead"></thead>
+            <tbody id="scrFavTBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  `;
+
+  restoreStickyScreenerFilters();
+  const sdInp = document.getElementById("scrStartDate");
+  if(sdInp) sdInp.value = initDate;
+  syncScreenerCycleWithDate(initDate);
+  refreshScrCloudButtonVisual();
+
+  const tabScrBtn = document.getElementById("tabScreener");
+  if(tabScrBtn){
+    tabScrBtn.addEventListener("click", function(){
+      const savedSessDate = sessionStorage.getItem(SCR_SESSION_DATE_KEY);
+      const inp = document.getElementById("scrStartDate");
+      if(savedSessDate && inp && inp.value !== savedSessDate){
+        inp.value = savedSessDate;
+        syncScreenerCycleWithDate(savedSessDate);
+      }
+      if(!Array.isArray(st.scrResults) || st.scrResults.length === 0){
+        if(typeof runScreener === "function") runScreener(false);
+      }
+    });
+  }
+
+  window.addEventListener("load", () => {
+    setTimeout(() => {
+      pullScreenerStickyFromGithub(false);
+    }, 1500);
+  });
 })();
+
+function getElectionCycleForYear(yr){
+  const y = Number(yr);
+  if(!y || isNaN(y)) return "all";
+  const mod = ((y % 4) + 4) % 4;
+  if(mod === 0) return "elec";
+  if(mod === 1) return "post";
+  if(mod === 2) return "mid";
+  return "pre";
+}
+
+function syncScreenerCycleWithDate(dateStr){
+  if(!dateStr) return;
+  const yr = parseInt(String(dateStr).split("-")[0], 10);
+  if(!yr || isNaN(yr)) return;
+  const cyc = getElectionCycleForYear(yr);
+  const cycEl = document.getElementById("scrCycle");
+  if(cycEl && cycEl.value !== cyc){
+    cycEl.value = cyc;
+  }
+}
+
+function onScreenerStartDateChange(dateStr){
+  if(dateStr){
+    try{ sessionStorage.setItem(SCR_SESSION_DATE_KEY, dateStr); }catch(e){}
+  }
+  syncScreenerCycleWithDate(dateStr);
+  saveStickyScreenerFilters();
+  if(typeof runScreener === "function") runScreener(true);
+}

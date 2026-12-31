@@ -1,7 +1,26 @@
 const CHART_COLS_LS_KEY = "seasonax_chart_col_order_v1";
+const PATTERN_NOTES_LS_KEY = "seasonax_pattern_notes_v1";
 
 function getPatternStorageKey(sym, sDoy, eDoy, cycle){
-  return String(sym || "").trim().toUpperCase() + "|" + (Number(sDoy) || 0) + "|" + (Number(eDoy) || 0) + "|" + String(cycle || "all").trim();
+  return String(sym || "").trim() + "_" + Number(sDoy || 0) + "_" + Number(eDoy || 0) + "_" + String(cycle || "all");
+}
+
+function getAllPatternNotesMap(){
+  try{ return JSON.parse(localStorage.getItem(PATTERN_NOTES_LS_KEY) || "{}") || {}; }catch(e){ return {}; }
+}
+
+function getNoteForPattern(sym, sDoy, eDoy, cycle){
+  const map = getAllPatternNotesMap();
+  return map[getPatternStorageKey(sym, sDoy, eDoy, cycle)] || "";
+}
+
+function saveNoteForPattern(sym, sDoy, eDoy, cycle, note){
+  const map = getAllPatternNotesMap();
+  const key = getPatternStorageKey(sym, sDoy, eDoy, cycle);
+  const clean = String(note || "");
+  if(clean.trim()) map[key] = clean;
+  else delete map[key];
+  try{ localStorage.setItem(PATTERN_NOTES_LS_KEY, JSON.stringify(map)); }catch(e){}
 }
 
 function renderHitBadgeHtml(hitFlag, tgtVal){
@@ -229,7 +248,7 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   const yrVolScale = yrs.map((yr, i) => {
     if(volMode === "off") return 1.0;
     const arr = st.byYear[yr];
-    if(!arr || !arr.length) return 1.0;
+    if(!arr || arr.length < 2) return 1.0;
     return 0.75 + 0.55 * Math.exp(-0.30 * (totalYrs - 1 - i));
   });
   const dailyByYear = {};
@@ -371,8 +390,8 @@ function computeNext4YPatterns(){
     const minStartDoy = (fYr === curYear) ? todayDoy : 0;
 
     const candidates = [];
-    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 3){
-      for(let dur = 14; dur <= 84; dur += 7){
+    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 7){
+      for(let dur = 14; dur <= 84; dur += 14){
         const eDoy = (sDoy + dur) % 365;
         const wraps = eDoy < sDoy;
         const trades = [];
@@ -631,7 +650,7 @@ function updateChartFavButtonUI(){
 
   if(cmtInp && document.activeElement !== cmtInp){
     const favItem = matchIdx !== -1 ? favs[matchIdx] : null;
-    cmtInp.value = (favItem && favItem.comment !== undefined) ? favItem.comment : (typeof getNoteForPattern === "function" ? getNoteForPattern(st.sym, sDoy, eDoy, cycle) : "");
+    cmtInp.value = (favItem && favItem.comment !== undefined) ? favItem.comment : getNoteForPattern(st.sym, sDoy, eDoy, cycle);
   }
   if(!btn) return;
   if(matchIdx !== -1){
@@ -648,7 +667,7 @@ function saveCurrentChartComment(val){
   if(typeof st === "undefined" || !st.sym) return;
   const cleanVal = String(val || "");
   const { sDoy, eDoy, cycle } = getCurrentChartFavoriteWindow();
-  if(typeof saveNoteForPattern === "function") saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cleanVal);
+  saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cleanVal);
   if(typeof getScreenerFavorites === "function" && typeof saveScreenerFavorites === "function"){
     const favs = getScreenerFavorites();
     const matchIdx = findMatchingFavoritePatternIndex(favs, st.sym, sDoy, eDoy, cycle);
@@ -702,9 +721,9 @@ function toggleCurrentChartFavorite(){
   }
   favObj.favKey = getPatternStorageKey(st.sym, sDoy, eDoy, cycle);
   const cmtVal = document.getElementById("chartFavCommentInp")?.value || "";
-  favObj.comment = cmtVal || (typeof getNoteForPattern === "function" ? getNoteForPattern(st.sym, sDoy, eDoy, cycle) : "");
+  favObj.comment = cmtVal || getNoteForPattern(st.sym, sDoy, eDoy, cycle);
   favObj.addedAt = Date.now();
-  if(cmtVal && typeof saveNoteForPattern === "function") saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cmtVal);
+  if(cmtVal) saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cmtVal);
   favs.unshift(favObj);
   saveScreenerFavorites(favs);
   if(typeof renderScreenerTable === "function") renderScreenerTable();
