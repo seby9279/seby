@@ -289,11 +289,13 @@ function hydrateSymbolOnDemand(sym){
   const isEuTicker = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
   const sources = isEuTicker
     ? [
+        typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
         typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
         typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
         typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
       ]
     : [
+        typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
         typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
         typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
         typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
@@ -337,6 +339,7 @@ function populateGlobalSearchDatalist(){
 
 function getSymbolMarketCap(sym){
   if(st.cache && st.cache[sym] && st.cache[sym].mc > 0) return st.cache[sym].mc;
+  if(typeof MEGA_PRELOADED_DB !== "undefined" && MEGA_PRELOADED_DB[sym] && MEGA_PRELOADED_DB[sym].mc > 0) return Number(MEGA_PRELOADED_DB[sym].mc);
   if(typeof SP500_PRELOADED_DB !== "undefined" && SP500_PRELOADED_DB[sym] && SP500_PRELOADED_DB[sym].mc > 0) return Number(SP500_PRELOADED_DB[sym].mc);
   if(typeof EU600_PRELOADED_DB !== "undefined" && EU600_PRELOADED_DB[sym] && EU600_PRELOADED_DB[sym].mc > 0) return Number(EU600_PRELOADED_DB[sym].mc);
   if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
@@ -725,17 +728,22 @@ function saveLastScreenerResults(sig){
   }catch(e){}
 }
 
-async function ensureRequiredDatabasesForMarket(mkt){
+async function ensureRequiredDatabasesForMarket(mkt, minMc){
   const tasks = [];
-  if(mkt === "eu600" || mkt === "sp_eu" || mkt === "ftse_all" || mkt === "ftse_intl"){
-    if(typeof window.ensureEuDbLoaded === "function") tasks.push(window.ensureEuDbLoaded());
+  if(typeof window.ensureMegaDbLoaded === "function"){
+    tasks.push(window.ensureMegaDbLoaded());
   }
-  if(mkt === "ftse_all" || mkt === "ftse_intl"){
-    if(typeof window.ensureIntlDbLoaded === "function") tasks.push(window.ensureIntlDbLoaded());
-  } else if(mkt !== "eu600" && mkt !== "cached"){
-    if(typeof SP500_PRELOADED_DB === "undefined" && typeof window.ensureIntlDbLoaded === "function"){
-      tasks.push(window.ensureIntlDbLoaded());
+  const needSmallCaps = !minMc || minMc < 40;
+  if(needSmallCaps && mkt !== "cached"){
+    if(mkt !== "eu600" && typeof window.ensureSp500DbLoaded === "function"){
+      tasks.push(window.ensureSp500DbLoaded());
     }
+    if((mkt === "eu600" || mkt === "sp_eu" || mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureEuDbLoaded === "function"){
+      tasks.push(window.ensureEuDbLoaded());
+    }
+  }
+  if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function"){
+    tasks.push(window.ensureIntlDbLoaded());
   }
   if(tasks.length > 0) await Promise.all(tasks);
 }
@@ -776,7 +784,7 @@ async function runScreener(forceRescan){
     }catch(e){}
   }
 
-  await ensureRequiredDatabasesForMarket(mkt);
+  await ensureRequiredDatabasesForMarket(mkt, minMc);
 
   hydrateSymbolOnDemand("EUR/USD");
   st.scrScanning = true;
