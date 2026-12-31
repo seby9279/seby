@@ -1,10 +1,13 @@
 const SCR_STICKY_LS_KEY = "seasonax_scr_sticky_filters_v1";
 const SCR_STICKY_TS_KEY = "seasonax_scr_sticky_ts_v1";
+const SCR_PROFILES_LS_KEY = "seasonax_scr_custom_profiles_v1";
 const SCR_SESSION_DATE_KEY = "seasonax_scr_session_date_v1";
 const SCR_GH_API = ["https://api", "github", "com"].join(".") + "/repos/";
 const SCR_GH_RAW = ["https://raw", "githubusercontent", "com"].join(".") + "/";
 
 let scrCloudPushTimer = null;
+let scrCloudPushInFlight = false;
+let scrCloudPushQueued = false;
 
 function getTodayIsoDateStr(){
   const now = new Date();
@@ -68,7 +71,7 @@ function collectScreenerStickyPayload(){
   };
 }
 
-function applyScreenerStickyObject(saved){
+function applyScreenerStickyObject(saved, skipFavAndNotes){
   if(!saved || typeof saved !== "object") return;
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -111,12 +114,100 @@ function applyScreenerStickyObject(saved){
   if(Array.isArray(saved.colOrder) && saved.colOrder.length){
     try{ localStorage.setItem("seasonax_scr_col_order_v1", JSON.stringify(saved.colOrder)); }catch(e){}
   }
-  if(Array.isArray(saved.favorites)){
-    try{ localStorage.setItem("seasonax_scr_favorites_v1", JSON.stringify(saved.favorites)); }catch(e){}
+  if(!skipFavAndNotes){
+    if(Array.isArray(saved.favorites)){
+      try{ localStorage.setItem("seasonax_scr_favorites_v1", JSON.stringify(saved.favorites)); }catch(e){}
+    }
+    if(saved.notes && typeof saved.notes === "object"){
+      try{ localStorage.setItem("seasonax_scr_notes_v1", JSON.stringify(saved.notes)); }catch(e){}
+    }
   }
-  if(saved.notes && typeof saved.notes === "object"){
-    try{ localStorage.setItem("seasonax_scr_notes_v1", JSON.stringify(saved.notes)); }catch(e){}
+}
+
+function getAllCustomProfilesMap(){
+  const merged = {};
+  if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object"){
+    Object.keys(SAVED_SCREENER_PROFILES).forEach(k => {
+      if(k !== "__STICKY_FILTERS__" && SAVED_SCREENER_PROFILES[k] && typeof SAVED_SCREENER_PROFILES[k] === "object"){
+        merged[k] = SAVED_SCREENER_PROFILES[k];
+      }
+    });
   }
+  try{
+    const loc = JSON.parse(localStorage.getItem(SCR_PROFILES_LS_KEY) || "{}");
+    if(loc && typeof loc === "object"){
+      Object.keys(loc).forEach(k => {
+        if(k !== "__STICKY_FILTERS__" && loc[k] && typeof loc[k] === "object"){
+          merged[k] = loc[k];
+        }
+      });
+    }
+  }catch(e){}
+  return merged;
+}
+
+function renderScreenerProfilesDropdown(selectedName){
+  const sel = document.getElementById("scrProfileSel");
+  if(!sel) return;
+  const map = getAllCustomProfilesMap();
+  const names = Object.keys(map).sort((a, b) => a.localeCompare(b));
+  const curVal = selectedName !== undefined ? selectedName : sel.value;
+  sel.innerHTML = '<option value="">-- Alege Profil --</option>' +
+    names.map(n => '<option value="' + n.replace(/"/g, "&quot;") + '"' + (n === curVal ? " selected" : "") + '>' + n + '</option>').join("");
+}
+
+function applyScreenerProfile(name){
+  if(!name) return;
+  const map = getAllCustomProfilesMap();
+  const prof = map[name];
+  if(!prof) return;
+  applyScreenerStickyObject(prof, true);
+  const curDate = document.getElementById("scrStartDate")?.value;
+  if(curDate) syncScreenerCycleWithDate(curDate);
+  saveStickyScreenerFilters(false);
+  if(typeof runScreener === "function") runScreener(true);
+}
+
+function saveCurrentProfile(){
+  const sel = document.getElementById("scrProfileSel");
+  const defaultName = (sel && sel.value) ? sel.value : "";
+  const name = prompt("Numele profilului de filtre (ex: Pre-Election High Hit):", defaultName);
+  if(!name || !name.trim()) return;
+  const cleanName = name.trim();
+  if(cleanName === "__STICKY_FILTERS__") return;
+
+  const payload = collectScreenerStickyPayload();
+  delete payload.favorites;
+  delete payload.notes;
+
+  const map = getAllCustomProfilesMap();
+  map[cleanName] = payload;
+  try{ localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(map)); }catch(e){}
+  if(typeof window.SAVED_SCREENER_PROFILES !== "object" || !window.SAVED_SCREENER_PROFILES){
+    window.SAVED_SCREENER_PROFILES = {};
+  }
+  window.SAVED_SCREENER_PROFILES[cleanName] = payload;
+
+  renderScreenerProfilesDropdown(cleanName);
+  saveStickyScreenerFilters(true);
+}
+
+function deleteCurrentProfile(){
+  const sel = document.getElementById("scrProfileSel");
+  const name = sel ? sel.value : "";
+  if(!name){
+    alert("Selectează mai întâi un profil din listă.");
+    return;
+  }
+  if(!confirm("Ștergi profilul '" + name + "'?")) return;
+  const map = getAllCustomProfilesMap();
+  delete map[name];
+  try{ localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(map)); }catch(e){}
+  if(window.SAVED_SCREENER_PROFILES && window.SAVED_SCREENER_PROFILES[name]){
+    delete window.SAVED_SCREENER_PROFILES[name];
+  }
+  renderScreenerProfilesDropdown("");
+  saveStickyScreenerFilters(true);
 }
 
 function getScrGithubCfg(){
@@ -135,15 +226,18 @@ function getScrGithubCfg(){
 async function pushScreenerStickyToGithub(payload){
   const cfg = getScrGithubCfg();
   if(!cfg || !cfg.repo || !cfg.token) return false;
+  if(scrCloudPushInFlight){
+    scrCloudPushQueued = true;
+    return true;
+  }
+  scrCloudPushInFlight = true;
   try{
     const apiUrl = SCR_GH_API + cfg.repo + "/contents/profiles.js";
     const headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" };
 
     for(let attempt = 0; attempt < 2; attempt++){
       let sha = null;
-      let profilesObj = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object")
-        ? Object.assign({}, SAVED_SCREENER_PROFILES)
-        : {};
+      let profilesObj = Object.assign({}, getAllCustomProfilesMap());
 
       const getRes = await fetch(apiUrl + "?t=" + Date.now() + "_" + attempt, { headers, cache: "no-store" });
       if(getRes.ok){
@@ -159,7 +253,9 @@ async function pushScreenerStickyToGithub(payload){
             let jsStr = decoded.slice(eqIdx + 1).trim();
             if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
             const parsed = JSON.parse(jsStr);
-            if(parsed && typeof parsed === "object") profilesObj = parsed;
+            if(parsed && typeof parsed === "object"){
+              profilesObj = Object.assign({}, parsed, getAllCustomProfilesMap());
+            }
           }
         }
       }
@@ -185,7 +281,13 @@ async function pushScreenerStickyToGithub(payload){
         return true;
       }
     }
-  }catch(e){}
+  }catch(e){} finally {
+    scrCloudPushInFlight = false;
+    if(scrCloudPushQueued){
+      scrCloudPushQueued = false;
+      pushScreenerStickyToGithub(collectScreenerStickyPayload());
+    }
+  }
   return false;
 }
 
@@ -226,6 +328,10 @@ async function pullScreenerStickyFromGithub(forceApply){
           if(parsed && typeof parsed === "object"){
             remoteProfiles = parsed;
             window.SAVED_SCREENER_PROFILES = parsed;
+            const customOnly = {};
+            Object.keys(parsed).forEach(k => { if(k !== "__STICKY_FILTERS__") customOnly[k] = parsed[k]; });
+            try{ localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(customOnly)); }catch(e){}
+            renderScreenerProfilesDropdown();
           }
         }
       }
@@ -249,7 +355,7 @@ async function pullScreenerStickyFromGithub(forceApply){
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSticky));
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs || Date.now()));
     }catch(e){}
-    applyScreenerStickyObject(remoteSticky);
+    applyScreenerStickyObject(remoteSticky, false);
 
     const curDate = document.getElementById("scrStartDate")?.value;
     if(curDate) syncScreenerCycleWithDate(curDate);
@@ -269,6 +375,10 @@ async function pullScreenerStickyFromGithub(forceApply){
     return true;
   }
   return false;
+}
+
+async function syncProfilesFromGithub(){
+  return pullScreenerStickyFromGithub(true);
 }
 
 function saveStickyScreenerFilters(immediate){
@@ -303,7 +413,7 @@ function restoreStickyScreenerFilters(){
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSaved));
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs));
     }
-    if(chosen) applyScreenerStickyObject(chosen);
+    if(chosen) applyScreenerStickyObject(chosen, false);
   }catch(e){}
 }
 
@@ -347,9 +457,6 @@ async function onScrCloudSyncClick(){
   }
 
   await pullScreenerStickyFromGithub(true);
-  if(typeof syncProfilesFromGithub === "function"){
-    await syncProfilesFromGithub();
-  }
   if(typeof renderScreenerTable === "function"){
     renderScreenerTable();
   }
@@ -628,6 +735,7 @@ function setupGithubToken(){
   `;
 
   restoreStickyScreenerFilters();
+  renderScreenerProfilesDropdown();
   const sdInp = document.getElementById("scrStartDate");
   if(sdInp) sdInp.value = initDate;
   syncScreenerCycleWithDate(initDate);
