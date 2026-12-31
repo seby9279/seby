@@ -1,13 +1,13 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798692571428,
+    "updatedAt": 1798692609624,
     "market": "eu600",
     "years": "99",
     "days": "5-30",
     "startShift": "0",
     "strictHist": "1",
     "dir": "long",
-    "cycle": "mid",
+    "cycle": "pre",
     "winFilter": "0",
     "maxResults": "9999",
     "minMarketCap": "50",
@@ -87,7 +87,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 6,
         "favKey": "UCG.MI_0_23_pre",
-        "comment": "",
+        "comment": "tw bun note 0.6",
         "addedAt": 1798691933232
       },
       {
