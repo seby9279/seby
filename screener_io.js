@@ -5,7 +5,7 @@ function normSymKey(sym){
   return String(sym || "").trim().toUpperCase();
 }
 
-function isSameFavEntry(f, sym, sDoy, eDoy){
+function isSameFavEntry(f, sym, sDoy, eDoy, cycle){
   if(!f) return false;
   if(normSymKey(f.sym) !== normSymKey(sym)) return false;
   if(sDoy !== undefined && sDoy !== null && !isNaN(Number(sDoy))){
@@ -13,6 +13,9 @@ function isSameFavEntry(f, sym, sDoy, eDoy){
   }
   if(eDoy !== undefined && eDoy !== null && !isNaN(Number(eDoy))){
     if(Number(f.eDoy) !== Number(eDoy)) return false;
+  }
+  if(cycle !== undefined && cycle !== null && String(cycle) !== ""){
+    if(String(f.cycle || "all") !== String(cycle)) return false;
   }
   return true;
 }
@@ -58,7 +61,7 @@ function saveNoteForPattern(sym, sDoy, eDoy, cycle, noteText){
     map[shortKey] = clean;
   }
   try{ localStorage.setItem(SCR_NOTES_LS_KEY, JSON.stringify(map)); }catch(e){}
-  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters(true);
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
 }
 
 function getScreenerFavorites(){
@@ -86,23 +89,28 @@ function saveScreenerFavorites(list){
       SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.updatedAt = Date.now();
     }
   }catch(e){}
-  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters(true);
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
 }
 
 function toggleScreenerFavorite(sym, sDoy, eDoy, cycle){
   const list = getScreenerFavorites();
-  const idx = list.findIndex(f => isSameFavEntry(f, sym, sDoy, eDoy));
+  const idx = list.findIndex(f => isSameFavEntry(f, sym, sDoy, eDoy, cycle));
 
   if(idx !== -1){
     list.splice(idx, 1);
     saveScreenerFavorites(list);
   } else {
     const rows = (typeof st !== "undefined" && Array.isArray(st.scrResults)) ? st.scrResults : [];
-    const found = rows.find(r => isSameFavEntry(r, sym, sDoy, eDoy))
+    const found = rows.find(r => isSameFavEntry(r, sym, sDoy, eDoy, cycle))
+      || rows.find(r => isSameFavEntry(r, sym, sDoy, eDoy))
       || rows.find(r => normSymKey(r.sym) === normSymKey(sym));
     if(found){
       const note = getNoteForPattern(sym, found.sDoy, found.eDoy, found.cycle || cycle);
-      list.unshift(Object.assign({}, found, { comment: note, addedAt: Date.now() }));
+      list.unshift(Object.assign({}, found, {
+        favKey: buildFavPatternKey(sym, found.sDoy, found.eDoy, found.cycle || cycle),
+        comment: note,
+        addedAt: Date.now()
+      }));
       saveScreenerFavorites(list);
     }
   }
@@ -110,9 +118,9 @@ function toggleScreenerFavorite(sym, sDoy, eDoy, cycle){
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
 }
 
-function removeFromScreenerFavorites(sym, sDoy, eDoy){
+function removeFromScreenerFavorites(sym, sDoy, eDoy, cycle){
   const list = getScreenerFavorites();
-  const next = list.filter(f => !isSameFavEntry(f, sym, sDoy, eDoy));
+  const next = list.filter(f => !isSameFavEntry(f, sym, sDoy, eDoy, cycle));
   saveScreenerFavorites(next);
   if(typeof renderScreenerTable === "function") renderScreenerTable();
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
@@ -124,7 +132,7 @@ function updateFavoriteComment(sym, commentVal, sDoy, eDoy, cycle){
   const list = getScreenerFavorites();
   let changed = false;
   for(let i = 0; i < list.length; i++){
-    if(isSameFavEntry(list[i], sym, sDoy, eDoy)){
+    if(isSameFavEntry(list[i], sym, sDoy, eDoy, cycle) || isSameFavEntry(list[i], sym, sDoy, eDoy)){
       list[i].comment = clean;
       changed = true;
     }
