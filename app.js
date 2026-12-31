@@ -1,7 +1,5 @@
 async function ensureAllDatabasesLoaded(){
   const tasks = [];
-  if(typeof window.ensureMegaDbLoaded === "function") tasks.push(window.ensureMegaDbLoaded());
-  if(typeof window.ensureSp500DbLoaded === "function") tasks.push(window.ensureSp500DbLoaded());
   if(typeof window.ensureEuDbLoaded === "function") tasks.push(window.ensureEuDbLoaded());
   if(typeof window.ensureIntlDbLoaded === "function") tasks.push(window.ensureIntlDbLoaded());
   if(tasks.length > 0) await Promise.all(tasks);
@@ -10,26 +8,10 @@ async function ensureAllDatabasesLoaded(){
 async function ensureDbForSymbolIfNeeded(sym){
   if(!sym) return;
   if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-
-  if(typeof window.fetchSingleSymbolJson === "function"){
-    const gotJson = await window.fetchSingleSymbolJson(sym);
-    if(gotJson) return;
-  }
-
-  if(typeof window.ensureMegaDbLoaded === "function"){
-    await window.ensureMegaDbLoaded();
+  if(typeof window.ensureEuDbLoaded === "function"){
+    await window.ensureEuDbLoaded();
     if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
   }
-
-  const isEu = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
-  if(isEu){
-    if(typeof window.ensureEuDbLoaded === "function") await window.ensureEuDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-  } else {
-    if(typeof window.ensureSp500DbLoaded === "function") await window.ensureSp500DbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-  }
-
   if(typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
     if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
@@ -43,13 +25,9 @@ async function startSeasonaxRouter(){
   if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
   if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
-  if(typeof window.fetchSingleSymbolJson === "function"){
-    window.fetchSingleSymbolJson("EUR/USD").catch(() => {});
-  }
-
   const qp = new URLSearchParams(window.location.search);
   const symParam = qp.get("sym");
-  const viewParam = qp.get("view") || (symParam ? "chart" : "screener");
+  const viewParam = qp.get("view") || localStorage.getItem("seasonax_last_view_v1") || "screener";
   const scrDateParam = qp.get("scrDate");
 
   if(scrDateParam && /^\d{4}-\d{2}-\d{2}$/.test(scrDateParam)){
@@ -78,20 +56,25 @@ async function startSeasonaxRouter(){
     await ensureDbForSymbolIfNeeded(symParam);
     if(typeof loadLive === "function") loadLive(symParam, s, e, d, yrs, cyc);
   } else if(viewParam === "portfolio"){
+    try{ localStorage.setItem("seasonax_last_view_v1", "portfolio"); }catch(e){}
     if(typeof switchView === "function") switchView("portfolio");
+    if(typeof renderPortfolioView === "function") renderPortfolioView();
     if(typeof pullPortfolioFromGithub === "function") pullPortfolioFromGithub(true);
     await ensureAllDatabasesLoaded();
     if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof renderPortfolioView === "function") renderPortfolioView();
   } else if(viewParam === "chart"){
+    try{ localStorage.setItem("seasonax_last_view_v1", "chart"); }catch(e){}
     st.chartExamYears = defYrs;
     st.activeChartCycle = defCyc;
     if(typeof switchView === "function") switchView("chart");
     await ensureDbForSymbolIfNeeded("SPY");
-    if(typeof loadLive === "function") loadLive("SPY", undefined, undefined, "long", defYrs, defCyc);
   } else {
+    try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
     if(typeof switchView === "function") switchView("screener");
-    if(typeof runScreener === "function") runScreener(false);
+    await ensureAllDatabasesLoaded();
+    if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
+    if(typeof runScreener === "function") runScreener(true);
   }
 
   setTimeout(() => {

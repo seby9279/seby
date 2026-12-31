@@ -1,13 +1,10 @@
 const SCR_STICKY_LS_KEY = "seasonax_scr_sticky_filters_v1";
 const SCR_STICKY_TS_KEY = "seasonax_scr_sticky_ts_v1";
-const SCR_PROFILES_LS_KEY = "seasonax_scr_custom_profiles_v1";
 const SCR_SESSION_DATE_KEY = "seasonax_scr_session_date_v1";
 const SCR_GH_API = ["https://api", "github", "com"].join(".") + "/repos/";
 const SCR_GH_RAW = ["https://raw", "githubusercontent", "com"].join(".") + "/";
 
 let scrCloudPushTimer = null;
-let scrCloudPushInFlight = false;
-let scrCloudPushQueued = false;
 
 function getTodayIsoDateStr(){
   const now = new Date();
@@ -71,7 +68,7 @@ function collectScreenerStickyPayload(){
   };
 }
 
-function applyScreenerStickyObject(saved, skipFavAndNotes){
+function applyScreenerStickyObject(saved){
   if(!saved || typeof saved !== "object") return;
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -114,100 +111,12 @@ function applyScreenerStickyObject(saved, skipFavAndNotes){
   if(Array.isArray(saved.colOrder) && saved.colOrder.length){
     try{ localStorage.setItem("seasonax_scr_col_order_v1", JSON.stringify(saved.colOrder)); }catch(e){}
   }
-  if(!skipFavAndNotes){
-    if(Array.isArray(saved.favorites)){
-      try{ localStorage.setItem("seasonax_scr_favorites_v1", JSON.stringify(saved.favorites)); }catch(e){}
-    }
-    if(saved.notes && typeof saved.notes === "object"){
-      try{ localStorage.setItem("seasonax_scr_notes_v1", JSON.stringify(saved.notes)); }catch(e){}
-    }
+  if(Array.isArray(saved.favorites)){
+    try{ localStorage.setItem("seasonax_scr_favorites_v1", JSON.stringify(saved.favorites)); }catch(e){}
   }
-}
-
-function getAllCustomProfilesMap(){
-  const merged = {};
-  if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object"){
-    Object.keys(SAVED_SCREENER_PROFILES).forEach(k => {
-      if(k !== "__STICKY_FILTERS__" && SAVED_SCREENER_PROFILES[k] && typeof SAVED_SCREENER_PROFILES[k] === "object"){
-        merged[k] = SAVED_SCREENER_PROFILES[k];
-      }
-    });
+  if(saved.notes && typeof saved.notes === "object"){
+    try{ localStorage.setItem("seasonax_scr_notes_v1", JSON.stringify(saved.notes)); }catch(e){}
   }
-  try{
-    const loc = JSON.parse(localStorage.getItem(SCR_PROFILES_LS_KEY) || "{}");
-    if(loc && typeof loc === "object"){
-      Object.keys(loc).forEach(k => {
-        if(k !== "__STICKY_FILTERS__" && loc[k] && typeof loc[k] === "object"){
-          merged[k] = loc[k];
-        }
-      });
-    }
-  }catch(e){}
-  return merged;
-}
-
-function renderScreenerProfilesDropdown(selectedName){
-  const sel = document.getElementById("scrProfileSel");
-  if(!sel) return;
-  const map = getAllCustomProfilesMap();
-  const names = Object.keys(map).sort((a, b) => a.localeCompare(b));
-  const curVal = selectedName !== undefined ? selectedName : sel.value;
-  sel.innerHTML = '<option value="">-- Alege Profil --</option>' +
-    names.map(n => '<option value="' + n.replace(/"/g, "&quot;") + '"' + (n === curVal ? " selected" : "") + '>' + n + '</option>').join("");
-}
-
-function applyScreenerProfile(name){
-  if(!name) return;
-  const map = getAllCustomProfilesMap();
-  const prof = map[name];
-  if(!prof) return;
-  applyScreenerStickyObject(prof, true);
-  const curDate = document.getElementById("scrStartDate")?.value;
-  if(curDate) syncScreenerCycleWithDate(curDate);
-  saveStickyScreenerFilters(false);
-  if(typeof runScreener === "function") runScreener(true);
-}
-
-function saveCurrentProfile(){
-  const sel = document.getElementById("scrProfileSel");
-  const defaultName = (sel && sel.value) ? sel.value : "";
-  const name = prompt("Numele profilului de filtre (ex: Pre-Election High Hit):", defaultName);
-  if(!name || !name.trim()) return;
-  const cleanName = name.trim();
-  if(cleanName === "__STICKY_FILTERS__") return;
-
-  const payload = collectScreenerStickyPayload();
-  delete payload.favorites;
-  delete payload.notes;
-
-  const map = getAllCustomProfilesMap();
-  map[cleanName] = payload;
-  try{ localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(map)); }catch(e){}
-  if(typeof window.SAVED_SCREENER_PROFILES !== "object" || !window.SAVED_SCREENER_PROFILES){
-    window.SAVED_SCREENER_PROFILES = {};
-  }
-  window.SAVED_SCREENER_PROFILES[cleanName] = payload;
-
-  renderScreenerProfilesDropdown(cleanName);
-  saveStickyScreenerFilters(true);
-}
-
-function deleteCurrentProfile(){
-  const sel = document.getElementById("scrProfileSel");
-  const name = sel ? sel.value : "";
-  if(!name){
-    alert("Selectează mai întâi un profil din listă.");
-    return;
-  }
-  if(!confirm("Ștergi profilul '" + name + "'?")) return;
-  const map = getAllCustomProfilesMap();
-  delete map[name];
-  try{ localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(map)); }catch(e){}
-  if(window.SAVED_SCREENER_PROFILES && window.SAVED_SCREENER_PROFILES[name]){
-    delete window.SAVED_SCREENER_PROFILES[name];
-  }
-  renderScreenerProfilesDropdown("");
-  saveStickyScreenerFilters(true);
 }
 
 function getScrGithubCfg(){
@@ -226,18 +135,15 @@ function getScrGithubCfg(){
 async function pushScreenerStickyToGithub(payload){
   const cfg = getScrGithubCfg();
   if(!cfg || !cfg.repo || !cfg.token) return false;
-  if(scrCloudPushInFlight){
-    scrCloudPushQueued = true;
-    return true;
-  }
-  scrCloudPushInFlight = true;
   try{
     const apiUrl = SCR_GH_API + cfg.repo + "/contents/profiles.js";
     const headers = { "Authorization": "Bearer " + cfg.token, "Accept": "application/vnd.github+json" };
 
     for(let attempt = 0; attempt < 2; attempt++){
       let sha = null;
-      let profilesObj = Object.assign({}, getAllCustomProfilesMap());
+      let profilesObj = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && typeof SAVED_SCREENER_PROFILES === "object")
+        ? Object.assign({}, SAVED_SCREENER_PROFILES)
+        : {};
 
       const getRes = await fetch(apiUrl + "?t=" + Date.now() + "_" + attempt, { headers, cache: "no-store" });
       if(getRes.ok){
@@ -253,9 +159,7 @@ async function pushScreenerStickyToGithub(payload){
             let jsStr = decoded.slice(eqIdx + 1).trim();
             if(jsStr.endsWith(";")) jsStr = jsStr.slice(0, -1).trim();
             const parsed = JSON.parse(jsStr);
-            if(parsed && typeof parsed === "object"){
-              profilesObj = Object.assign({}, parsed, getAllCustomProfilesMap());
-            }
+            if(parsed && typeof parsed === "object") profilesObj = parsed;
           }
         }
       }
@@ -281,13 +185,7 @@ async function pushScreenerStickyToGithub(payload){
         return true;
       }
     }
-  }catch(e){} finally {
-    scrCloudPushInFlight = false;
-    if(scrCloudPushQueued){
-      scrCloudPushQueued = false;
-      pushScreenerStickyToGithub(collectScreenerStickyPayload());
-    }
-  }
+  }catch(e){}
   return false;
 }
 
@@ -328,10 +226,6 @@ async function pullScreenerStickyFromGithub(forceApply){
           if(parsed && typeof parsed === "object"){
             remoteProfiles = parsed;
             window.SAVED_SCREENER_PROFILES = parsed;
-            const customOnly = {};
-            Object.keys(parsed).forEach(k => { if(k !== "__STICKY_FILTERS__") customOnly[k] = parsed[k]; });
-            try{ localStorage.setItem(SCR_PROFILES_LS_KEY, JSON.stringify(customOnly)); }catch(e){}
-            renderScreenerProfilesDropdown();
           }
         }
       }
@@ -343,8 +237,11 @@ async function pullScreenerStickyFromGithub(forceApply){
 
   const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || "0");
   const remoteTs = Number(remoteSticky.updatedAt) || 0;
+  let localFavLen = 0;
+  try{ localFavLen = (JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []).length; }catch(e){}
+  const remoteFavLen = Array.isArray(remoteSticky.favorites) ? remoteSticky.favorites.length : 0;
 
-  if(forceApply || remoteTs > localTs){
+  if(forceApply || remoteTs > localTs || (localFavLen === 0 && remoteFavLen > 0)){
     const prevMarket = document.getElementById("scrMarket")?.value;
     const prevYears = document.getElementById("scrYears")?.value;
     const prevDays = document.getElementById("scrDays")?.value;
@@ -355,7 +252,7 @@ async function pullScreenerStickyFromGithub(forceApply){
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSticky));
       localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs || Date.now()));
     }catch(e){}
-    applyScreenerStickyObject(remoteSticky, false);
+    applyScreenerStickyObject(remoteSticky);
 
     const curDate = document.getElementById("scrStartDate")?.value;
     if(curDate) syncScreenerCycleWithDate(curDate);
@@ -375,10 +272,6 @@ async function pullScreenerStickyFromGithub(forceApply){
     return true;
   }
   return false;
-}
-
-async function syncProfilesFromGithub(){
-  return pullScreenerStickyFromGithub(true);
 }
 
 function saveStickyScreenerFilters(immediate){
@@ -401,19 +294,17 @@ function saveStickyScreenerFilters(immediate){
 function restoreStickyScreenerFilters(){
   try{
     const localSaved = JSON.parse(localStorage.getItem(SCR_STICKY_LS_KEY) || "null");
-    const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || (localSaved && localSaved.updatedAt) || "0");
     const remoteSaved = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__)
       ? SAVED_SCREENER_PROFILES.__STICKY_FILTERS__
       : null;
-    const remoteTs = Number(remoteSaved && remoteSaved.updatedAt) || 0;
 
     let chosen = localSaved;
-    if(remoteSaved && remoteTs > localTs){
+    if(remoteSaved && (!localSaved || (Number(remoteSaved.updatedAt) || 0) > (Number(localSaved.updatedAt) || 0))){
       chosen = remoteSaved;
       localStorage.setItem(SCR_STICKY_LS_KEY, JSON.stringify(remoteSaved));
-      localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteTs));
+      localStorage.setItem(SCR_STICKY_TS_KEY, String(remoteSaved.updatedAt || Date.now()));
     }
-    if(chosen) applyScreenerStickyObject(chosen, false);
+    if(chosen) applyScreenerStickyObject(chosen);
   }catch(e){}
 }
 
@@ -449,19 +340,24 @@ async function onScrCloudSyncClick(){
     badge.textContent = "⏳ Sincronizez cu Cloud...";
   }
 
-  const localTs = Number(localStorage.getItem(SCR_STICKY_TS_KEY) || "0");
-  const payload = collectScreenerStickyPayload();
+  let localFavs = [];
+  try{ localFavs = JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]") || []; }catch(e){}
+
   let pushedOk = true;
-  if(localTs > 0){
+  if(localFavs.length > 0){
+    const payload = collectScreenerStickyPayload();
     pushedOk = await pushScreenerStickyToGithub(payload);
   }
 
   await pullScreenerStickyFromGithub(true);
+  if(typeof syncProfilesFromGithub === "function"){
+    await syncProfilesFromGithub();
+  }
   if(typeof renderScreenerTable === "function"){
     renderScreenerTable();
   }
   if(badge){
-    const favCnt = typeof getScreenerFavorites === "function" ? getScreenerFavorites().length : 0;
+    const favCnt = typeof getScreenerFavorites === "function" ? getScreenerFavorites().length : localFavs.length;
     if(!pushedOk){
       badge.style.background = "#fee2e2";
       badge.style.color = "#991b1b";
@@ -735,7 +631,6 @@ function setupGithubToken(){
   `;
 
   restoreStickyScreenerFilters();
-  renderScreenerProfilesDropdown();
   const sdInp = document.getElementById("scrStartDate");
   if(sdInp) sdInp.value = initDate;
   syncScreenerCycleWithDate(initDate);
@@ -751,7 +646,7 @@ function setupGithubToken(){
         syncScreenerCycleWithDate(savedSessDate);
       }
       if(!Array.isArray(st.scrResults) || st.scrResults.length === 0){
-        if(typeof runScreener === "function") runScreener(false);
+        if(typeof runScreener === "function") runScreener(true);
       }
     });
   }

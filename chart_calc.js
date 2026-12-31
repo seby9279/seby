@@ -1,7 +1,26 @@
 const CHART_COLS_LS_KEY = "seasonax_chart_col_order_v1";
+const PATTERN_NOTES_LS_KEY = "seasonax_pattern_notes_v1";
 
 function getPatternStorageKey(sym, sDoy, eDoy, cycle){
-  return String(sym || "").trim().toUpperCase() + "|" + (Number(sDoy) || 0) + "|" + (Number(eDoy) || 0) + "|" + String(cycle || "all").trim();
+  return String(sym || "").trim() + "_" + Number(sDoy || 0) + "_" + Number(eDoy || 0) + "_" + String(cycle || "all");
+}
+
+function getAllPatternNotesMap(){
+  try{ return JSON.parse(localStorage.getItem(PATTERN_NOTES_LS_KEY) || "{}") || {}; }catch(e){ return {}; }
+}
+
+function getNoteForPattern(sym, sDoy, eDoy, cycle){
+  const map = getAllPatternNotesMap();
+  return map[getPatternStorageKey(sym, sDoy, eDoy, cycle)] || "";
+}
+
+function saveNoteForPattern(sym, sDoy, eDoy, cycle, note){
+  const map = getAllPatternNotesMap();
+  const key = getPatternStorageKey(sym, sDoy, eDoy, cycle);
+  const clean = String(note || "");
+  if(clean.trim()) map[key] = clean;
+  else delete map[key];
+  try{ localStorage.setItem(PATTERN_NOTES_LS_KEY, JSON.stringify(map)); }catch(e){}
 }
 
 function renderHitBadgeHtml(hitFlag, tgtVal){
@@ -150,9 +169,8 @@ function renderCompanyHeader(sym){
     else if(euItem) pills.push("Index: STOXX Europe 600");
     else if(ftseItem) pills.push("Index: FTSE All-World");
     else pills.push("Index: S&P 500");
-    const nativeCurr = (typeof isEuroNativeSymbol === "function" && isEuroNativeSymbol(sym)) ? "EUR" : "USD";
-    pills.push("Exchange: " + (st.exch || "Global").split("•")[0].trim());
-    pills.push("Currency: " + nativeCurr);
+    pills.push("Exchange: " + (st.exch || "Global • USD").split("•")[0].trim());
+    pills.push("Currency: USD");
     tPills.innerHTML = pills.map(p => '<span class="meta-pill">' + p + '</span>').join("");
   }
 }
@@ -281,7 +299,7 @@ function getLatestPriceForByYr(byYr){
   }
   return 0;
 }
-function getChartLatestPriceRaw(){ return getLatestPriceForByYr(st.byYear); }
+function getChartLatestPriceUsd(){ return getLatestPriceForByYr(st.byYear); }
 function getChartUsdToEurRate(){
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand("EUR/USD");
   if(st.cache && st.cache["EUR/USD"] && st.cache["EUR/USD"].byYr){
@@ -290,17 +308,12 @@ function getChartUsdToEurRate(){
   }
   return 0.92;
 }
-function computeUnifiedTargetPrices(rawLastPrice, combinedAvgPct, dir){
-  if(!rawLastPrice || rawLastPrice <= 0) return { curUsd: 0, curEur: 0, targetUsd: 0, targetEur: 0 };
+function computeUnifiedTargetPrices(lastPriceUsd, combinedAvgPct, dir){
+  if(!lastPriceUsd || lastPriceUsd <= 0) return { curUsd: 0, curEur: 0, targetUsd: 0, targetEur: 0 };
   const usdToEur = getChartUsdToEurRate();
-  const signedPct = (dir === "short") ? -combinedAvgPct : combinedAvgPct;
-  if(typeof computeDualCurrencyPrices === "function"){
-    const p = computeDualCurrencyPrices(st.sym, rawLastPrice, signedPct, usdToEur);
-    return { curUsd: p.lastUsd, curEur: p.lastEur, targetUsd: p.targetUsd, targetEur: p.targetEur };
-  }
-  const dirMult = Math.max(0, 1 + signedPct / 100);
-  const targetUsd = rawLastPrice * dirMult;
-  return { curUsd: rawLastPrice, curEur: rawLastPrice * usdToEur, targetUsd, targetEur: targetUsd * usdToEur };
+  const dirMult = (dir === "short") ? (1 - combinedAvgPct / 100) : (1 + combinedAvgPct / 100);
+  const targetUsd = Math.max(0, lastPriceUsd * dirMult);
+  return { curUsd: lastPriceUsd, curEur: lastPriceUsd * usdToEur, targetUsd, targetEur: targetUsd * usdToEur };
 }
 
 function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
@@ -326,7 +339,7 @@ function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
   return { qAvgPct: weightedRealAvg * avgVolFactor, avgVolFactor };
 }
 
-let pat4YSelectedYr = "all", pat4YCachedSig = "", pat4YCachedList = [];
+let pat4YSelectedYr = "all", pat4YCachedSym = "", pat4YCachedExamSpan = 0, pat4YCachedList = [];
 
 function setPat4YYearTab(yr){
   pat4YSelectedYr = yr;
@@ -362,48 +375,26 @@ function computeNext4YPatterns(){
   const volMode = document.getElementById("scrAcVol")?.value || "on";
   const now = new Date(), curYear = now.getFullYear(), todayDoy = dateToDoy(curYear, now.getMonth() + 1, now.getDate());
   const examSpan = (st.chartExamYears && st.chartExamYears < 99) ? st.chartExamYears : st.availYrs.length;
-  const maxYr = st.availYrs[st.availYrs.length - 1] || curYear;
-  const windowedYrs = examSpan >= 90 ? st.availYrs : st.availYrs.filter(y => y >= maxYr - examSpan + 1);
   const futureYears = [curYear, curYear + 1, curYear + 2, curYear + 3];
   const cycNames = { 0: "Election", 1: "Post-Elec", 2: "Midterm", 3: "Pre-Elec" };
   const results = [];
 
-  const packObj = { byYr: st.byYear };
-  const fast = typeof getFastDayTables === "function" ? getFastDayTables(packObj) : null;
-
   futureYears.forEach(fYr => {
-    const mod = ((fYr % 4) + 4) % 4;
-    const baseYrs = windowedYrs.filter(y => (((y % 4) + 4) % 4) === mod);
+    const mod = fYr % 4;
+    const baseYrs = st.availYrs.slice(-examSpan).filter(y => (y % 4) === mod);
     if(baseYrs.length < 2) return;
     const minStartDoy = (fYr === curYear) ? todayDoy : 0;
 
     const candidates = [];
-    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 7){
-      for(let dur = 14; dur <= 84; dur += 14){
+    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 5){
+      for(let dur = 14; dur <= 90; dur += 7){
         const eDoy = (sDoy + dur) % 365;
-        const wraps = eDoy < sDoy;
         const trades = [];
         for(let i = 0; i < baseYrs.length; i++){
-          const yr = baseYrs[i];
-          if(fast && fast[yr]){
-            const tCur = fast[yr];
-            let sP = 0, eP = 0;
-            if(!wraps){
-              if(sDoy > tCur.lastDoy || tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
-              sP = tCur.nextC[sDoy]; eP = tCur.nextC[eDoy];
-            } else {
-              const tNext = fast[yr + 1];
-              if(!tNext) continue;
-              eP = tNext.nextC[eDoy];
-              if(sDoy > tCur.lastDoy){ if(sDoy < 350) continue; sP = tNext.arr[0].c; }
-              else sP = tCur.nextC[sDoy];
-            }
-            trades.push({ yr, pct: ((eP - sP) / sP) * 100 });
-          } else {
-            const win = extractSeasonaxWindow(yr, sDoy, eDoy);
-            if(!win) continue;
-            trades.push({ yr, pct: ((win.ePt.c - win.sPt.c) / win.sPt.c) * 100 });
-          }
+          const win = extractSeasonaxWindow(baseYrs[i], sDoy, eDoy);
+          if(!win) continue;
+          const pct = ((win.ePt.c - win.sPt.c) / win.sPt.c) * 100;
+          trades.push({ yr: baseYrs[i], pct });
         }
         if(trades.length < 2) continue;
         const wins = trades.filter(t => t.pct > 0).length;
@@ -426,7 +417,7 @@ function computeNext4YPatterns(){
     for(let c of candidates){
       if(!picked.some(p => Math.min(Math.abs(p.sDoy - c.sDoy), 365 - Math.abs(p.sDoy - c.sDoy)) < 18)){
         picked.push(c);
-        if(picked.length >= 6) break;
+        if(picked.length >= 8) break;
       }
     }
     results.push(...picked);
@@ -440,7 +431,7 @@ function applyPat4YItem(idx){
   st.scrYrOffset = 0; st.sDoy = item.sDoy; st.eDoy = item.eDoy; st.dir = item.dir;
   st.noSelection = false; st.viewStartDoy = 0;
   st.selectedYrs = new Set(item.yrsUsed);
-  st.activeChartCycle = ["elec", "post", "mid", "pre"][((item.fYr % 4) + 4) % 4];
+  st.activeChartCycle = ["elec", "post", "mid", "pre"][item.fYr % 4];
   if(typeof updB === "function") updB();
   const bY = document.getElementById("bY");
   if(bY) bY.textContent = st.selectedYrs.size + " years (" + st.activeChartCycle + ") ▾";
@@ -459,11 +450,8 @@ function renderNext4YPatterns(){
   const box = document.getElementById("pat4yList");
   if(!box) return;
   const curSpan = st.chartExamYears || 99;
-  const recMode = document.getElementById("scrAcRec")?.value || "auto";
-  const volMode = document.getElementById("scrAcVol")?.value || "on";
-  const sig = [st.sym, curSpan, recMode, volMode, (st.availYrs || []).length].join("|");
-  if(pat4YCachedSig !== sig){
-    pat4YCachedSig = sig;
+  if(pat4YCachedSym !== st.sym || pat4YCachedExamSpan !== curSpan){
+    pat4YCachedSym = st.sym; pat4YCachedExamSpan = curSpan;
     pat4YCachedList = computeNext4YPatterns();
   }
   const filtered = pat4YCachedList.map((item, origIdx) => ({ ...item, origIdx })).filter(item =>
@@ -478,7 +466,7 @@ function renderNext4YPatterns(){
     return '<div class="pat4y-item' + (isAct ? " active-pat" : "") + '" onclick="applyPat4YItem(' + item.origIdx + ')">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;margin-bottom:2px">' +
         '<span style="background:#eef2ff;color:#3730a3;font-weight:800;padding:1px 5px;border-radius:3px">' + item.fYr + ' • ' + item.cycLabel + '</span>' +
-        '<span style="color:#009bb0;font-weight:800">▲ BUY</span><span style="color:#64748b;font-weight:600">' + item.dur + 'd (' + (item.dur / 30.4).toFixed(1) + 'm)</span>' +
+        '<span style="color:#009bb0;font-weight:800">▲ BUY</span><span style="color:#64748b;font-weight:600">' + item.dur + 'd (' + (item.dur/30.4).toFixed(1) + 'm)</span>' +
       '</div>' + buildMiniBarsSVG(item.pcts) +
       '<div class="pat4y-date">' + item.sStr + ' – ' + item.eStr + '</div>' +
       '<div class="pat4y-meta"><span>Avg: <b style="color:#009bb0">' + fmtPct(item.avgRet) + '</b></span>' +
@@ -505,7 +493,7 @@ function calc(){
   const rangeTxt = isDeselected ? "01 Jan – 31 Dec (12.0m)" : (doyToStr(st.sDoy) + " – " + doyToStr(st.eDoy) + " (" + (durDays / 30.4375).toFixed(1) + "m)");
   document.getElementById("wLbl").textContent = rangeTxt;
   document.getElementById("sW").textContent = rangeTxt + " ▾";
-  document.getElementById("cSub").textContent = "Seasonal trend of " + st.sym + " over " + yrs.length + " years (" + ((yrs[0] || 0) + yrOffset) + " – " + ((yrs[yrs.length - 1] || 0) + yrOffset) + ")";
+  document.getElementById("cSub").textContent = "Seasonal trend of " + st.sym + " over " + yrs.length + " years (" + ((yrs[0]||0)+yrOffset) + " – " + ((yrs[yrs.length-1]||0)+yrOffset) + ")";
 
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
   const volMode = document.getElementById("scrAcVol")?.value || "on";
@@ -593,7 +581,7 @@ function calc(){
   if(a4PctEl){ a4PctEl.textContent = fmtPct(qAvgPct); a4PctEl.style.color = qAvgPct >= 0 ? "#4f46e5" : "#e0483e"; }
   setTxt("rec4yProb", "Odds: " + Math.round(realOdds) + "% • Hit: " + hitCount4y + "/" + evalCount);
 
-  const { curUsd, curEur, targetUsd, targetEur } = computeUnifiedTargetPrices(getChartLatestPriceRaw(), combinedAvgPct, st.dir);
+  const { curUsd, curEur, targetUsd, targetEur } = computeUnifiedTargetPrices(getChartLatestPriceUsd(), combinedAvgPct, st.dir);
   const combPctEl = document.getElementById("recAvgPct");
   if(combPctEl){
     combPctEl.textContent = targetUsd > 0 ? (fmtPct(combinedAvgPct) + " / " + fmtPriceVal(targetUsd) + " $ / " + fmtPriceVal(targetEur) + " €") : fmtPct(combinedAvgPct);
@@ -614,7 +602,7 @@ function calc(){
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
 
   clearTimeout(window._pat4yAsyncTimer);
-  window._pat4yAsyncTimer = setTimeout(renderNext4YPatterns, 120);
+  window._pat4yAsyncTimer = setTimeout(renderNext4YPatterns, 15);
 }
 
 function getCurrentChartFavoriteWindow(){
@@ -629,8 +617,7 @@ function getCurrentChartFavoriteWindow(){
 
 function findMatchingFavoritePatternIndex(favs, sym, sDoy, eDoy, cycle){
   if(!Array.isArray(favs)) return -1;
-  const upSym = String(sym || "").trim().toUpperCase();
-  return favs.findIndex(f => f && String(f.sym || "").trim().toUpperCase() === upSym && Number(f.sDoy) === Number(sDoy) && Number(f.eDoy) === Number(eDoy) && String(f.cycle || "all") === String(cycle || "all"));
+  return favs.findIndex(f => f && f.sym === sym && Number(f.sDoy) === Number(sDoy) && Number(f.eDoy) === Number(eDoy) && String(f.cycle || "all") === String(cycle || "all"));
 }
 
 function updateChartFavButtonUI(){
@@ -642,16 +629,14 @@ function updateChartFavButtonUI(){
 
   if(cmtInp && document.activeElement !== cmtInp){
     const favItem = matchIdx !== -1 ? favs[matchIdx] : null;
-    const savedNote = typeof getNoteForPattern === "function" ? getNoteForPattern(st.sym, sDoy, eDoy, cycle) : "";
-    cmtInp.value = (favItem && favItem.comment !== undefined && favItem.comment !== "") ? favItem.comment : savedNote;
+    cmtInp.value = (favItem && favItem.comment !== undefined) ? favItem.comment : getNoteForPattern(st.sym, sDoy, eDoy, cycle);
   }
   if(!btn) return;
   if(matchIdx !== -1){
     btn.textContent = "★ Pattern salvat";
     btn.style.background = "#fef3c7"; btn.style.color = "#92400e"; btn.style.borderColor = "#fcd34d";
   } else {
-    const upSym = String(st.sym || "").trim().toUpperCase();
-    const symCount = favs.filter(f => f && String(f.sym || "").trim().toUpperCase() === upSym).length;
+    const symCount = favs.filter(f => f && f.sym === st.sym).length;
     btn.textContent = symCount > 0 ? ("⭐ +Fav (" + symCount + " salvate)") : "⭐ +Fav";
     btn.style.background = "#fff"; btn.style.color = "#b45309"; btn.style.borderColor = "#fde68a";
   }
@@ -661,7 +646,7 @@ function saveCurrentChartComment(val){
   if(typeof st === "undefined" || !st.sym) return;
   const cleanVal = String(val || "");
   const { sDoy, eDoy, cycle } = getCurrentChartFavoriteWindow();
-  if(typeof saveNoteForPattern === "function") saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cleanVal);
+  saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cleanVal);
   if(typeof getScreenerFavorites === "function" && typeof saveScreenerFavorites === "function"){
     const favs = getScreenerFavorites();
     const matchIdx = findMatchingFavoritePatternIndex(favs, st.sym, sDoy, eDoy, cycle);
@@ -701,7 +686,7 @@ function toggleCurrentChartFavorite(){
     const winPct = n ? (wins / n) * 100 : 0;
     const alpha = (typeof calcAlphaMetricsFromTrades === "function") ? calcAlphaMetricsFromTrades(trades, "auto", "on") : { quantRet: avgRet, volFactor: 1, rOdds: winPct, sxHitRate: 0, qHitRate: 0, qHitHits: 0, combHits: 0, hitTotal: Math.max(0, n - 1), cyWins: wins, cyCnt: n };
     const avgTarget = (avgRet + alpha.quantRet) / 2;
-    const tp = computeUnifiedTargetPrices(getChartLatestPriceRaw(), avgTarget, "long");
+    const tp = computeUnifiedTargetPrices(getChartLatestPriceUsd(), avgTarget, "long");
     favObj = {
       sym: st.sym, name: metaItem.n || st.sym, sec: metaItem.sec || "", marketCapB: typeof getSymbolMarketCap === "function" ? getSymbolMarketCap(st.sym) : 0,
       availYrsCount: (st.availYrs || []).length, sDoy, eDoy, sStr: doyToStr(sDoy), eStr: doyToStr(eDoy), days: dur, months: dur / 30.4375,
@@ -715,9 +700,9 @@ function toggleCurrentChartFavorite(){
   }
   favObj.favKey = getPatternStorageKey(st.sym, sDoy, eDoy, cycle);
   const cmtVal = document.getElementById("chartFavCommentInp")?.value || "";
-  favObj.comment = cmtVal || (typeof getNoteForPattern === "function" ? getNoteForPattern(st.sym, sDoy, eDoy, cycle) : "");
+  favObj.comment = cmtVal || getNoteForPattern(st.sym, sDoy, eDoy, cycle);
   favObj.addedAt = Date.now();
-  if(cmtVal && typeof saveNoteForPattern === "function") saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cmtVal);
+  if(cmtVal) saveNoteForPattern(st.sym, sDoy, eDoy, cycle, cmtVal);
   favs.unshift(favObj);
   saveScreenerFavorites(favs);
   if(typeof renderScreenerTable === "function") renderScreenerTable();

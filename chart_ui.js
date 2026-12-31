@@ -1,15 +1,13 @@
-function setDir(d){ st.dir = d; updB(); calc(); }
+function setDir(d){st.dir=d;updB();calc()}
 function updB(){
-  const bL = document.getElementById("bL");
-  const bS = document.getElementById("bS");
-  if(bL) bL.className = "btn" + (st.dir === "long" ? " act" : "");
-  if(bS) bS.className = "btn" + (st.dir === "short" ? " shrt" : "");
+  document.getElementById("bL").className="btn"+(st.dir==="long"?" act":"");
+  document.getElementById("bS").className="btn"+(st.dir==="short"?" shrt":"");
 }
 function shiftD(delta){
   st.scrYrOffset = 0;
   st.noSelection = false;
-  st.sDoy = (st.sDoy + delta + 365) % 365;
-  st.eDoy = (st.eDoy + delta + 365) % 365;
+  st.sDoy=(st.sDoy+delta+365)%365;
+  st.eDoy=(st.eDoy+delta+365)%365;
   calc();
 }
 function shiftChart(delta){
@@ -29,21 +27,9 @@ function resetOpt(){
   updB();
   calc();
 }
-function toggleFlt(){
-  const bar = document.getElementById("fltBar");
-  const btn = document.getElementById("bFlt");
-  if(bar) bar.classList.toggle("open");
-  if(btn) btn.classList.toggle("gry");
-}
-function toggleDR(){
-  const pop = document.getElementById("drPop");
-  if(pop) pop.classList.toggle("open");
-  closePatPop();
-}
-function closeDR(){
-  const pop = document.getElementById("drPop");
-  if(pop) pop.classList.remove("open");
-}
+function toggleFlt(){document.getElementById("fltBar").classList.toggle("open");document.getElementById("bFlt").classList.toggle("gry")}
+function toggleDR(){document.getElementById("drPop").classList.toggle("open");closePatPop()}
+function closeDR(){document.getElementById("drPop").classList.remove("open")}
 
 let patTmpS = 120, patTmpE = 229;
 
@@ -58,8 +44,8 @@ function togglePatPop(){
     const smSel = document.getElementById("patSM");
     const emSel = document.getElementById("patEM");
     if(smSel && !smSel.options.length){
-      smSel.innerHTML = mFull.map((m, i) => `<option value="${i}">${m}</option>`).join("");
-      emSel.innerHTML = mFull.map((m, i) => `<option value="${i}">${m}</option>`).join("");
+      smSel.innerHTML = mFull.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
+      emSel.innerHTML = mFull.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
     }
     const sInfo = doyToMonthDay(patTmpS);
     const eInfo = doyToMonthDay(patTmpE);
@@ -129,65 +115,52 @@ function applyPatDates(){
 }
 
 function initCalControls(){
-  const minY = st.availYrs[0] || 1980, maxY = st.availYrs[st.availYrs.length - 1] || 2026;
-  let yOpts = "";
-  for(let y = minY; y <= maxY; y++) yOpts += `<option value="${y}">${y}</option>`;
-  const mOpts = mFull.map((m, i) => `<option value="${i}">${m}</option>`).join("");
-  ["calSY", "calEY"].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = yOpts; });
-  ["calSM", "calEM"].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = mOpts; });
-  syncCalDropdowns();
-  renderCals();
+  const minY=st.availYrs[0]||1980,maxY=st.availYrs[st.availYrs.length-1]||2026;
+  let yOpts="";for(let y=minY;y<=maxY;y++)yOpts+=`<option value="${y}">${y}</option>`;
+  const mOpts=mFull.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
+  ["calSY","calEY"].forEach(id=>document.getElementById(id).innerHTML=yOpts);
+  ["calSM","calEM"].forEach(id=>document.getElementById(id).innerHTML=mOpts);
+  syncCalDropdowns();renderCals();
 }
-
 function syncCalDropdowns(){
-  document.getElementById("calSY").value = st.drStart.y;
-  document.getElementById("calSM").value = st.drStart.m;
-  document.getElementById("calEY").value = st.drEnd.y;
-  document.getElementById("calEM").value = st.drEnd.m;
+  document.getElementById("calSY").value=st.drStart.y;document.getElementById("calSM").value=st.drStart.m;
+  document.getElementById("calEY").value=st.drEnd.y;document.getElementById("calEM").value=st.drEnd.m;
 }
-
-function stepCal(side, unit, dir){
-  const obj = side === "s" ? st.drStart : st.drEnd;
-  if(unit === "y") obj.y = Math.max(st.availYrs[0], Math.min(st.availYrs[st.availYrs.length - 1], obj.y + dir));
-  else { obj.m += dir; if(obj.m < 0){ obj.m = 11; obj.y--; } if(obj.m > 11){ obj.m = 0; obj.y++; } }
-  syncCalDropdowns();
-  renderCals();
+function stepCal(side,unit,dir){
+  const obj=side==="s"?st.drStart:st.drEnd;
+  if(unit==="y")obj.y=Math.max(st.availYrs[0],Math.min(st.availYrs[st.availYrs.length-1],obj.y+dir));
+  else{obj.m+=dir;if(obj.m<0){obj.m=11;obj.y--}if(obj.m>11){obj.m=0;obj.y++}}
+  syncCalDropdowns();renderCals();
   if(typeof getElectionCycleForYear === "function"){
     st.activeChartCycle = getElectionCycleForYear(obj.y);
   }
 }
-
 function renderCals(){
-  ["s", "e"].forEach(side => {
-    const obj = side === "s" ? st.drStart : st.drEnd;
-    obj.y = parseInt(document.getElementById(side === "s" ? "calSY" : "calEY").value, 10);
-    obj.m = parseInt(document.getElementById(side === "s" ? "calSM" : "calEM").value, 10);
-    const daysInM = new Date(obj.y, obj.m + 1, 0).getDate();
-    let html = "";
-    for(let d = 1; d <= daysInM; d++) html += `<div class="cal-day${d === obj.d ? " sel" : ""}" onclick="pickDay('${side}',${d})">${d}</div>`;
-    document.getElementById(side === "s" ? "calSGrid" : "calEGrid").innerHTML = html;
+  ["s","e"].forEach(side=>{
+    const obj=side==="s"?st.drStart:st.drEnd;
+    obj.y=parseInt(document.getElementById(side==="s"?"calSY":"calEY").value);
+    obj.m=parseInt(document.getElementById(side==="s"?"calSM":"calEM").value);
+    const daysInM=new Date(obj.y,obj.m+1,0).getDate();
+    let html="";
+    for(let d=1;d<=daysInM;d++)html+=`<div class="cal-day${d===obj.d?" sel":""}" onclick="pickDay('${side}',${d})">${d}</div>`;
+    document.getElementById(side==="s"?"calSGrid":"calEGrid").innerHTML=html;
   });
 }
-
-function pickDay(side, d){
-  const obj = side === "s" ? st.drStart : st.drEnd;
+function pickDay(side,d){
+  const obj = side==="s"?st.drStart:st.drEnd;
   obj.d = d;
   if(typeof getElectionCycleForYear === "function"){
     st.activeChartCycle = getElectionCycleForYear(obj.y);
   }
   renderCals();
 }
-
 function setPresetYrs(n){
   const maxYr = st.availYrs[st.availYrs.length - 1] || 2026;
   const sub = n >= 90 ? [...st.availYrs] : st.availYrs.filter(y => y >= maxYr - n + 1);
-  st.drStart = { y: sub[0] || st.availYrs[0], m: 0, d: 1 };
-  st.drEnd = { y: sub[sub.length - 1] || maxYr, m: 11, d: 31 };
+  st.drStart={y:sub[0]||st.availYrs[0],m:0,d:1};st.drEnd={y:sub[sub.length-1]||maxYr,m:11,d:31};
   if(n >= 90) st.activeChartCycle = "all";
-  syncCalDropdowns();
-  renderCals();
+  syncCalDropdowns();renderCals();
 }
-
 function applyDR(){
   st.scrYrOffset = 0;
   const rangeYrs = st.availYrs.filter(y => y >= st.drStart.y && y <= st.drEnd.y);
@@ -209,7 +182,6 @@ function applyDR(){
   closeDR();
   calc();
 }
-
 function renderYearCheckboxes(){
   const box = document.getElementById("yrCheckboxes");
   if(!box) return;
@@ -226,7 +198,6 @@ function renderYearCheckboxes(){
   ).join("");
   if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
 }
-
 function toggleYr(y, chk){
   if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
   if(!(st.selectedYrs instanceof Set)) st.selectedYrs = new Set(st.selectedYrs || []);
@@ -236,7 +207,6 @@ function toggleYr(y, chk){
   document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
   calc();
 }
-
 function setAllYrs(all){
   if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
   st.scrYrOffset = 0;
@@ -250,38 +220,27 @@ function setAllYrs(all){
   renderYearCheckboxes();
   calc();
 }
-
 function filterCycle(type){
   st.scrYrOffset = 0;
   const examYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
   const maxYr = st.availYrs[st.availYrs.length - 1] || 2026;
   const baseYrs = examYrs >= 90 ? [...st.availYrs] : st.availYrs.filter(y => y >= maxYr - examYrs + 1);
   st.activeYearsSpan = baseYrs.length;
-  const filtered = baseYrs.filter(y => {
-    if(type === "even") return y % 2 === 0;
-    if(type === "odd") return y % 2 !== 0;
-    if(["elec", "post", "mid", "pre"].includes(type)) return matchesElectionCycle(y, type);
-    const arr = st.byYear[y];
-    if(!arr || arr.length < 2) return false;
-    const up = arr[arr.length - 1].c >= arr[0].c;
-    return type === "bull" ? up : !up;
+  const filtered = baseYrs.filter(y=>{
+    if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
+    if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
+    if(type==="mid")return y%4===2;if(type==="pre")return y%4===3;
+    const arr=st.byYear[y];if(!arr||arr.length<2)return false;
+    const up=arr[arr.length-1].c>=arr[0].c;return type==="bull"?up:!up;
   });
   st.selectedYrs = new Set(filtered);
-  st.activeChartCycle = (["elec", "post", "mid", "pre"].includes(type)) ? type : "custom";
-  document.getElementById("bY").textContent = st.selectedYrs.size + " years (" + type + ") ▾";
-  renderYearCheckboxes();
-  calc();
+  st.activeChartCycle = (["elec","post","mid","pre"].includes(type)) ? type : "custom";
+  document.getElementById("bY").textContent=st.selectedYrs.size+" years ("+type+") ▾";
+  renderYearCheckboxes();calc();
 }
-
 function expCSV(){
-  if(!Array.isArray(st.rows) || !st.rows.length){
-    alert("Nu există date de exportat.");
-    return;
-  }
-  const csv = "Start Date,Start Price,End Date,End Price,Max Rise %,Max Drop %,Profit,Profit %,4Y Vol Factor,4Y Hit Target\n" +
-    st.rows.map(r => `${r.sDt},${r.sP},${r.eDt},${r.eP},${(r.rise || 0).toFixed(2)},${(r.drop || 0).toFixed(2)},${(r.prof || 0).toFixed(2)},${(r.pct || 0).toFixed(2)},${(r.volFactor || 1).toFixed(2)},${r.hitTarget === null ? "N/A" : (r.hitTarget ? "Hit" : "Miss")}`).join("\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = st.sym + "_seasonax_4y.csv";
-  a.click();
+  let csv="Start Date,Start Price,End Date,End Price,Max Rise %,Max Drop %,Profit,Profit %,4Y Quant %,4Y Vol Factor,4Y Hit Target\n"+
+    st.rows.map(r=>`${r.sDt},${r.sP},${r.eDt},${r.eP},${r.rise.toFixed(2)},${r.drop.toFixed(2)},${r.prof.toFixed(2)},${r.pct.toFixed(2)},${(r.quantPct||0).toFixed(2)},${(r.volFactor||1).toFixed(2)},${r.hitTarget?"Hit":"Miss"}`).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download=st.sym+"_seasonax_4y.csv";a.click();
 }
