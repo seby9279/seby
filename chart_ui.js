@@ -1,224 +1,246 @@
-function switchView(v){
-  const cv = document.getElementById("chartView");
-  const sv = document.getElementById("screenerView");
-  const pv = document.getElementById("portfolioView");
-  const tc = document.getElementById("tabChart");
-  const ts = document.getElementById("tabScreener");
-  const tp = document.getElementById("tabPortfolio");
-
-  if(cv) cv.style.display = (v === "chart") ? "block" : "none";
-  if(sv) sv.style.display = (v === "screener") ? "block" : "none";
-  if(pv) pv.style.display = (v === "portfolio") ? "block" : "none";
-
-  if(tc) tc.classList.toggle("active", v === "chart");
-  if(ts) ts.classList.toggle("active", v === "screener");
-  if(tp) tp.classList.toggle("active", v === "portfolio");
-
-  try{ localStorage.setItem("seasonax_last_view_v1", v); }catch(e){}
-
-  if(v === "chart" && typeof calc === "function"){
-    setTimeout(() => { try{ calc(); }catch(e){} }, 30);
-  } else if(v === "portfolio" && typeof renderPortfolioView === "function"){
-    renderPortfolioView();
-  } else if(v === "screener"){
-    const hasRows = Array.isArray(st.scrResults) && st.scrResults.length > 0;
-    if(!hasRows && !st.scrScanning && typeof runScreener === "function"){
-      runScreener(false);
-    } else if(typeof renderScreenerTable === "function"){
-      renderScreenerTable();
-    }
-  }
-}
-
-function togDD(id, e){
-  if(e) e.stopPropagation();
-  const target = document.getElementById(id);
-  if(!target) return;
-  const wasOpen = target.classList.contains("open");
-  document.querySelectorAll(".dd").forEach(d => d.classList.remove("open"));
-  if(!wasOpen) target.classList.add("open");
-}
-
-document.addEventListener("click", e => {
-  if(!e.target.closest(".dd-w")){
-    document.querySelectorAll(".dd").forEach(d => d.classList.remove("open"));
-  }
-});
-
-function setDir(d){
-  st.dir = d;
-  const bL = document.getElementById("bL");
-  const bS = document.getElementById("bS");
-  if(bL) bL.classList.toggle("act", d === "long");
-  if(bS) bS.classList.toggle("act", d === "short");
-  if(typeof calc === "function") calc();
-}
-
+function setDir(d){st.dir=d;updB();calc()}
 function updB(){
-  const bL = document.getElementById("bL");
-  const bS = document.getElementById("bS");
-  if(bL) bL.classList.toggle("act", st.dir === "long");
-  if(bS) bS.classList.toggle("act", st.dir === "short");
+  document.getElementById("bL").className="btn"+(st.dir==="long"?" act":"");
+  document.getElementById("bS").className="btn"+(st.dir==="short"?" shrt":"");
 }
-
-function renderYearCheckboxes(){
-  const box = document.getElementById("yBox");
-  if(!box || !Array.isArray(st.availYrs)) return;
-  const yrsDesc = [...st.availYrs].sort((a, b) => b - a);
-  box.innerHTML = yrsDesc.map(y => {
-    const chk = st.selectedYrs.has(y) ? "checked" : "";
-    return '<label style="display:flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;padding:2px 4px;border-radius:3px">' +
-      '<input type="checkbox" ' + chk + ' onchange="toggleSingleYear(' + y + ',this.checked)" style="accent-color:#009bb0"> ' + y +
-    '</label>';
-  }).join("");
+function shiftD(delta){
+  st.scrYrOffset = 0;
+  st.noSelection = false;
+  st.sDoy=(st.sDoy+delta+365)%365;
+  st.eDoy=(st.eDoy+delta+365)%365;
+  calc();
 }
-
-function toggleSingleYear(yr, isChecked){
-  if(isChecked) st.selectedYrs.add(yr);
-  else st.selectedYrs.delete(yr);
-  st.activeChartCycle = "custom";
-  const bY = document.getElementById("bY");
-  if(bY) bY.textContent = st.selectedYrs.size + " years ▾";
-  if(typeof calc === "function") calc();
-}
-
-function selAllY(selectAll){
-  if(!Array.isArray(st.availYrs)) return;
-  if(selectAll){
-    const curYr = new Date().getFullYear();
-    const span = st.chartExamYears || 40;
-    const filtered = (span < 90) ? st.availYrs.filter(y => y >= curYr - span) : st.availYrs;
-    st.selectedYrs = new Set(filtered.length >= 2 ? filtered : st.availYrs);
-    st.activeChartCycle = "all";
-  } else {
-    st.selectedYrs.clear();
+function shiftChart(delta){
+  if(st.viewStartDoy === undefined || st.viewStartDoy === null){
+    st.viewStartDoy = 0;
   }
-  renderYearCheckboxes();
-  const bY = document.getElementById("bY");
-  if(bY) bY.textContent = st.selectedYrs.size + " years ▾";
-  if(typeof calc === "function") calc();
+  st.viewStartDoy = (st.viewStartDoy + delta + 365) % 365;
+  calc();
+}
+function resetOpt(){
+  st.scrYrOffset = 0;
+  st.sDoy = 0;
+  st.eDoy = 364;
+  st.noSelection = true;
+  st.viewStartDoy = 0;
+  st.dir = "long";
+  updB();
+  calc();
+}
+function toggleFlt(){document.getElementById("fltBar").classList.toggle("open");document.getElementById("bFlt").classList.toggle("gry")}
+function toggleDR(){document.getElementById("drPop").classList.toggle("open");closePatPop()}
+function closeDR(){document.getElementById("drPop").classList.remove("open")}
+
+let patTmpS = 120, patTmpE = 229;
+
+function togglePatPop(){
+  const pop = document.getElementById("patPop");
+  if(!pop) return;
+  const opening = !pop.classList.contains("open");
+  closeDR();
+  if(opening){
+    patTmpS = st.noSelection ? 120 : st.sDoy;
+    patTmpE = st.noSelection ? 229 : st.eDoy;
+    const smSel = document.getElementById("patSM");
+    const emSel = document.getElementById("patEM");
+    if(smSel && !smSel.options.length){
+      smSel.innerHTML = mFull.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
+      emSel.innerHTML = mFull.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
+    }
+    const sInfo = doyToMonthDay(patTmpS);
+    const eInfo = doyToMonthDay(patTmpE);
+    smSel.value = sInfo.m;
+    emSel.value = eInfo.m;
+    renderPatCals();
+    pop.classList.add("open");
+  } else {
+    pop.classList.remove("open");
+  }
 }
 
-function selCyc(cyc, ev){
-  if(ev) ev.preventDefault();
-  if(!Array.isArray(st.availYrs) || !st.availYrs.length) return;
-  const curYr = new Date().getFullYear();
-  const span = st.chartExamYears || 40;
-  let baseYrs = (span < 90) ? st.availYrs.filter(y => y >= curYr - span) : [...st.availYrs];
-  if(baseYrs.length < 2) baseYrs = [...st.availYrs];
+function closePatPop(){
+  const pop = document.getElementById("patPop");
+  if(pop) pop.classList.remove("open");
+}
 
-  if(cyc === "all"){
-    st.selectedYrs = new Set(baseYrs);
-    st.activeChartCycle = "all";
-  } else {
-    const filtered = baseYrs.filter(y => matchesElectionCycle(y, cyc));
-    st.selectedYrs = new Set(filtered.length >= 1 ? filtered : baseYrs);
+function doyToMonthDay(doy){
+  let d = ((doy % 365) + 365) % 365, m = 0;
+  while(m < 11 && d >= mDays[m]){ d -= mDays[m]; m++; }
+  return { m, d: d + 1 };
+}
+
+function stepPatM(side, dir){
+  const sel = document.getElementById(side === "s" ? "patSM" : "patEM");
+  if(!sel) return;
+  sel.value = (parseInt(sel.value, 10) + dir + 12) % 12;
+  renderPatCals();
+}
+
+function renderPatCals(){
+  ["s", "e"].forEach(side => {
+    const mSel = document.getElementById(side === "s" ? "patSM" : "patEM");
+    const grid = document.getElementById(side === "s" ? "patSGrid" : "patEGrid");
+    if(!mSel || !grid) return;
+    const m = parseInt(mSel.value, 10);
+    const daysInM = mDays[m];
+    const firstDow = new Date(2026, m, 1).getDay();
+    const curDoy = side === "s" ? patTmpS : patTmpE;
+    const curMD = doyToMonthDay(curDoy);
+
+    let html = "";
+    for(let i = 0; i < firstDow; i++) html += `<div></div>`;
+    for(let d = 1; d <= daysInM; d++){
+      const sel = (curMD.m === m && curMD.d === d) ? " sel" : "";
+      html += `<div class="cal-day${sel}" onclick="pickPatDay('${side}',${m},${d})">${d}</div>`;
+    }
+    grid.innerHTML = html;
+  });
+}
+
+function pickPatDay(side, m, d){
+  const doy = dateToDoy(2026, m + 1, d);
+  if(side === "s") patTmpS = doy;
+  else patTmpE = doy;
+  renderPatCals();
+}
+
+function applyPatDates(){
+  st.scrYrOffset = 0;
+  st.noSelection = false;
+  st.sDoy = patTmpS;
+  st.eDoy = patTmpE;
+  st.viewStartDoy = 0;
+  closePatPop();
+  calc();
+}
+
+function initCalControls(){
+  const minY=st.availYrs[0]||1980,maxY=st.availYrs[st.availYrs.length-1]||2026;
+  let yOpts="";for(let y=minY;y<=maxY;y++)yOpts+=`<option value="${y}">${y}</option>`;
+  const mOpts=mFull.map((m,i)=>`<option value="${i}">${m}</option>`).join("");
+  ["calSY","calEY"].forEach(id=>document.getElementById(id).innerHTML=yOpts);
+  ["calSM","calEM"].forEach(id=>document.getElementById(id).innerHTML=mOpts);
+  syncCalDropdowns();renderCals();
+}
+function syncCalDropdowns(){
+  document.getElementById("calSY").value=st.drStart.y;document.getElementById("calSM").value=st.drStart.m;
+  document.getElementById("calEY").value=st.drEnd.y;document.getElementById("calEM").value=st.drEnd.m;
+}
+function stepCal(side,unit,dir){
+  const obj=side==="s"?st.drStart:st.drEnd;
+  if(unit==="y")obj.y=Math.max(st.availYrs[0],Math.min(st.availYrs[st.availYrs.length-1],obj.y+dir));
+  else{obj.m+=dir;if(obj.m<0){obj.m=11;obj.y--}if(obj.m>11){obj.m=0;obj.y++}}
+  syncCalDropdowns();renderCals();
+  if(typeof getElectionCycleForYear === "function"){
+    st.activeChartCycle = getElectionCycleForYear(obj.y);
+  }
+}
+function renderCals(){
+  ["s","e"].forEach(side=>{
+    const obj=side==="s"?st.drStart:st.drEnd;
+    obj.y=parseInt(document.getElementById(side==="s"?"calSY":"calEY").value);
+    obj.m=parseInt(document.getElementById(side==="s"?"calSM":"calEM").value);
+    const daysInM=new Date(obj.y,obj.m+1,0).getDate();
+    let html="";
+    for(let d=1;d<=daysInM;d++)html+=`<div class="cal-day${d===obj.d?" sel":""}" onclick="pickDay('${side}',${d})">${d}</div>`;
+    document.getElementById(side==="s"?"calSGrid":"calEGrid").innerHTML=html;
+  });
+}
+function pickDay(side,d){
+  const obj = side==="s"?st.drStart:st.drEnd;
+  obj.d = d;
+  if(typeof getElectionCycleForYear === "function"){
+    st.activeChartCycle = getElectionCycleForYear(obj.y);
+  }
+  renderCals();
+}
+function setPresetYrs(n){
+  const maxYr = st.availYrs[st.availYrs.length - 1] || 2026;
+  const sub = n >= 90 ? [...st.availYrs] : st.availYrs.filter(y => y >= maxYr - n + 1);
+  st.drStart={y:sub[0]||st.availYrs[0],m:0,d:1};st.drEnd={y:sub[sub.length-1]||maxYr,m:11,d:31};
+  if(n >= 90) st.activeChartCycle = "all";
+  syncCalDropdowns();renderCals();
+}
+function applyDR(){
+  st.scrYrOffset = 0;
+  const rangeYrs = st.availYrs.filter(y => y >= st.drStart.y && y <= st.drEnd.y);
+  st.activeYearsSpan = rangeYrs.length;
+
+  let cyc = st.activeChartCycle || "all";
+  if(st.drStart.y === st.drEnd.y && typeof getElectionCycleForYear === "function"){
+    cyc = getElectionCycleForYear(st.drStart.y);
     st.activeChartCycle = cyc;
   }
+
+  const finalYrs = (cyc === "all")
+    ? rangeYrs
+    : rangeYrs.filter(y => matchesElectionCycle(y, cyc));
+
+  st.selectedYrs = new Set(finalYrs.length ? finalYrs : rangeYrs);
+  document.getElementById("bY").textContent = st.selectedYrs.size + " years" + (cyc && cyc !== "all" ? " (" + cyc + ")" : "") + " ▾";
   renderYearCheckboxes();
-  const bY = document.getElementById("bY");
-  if(bY) bY.textContent = st.selectedYrs.size + " years (" + st.activeChartCycle + ") ▾";
-  if(typeof calc === "function") calc();
+  closeDR();
+  calc();
 }
-
-function setChartExamYears(val){
-  const span = parseInt(val || "40", 10);
-  st.chartExamYears = span;
-  if(!Array.isArray(st.availYrs) || !st.availYrs.length) return;
-  const curYr = new Date().getFullYear();
-  let baseYrs = (span < 90) ? st.availYrs.filter(y => y >= curYr - span) : [...st.availYrs];
-  if(baseYrs.length < 2) baseYrs = [...st.availYrs];
-
-  if(st.activeChartCycle && st.activeChartCycle !== "all" && st.activeChartCycle !== "custom"){
-    const filtered = baseYrs.filter(y => matchesElectionCycle(y, st.activeChartCycle));
-    if(filtered.length >= 1) baseYrs = filtered;
+function renderYearCheckboxes(){
+  const box = document.getElementById("yrCheckboxes");
+  if(!box) return;
+  const allAvail = Array.isArray(st.availYrs) ? [...st.availYrs].sort((a, b) => b - a) : [];
+  const cntLbl = document.getElementById("availCntLbl");
+  if(cntLbl){
+    cntLbl.textContent = allAvail.length > 0
+      ? (allAvail.length + " (" + allAvail[allAvail.length - 1] + "–" + allAvail[0] + ")")
+      : "0";
   }
-  st.selectedYrs = new Set(baseYrs);
+  const locked = (typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked());
+  box.innerHTML = allAvail.map(y =>
+    `<label class="yr-item"><input type="checkbox" value="${y}" ${st.selectedYrs.has(y) ? "checked" : ""} ${locked ? "disabled" : ""} onchange="toggleYr(${y},this.checked)"> ${y}</label>`
+  ).join("");
+  if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
+}
+function toggleYr(y, chk){
+  if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
+  if(!(st.selectedYrs instanceof Set)) st.selectedYrs = new Set(st.selectedYrs || []);
+  if(chk) st.selectedYrs.add(y);
+  else st.selectedYrs.delete(y);
+  st.activeChartCycle = "custom";
+  document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
+  calc();
+}
+function setAllYrs(all){
+  if(typeof isChartAndYearsLocked === "function" && isChartAndYearsLocked()) return;
+  st.scrYrOffset = 0;
+  st.selectedYrs = all ? new Set(st.availYrs) : new Set();
+  st.activeChartCycle = all ? "all" : "custom";
+  st.chartExamYears = 99;
+  const sel = document.getElementById("chartExamYears");
+  if(sel) sel.value = "99";
+  st.activeYearsSpan = st.availYrs.length;
+  document.getElementById("bY").textContent = st.selectedYrs.size + " years ▾";
   renderYearCheckboxes();
-  const bY = document.getElementById("bY");
-  if(bY) bY.textContent = st.selectedYrs.size + " years ▾";
-  if(typeof calc === "function") calc();
+  calc();
 }
-
-function qW(days, ev){
-  if(ev) ev.preventDefault();
-  st.noSelection = false;
-  if(st.sDoy === undefined || st.sDoy === null) st.sDoy = 0;
-  st.eDoy = (st.sDoy + Number(days)) % 365;
-  document.querySelectorAll(".dd").forEach(d => d.classList.remove("open"));
-  if(typeof calc === "function") calc();
+function filterCycle(type){
+  st.scrYrOffset = 0;
+  const examYrs = st.chartExamYears || parseInt(document.getElementById("chartExamYears")?.value || "99", 10);
+  const maxYr = st.availYrs[st.availYrs.length - 1] || 2026;
+  const baseYrs = examYrs >= 90 ? [...st.availYrs] : st.availYrs.filter(y => y >= maxYr - examYrs + 1);
+  st.activeYearsSpan = baseYrs.length;
+  const filtered = baseYrs.filter(y=>{
+    if(type==="even")return y%2===0;if(type==="odd")return y%2!==0;
+    if(type==="elec")return y%4===0;if(type==="post")return y%4===1;
+    if(type==="mid")return y%4===2;if(type==="pre")return y%4===3;
+    const arr=st.byYear[y];if(!arr||arr.length<2)return false;
+    const up=arr[arr.length-1].c>=arr[0].c;return type==="bull"?up:!up;
+  });
+  st.selectedYrs = new Set(filtered);
+  st.activeChartCycle = (["elec","post","mid","pre"].includes(type)) ? type : "custom";
+  document.getElementById("bY").textContent=st.selectedYrs.size+" years ("+type+") ▾";
+  renderYearCheckboxes();calc();
 }
-
-function apW(){
-  const sm = parseInt(document.getElementById("sm")?.value || "1", 10);
-  const sd = parseInt(document.getElementById("sd")?.value || "1", 10);
-  const em = parseInt(document.getElementById("em")?.value || "2", 10);
-  const ed = parseInt(document.getElementById("ed")?.value || "1", 10);
-  st.sDoy = dateToDoy(2025, sm, sd);
-  st.eDoy = dateToDoy(2025, em, ed);
-  st.noSelection = false;
-  document.querySelectorAll(".dd").forEach(d => d.classList.remove("open"));
-  if(typeof calc === "function") calc();
-}
-
-function toggleChartLines(){
-  st.hideAlLine = !document.getElementById("chkLineAl")?.checked;
-  st.hideSxLine = !document.getElementById("chkLineSx")?.checked;
-  if(typeof calc === "function") calc();
-}
-
 function expCSV(){
-  const rows = Array.isArray(st.rows) ? st.rows : [];
-  if(!rows.length){
-    alert("Nu există tranzacții de exportat.");
-    return;
-  }
-  const lines = [
-    ["Symbol","StartDate","StartPrice","EndDate","EndPrice","MaxRisePct","MaxDropPct","ProfitPts","ProfitPct"].join(","),
-    ...rows.map(t => [
-      st.sym,
-      '"' + t.sDt + '"',
-      t.sP.toFixed(4),
-      '"' + t.eDt + '"',
-      t.eP.toFixed(4),
-      t.rise.toFixed(2),
-      t.drop.toFixed(2),
-      t.prof.toFixed(4),
-      t.pct.toFixed(2)
-    ].join(","))
-  ];
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
-  a.download = "seasonax_" + st.sym + "_trades.csv";
-  a.click();
+  let csv="Start Date,Start Price,End Date,End Price,Max Rise %,Max Drop %,Profit,Profit %,4Y Quant %,4Y Vol Factor,4Y Hit Target\n"+
+    st.rows.map(r=>`${r.sDt},${r.sP},${r.eDt},${r.eP},${r.rise.toFixed(2)},${r.drop.toFixed(2)},${r.prof.toFixed(2)},${r.pct.toFixed(2)},${(r.quantPct||0).toFixed(2)},${(r.volFactor||1).toFixed(2)},${r.hitTarget?"Hit":"Miss"}`).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download=st.sym+"_seasonax_4y.csv";a.click();
 }
-
-(function populateChartWindowSelects(){
-  const sm = document.getElementById("sm"), em = document.getElementById("em");
-  const sd = document.getElementById("sd"), ed = document.getElementById("ed");
-  if(sm && em && !sm.options.length){
-    mNames.forEach((m, i) => {
-      sm.add(new Option(m, String(i + 1)));
-      em.add(new Option(m, String(i + 1)));
-    });
-  }
-  if(sd && ed && !sd.options.length){
-    for(let d = 1; d <= 31; d++){
-      sd.add(new Option(String(d), String(d)));
-      ed.add(new Option(String(d), String(d)));
-    }
-  }
-})();
-
-(function initInitialViewSafe(){
-  const qp = new URLSearchParams(window.location.search);
-  const symParam = qp.get("sym");
-  const viewParam = qp.get("view");
-  if(symParam || viewParam === "chart"){
-    switchView("chart");
-  } else if(viewParam === "portfolio"){
-    switchView("portfolio");
-  } else {
-    switchView("screener");
-  }
-})();

@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798715238387,
+    "updatedAt": 1798700953177,
     "market": "sp_eu",
     "years": "40",
     "days": "5-30",
@@ -12,14 +12,14 @@ var SAVED_SCREENER_PROFILES = {
     "maxResults": "9999",
     "minMarketCap": "50",
     "maxDivPct": "15",
-    "combHitStrict": "999",
-    "minTargetAvg": "1",
-    "maxDropLimit": "7",
+    "combHitStrict": "1",
+    "minTargetAvg": "8",
+    "maxDropLimit": "10",
     "dataSrc": "auto",
     "acRec": "auto",
     "acVol": "on",
     "oddsFilter": "80",
-    "minCycles": "2",
+    "minCycles": "4",
     "pageSize": "100",
     "colOrder": [
       "sym",
@@ -130,7 +130,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 7,
         "favKey": "RHM.DE_0_134_pre",
-        "comment": "xcyxcyxc",
+        "comment": "",
         "addedAt": 1798697600414
       },
       {
@@ -173,7 +173,7 @@ var SAVED_SCREENER_PROFILES = {
         "cyWins": 5,
         "cyCnt": 7,
         "favKey": "RHM.DE_0_50_pre",
-        "comment": "yxcyxcyxxxxxxxxxxx",
+        "comment": "",
         "addedAt": 1798697332104
       },
       {
@@ -367,17 +367,7 @@ var SAVED_SCREENER_PROFILES = {
       "UCG.MI|0|23|pre": "tw bun note 0.6",
       "UCG.MI|0|23": "tw bun note 0.6",
       "NXPI|2|59|pre": "nu sta prea bine la grafic si puncte",
-      "NXPI|2|59": "nu sta prea bine la grafic si puncte",
-      "RHM.DE|0|134|pre": "xcyxcyxc",
-      "RHM.DE|0|134": "xcyxcyxc",
-      "RHM.DE|0|50|pre": "yxcyxcyxxxxxxxxxxx",
-      "RHM.DE|0|50": "yxcyxcyxxxxxxxxxxx",
-      "HEXA-B.ST|363|83|mid": "wwwwwwwwwww",
-      "HEXA-B.ST|363|83": "wwwwwwwwwww",
-      "MAERSK-B.CO|363|80|mid": "aaaaaaaaaaaaa",
-      "MAERSK-B.CO|363|80": "aaaaaaaaaaaaa",
-      "ENEL.MI|220|248|pre": "aaaaaaaaaaaaaccccccccccccc",
-      "ENEL.MI|220|248": "aaaaaaaaaaaaaccccccccccccc"
+      "NXPI|2|59": "nu sta prea bine la grafic si puncte"
     }
   }
 };
