@@ -31,8 +31,19 @@ function buildFavPatternKey(sym, sDoy, eDoy, cycle){
 
 function getScreenerNotesMap(){
   try{
-    const obj = JSON.parse(localStorage.getItem(SCR_NOTES_LS_KEY) || "{}");
-    return (obj && typeof obj === "object") ? obj : {};
+    const raw = localStorage.getItem(SCR_NOTES_LS_KEY);
+    if(raw !== null){
+      const obj = JSON.parse(raw);
+      if(obj && typeof obj === "object" && Object.keys(obj).length > 0) return obj;
+    }
+    const remoteNotes = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__ && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.notes && typeof SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.notes === "object")
+      ? SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.notes
+      : {};
+    if(Object.keys(remoteNotes).length > 0){
+      localStorage.setItem(SCR_NOTES_LS_KEY, JSON.stringify(remoteNotes));
+      return remoteNotes;
+    }
+    return raw !== null ? (JSON.parse(raw) || {}) : {};
   }catch(e){
     return {};
   }
@@ -66,8 +77,19 @@ function saveNoteForPattern(sym, sDoy, eDoy, cycle, noteText){
 
 function getScreenerFavorites(){
   try{
-    const arr = JSON.parse(localStorage.getItem(SCR_FAVS_LS_KEY) || "[]");
-    return Array.isArray(arr) ? arr : [];
+    const raw = localStorage.getItem(SCR_FAVS_LS_KEY);
+    if(raw !== null){
+      const arr = JSON.parse(raw);
+      if(Array.isArray(arr) && arr.length > 0) return arr;
+    }
+    const remoteFavs = (typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__ && Array.isArray(SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.favorites))
+      ? SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.favorites
+      : [];
+    if(remoteFavs.length > 0){
+      localStorage.setItem(SCR_FAVS_LS_KEY, JSON.stringify(remoteFavs));
+      return remoteFavs;
+    }
+    return raw !== null ? (JSON.parse(raw) || []) : [];
   }catch(e){
     return [];
   }
