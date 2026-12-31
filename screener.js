@@ -256,13 +256,14 @@ for(let i = 0; i < 365; i++){
 }
 
 function parseRawDbEntry(sym, entry){
-  if(!entry || !entry.y) return null;
+  if(!entry || typeof entry !== "object" || !entry.y || typeof entry.y !== "object") return null;
   const byYr = {};
   const yrKeys = Object.keys(entry.y);
   for(let k = 0; k < yrKeys.length; k++){
     const yrStr = yrKeys[k];
     const yr = Number(yrStr);
-    const rawStr = String(entry.y[yrStr]);
+    if(!yr || isNaN(yr)) continue;
+    const rawStr = String(entry.y[yrStr] || "");
     if(!rawStr) continue;
     const tokens = rawStr.split("|");
     const pts = [];
@@ -272,18 +273,19 @@ function parseRawDbEntry(sym, entry){
       if(sep === -1) continue;
       const d = Number(tok.slice(0, sep));
       const c = Number(tok.slice(sep + 1));
-      if(c > 0 && d >= 0 && d < 365){
+      if(c > 0 && !isNaN(c) && d >= 0 && d < 365){
         pts.push({ doy: d, dt: DOY_STR_CACHE[d] + " " + yrStr, c });
       }
     }
     if(pts.length) byYr[yr] = pts;
   }
+  if(!Object.keys(byYr).length) return null;
   const meta = Object.assign({ exchange: "Global", currency: "USD" }, entry.m || {});
   return { byYr, m: meta, meta, mc: Number(entry.mc) || 0, exch: meta.exchange || "Global", ts: entry.ts || Date.now() };
 }
 
 function hydrateSymbolOnDemand(sym){
-  if(typeof st === "undefined" || !st.cache) return false;
+  if(!sym || typeof st === "undefined" || !st.cache) return false;
   if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0){
     if(!st.cache[sym].m) st.cache[sym].m = { exchange: st.cache[sym].exch || "Global", currency: "USD" };
     return true;
@@ -307,11 +309,13 @@ function hydrateSymbolOnDemand(sym){
   for(let i = 0; i < sources.length; i++){
     const db = sources[i];
     if(db && db[sym] && db[sym].y){
-      const parsed = parseRawDbEntry(sym, db[sym]);
-      if(parsed){
-        st.cache[sym] = parsed;
-        return true;
-      }
+      try{
+        const parsed = parseRawDbEntry(sym, db[sym]);
+        if(parsed){
+          st.cache[sym] = parsed;
+          return true;
+        }
+      }catch(e){}
     }
   }
   return false;
@@ -454,16 +458,17 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   for(let k = 0; k < yrsList.length; k++){
     const yr = yrsList[k] + off;
     const tCur = fast[yr];
-    if(!tCur) continue;
+    if(!tCur || !tCur.arr || !tCur.arr.length) continue;
     const arr = tCur.arr;
 
     if(eDoy >= sDoy){
       if(sDoy > tCur.lastDoy) continue;
       const sIdx = tCur.nextIdx[sDoy];
       const eIdx = tCur.nextIdx[eDoy];
-      if(eIdx <= sIdx) continue;
+      if(eIdx <= sIdx || !arr[sIdx] || !arr[eIdx]) continue;
       const sC = arr[sIdx].c;
       const eC = arr[eIdx].c;
+      if(!(sC > 0) || !(eC > 0)) continue;
       const rawPct = ((eC - sC) / sC) * 100;
       let mxR = 0, mxD = 0;
       for(let j = sIdx; j <= eIdx; j++){
@@ -474,14 +479,16 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
       trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
     } else {
       const tNext = fast[yr + 1];
-      if(!tNext) continue;
+      if(!tNext || !tNext.arr || !tNext.arr.length) continue;
       const nextArr = tNext.arr;
       const eIdxNext = tNext.nextIdx[eDoy];
+      if(!nextArr[eIdxNext]) continue;
 
       if(sDoy > tCur.lastDoy){
         if(sDoy < 350 || eIdxNext < 1) continue;
         const sC = nextArr[0].c;
         const eC = nextArr[eIdxNext].c;
+        if(!(sC > 0) || !(eC > 0)) continue;
         const rawPct = ((eC - sC) / sC) * 100;
         let mxR = 0, mxD = 0;
         for(let j = 0; j <= eIdxNext; j++){
@@ -492,10 +499,12 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
         trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       } else {
         const sIdx = tCur.nextIdx[sDoy];
+        if(!arr[sIdx]) continue;
         const totalPts = (arr.length - sIdx) + (eIdxNext + 1);
         if(totalPts < 2) continue;
         const sC = arr[sIdx].c;
         const eC = nextArr[eIdxNext].c;
+        if(!(sC > 0) || !(eC > 0)) continue;
         const rawPct = ((eC - sC) / sC) * 100;
         let mxR = 0, mxD = 0;
         for(let j = sIdx; j < arr.length; j++){
@@ -645,11 +654,12 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
           sP = tCur.nextC[sDoy]; eP = tCur.nextC[eDoy];
         } else {
           const tNext = fast[yr + 1];
-          if(!tNext) continue;
+          if(!tNext || !tNext.arr || !tNext.arr.length) continue;
           eP = tNext.nextC[eDoy];
           if(sDoy > tCur.lastDoy){ if(sDoy < 350) continue; sP = tNext.arr[0].c; }
           else sP = tCur.nextC[sDoy];
         }
+        if(!(sP > 0) || !(eP > 0)) continue;
         const pct = ((eP - sP) / sP) * 100;
         sum += pct; if(pct > 0) wins++; cnt++;
       }
@@ -795,6 +805,10 @@ async function runScreener(forceRescan){
   const badge = document.getElementById("statusBadge");
   const countLbl = document.getElementById("scrCountLbl");
 
+  if(typeof renderScreenerTable === "function"){
+    try{ renderScreenerTable(); }catch(e){}
+  }
+
   if(progBar) progBar.style.display = "block";
   if(progFill) progFill.style.width = "5%";
   if(countLbl) countLbl.textContent = "⏳ Încarc baza de date...";
@@ -827,36 +841,46 @@ async function runScreener(forceRescan){
   const isMobile = (typeof window !== "undefined" && window.innerWidth <= 768) || /Android|iPhone|iPad/i.test(navigator.userAgent || "");
   let sliceStart = performance.now();
 
-  for(let i = 0; i < totalUniv; i++){
-    if(st.scrStopFlag || scanRunId !== st._scrRunSeq) break;
+  try{
+    for(let i = 0; i < totalUniv; i++){
+      if(st.scrStopFlag || scanRunId !== st._scrRunSeq) break;
 
-    const it = universe[i];
-    if(it && it.s){
-      const normSym = it.s.trim().toUpperCase();
-      if(!seenSyms.has(normSym)){
-        seenSyms.add(normSym);
-        let skipByMc = false;
-        if(minMc > 1){
-          const mcVal = getSymbolMarketCap(it.s);
-          if(mcVal <= 0 || mcVal < minMc) skipByMc = true;
-        }
-        if(!skipByMc){
-          hydrateSymbolOnDemand(it.s);
-          if(hasAnyCache(it.s)){
-            const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift);
-            if(res) st.scrResults.push(res);
-          }
+      const it = universe[i];
+      if(it && it.s){
+        const normSym = it.s.trim().toUpperCase();
+        if(!seenSyms.has(normSym)){
+          seenSyms.add(normSym);
+          try{
+            let skipByMc = false;
+            if(minMc > 1){
+              const mcVal = getSymbolMarketCap(it.s);
+              if(mcVal <= 0 || mcVal < minMc) skipByMc = true;
+            }
+            if(!skipByMc){
+              hydrateSymbolOnDemand(it.s);
+              if(hasAnyCache(it.s)){
+                const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift);
+                if(res) st.scrResults.push(res);
+              }
+            }
+          }catch(symErr){}
         }
       }
-    }
 
-    if((performance.now() - sliceStart) >= 18){
-      const pctDone = Math.round(((i + 1) / Math.max(1, totalUniv)) * 100);
-      if(progFill) progFill.style.width = pctDone + "%";
-      if(countLbl) countLbl.textContent = "⏳ Scanez " + (i + 1) + " / " + totalUniv + " (" + st.scrResults.length + " găsite)...";
-      await yieldFrame(isMobile ? 16 : 6);
-      if(scanRunId !== st._scrRunSeq) return;
-      sliceStart = performance.now();
+      if((performance.now() - sliceStart) >= 18){
+        const pctDone = Math.round(((i + 1) / Math.max(1, totalUniv)) * 100);
+        if(progFill) progFill.style.width = pctDone + "%";
+        if(countLbl) countLbl.textContent = "⏳ Scanez " + (i + 1) + " / " + totalUniv + " (" + st.scrResults.length + " găsite)...";
+        await yieldFrame(isMobile ? 16 : 6);
+        if(scanRunId !== st._scrRunSeq) return;
+        sliceStart = performance.now();
+      }
+    }
+  } finally {
+    if(scanRunId === st._scrRunSeq){
+      st.scrScanning = false;
+      if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+      if(progBar) progBar.style.display = "none";
     }
   }
 
@@ -866,9 +890,6 @@ async function runScreener(forceRescan){
   renderScreenerTable();
   saveLastScreenerResults(scanSig);
 
-  st.scrScanning = false;
-  if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
-  if(progBar) progBar.style.display = "none";
   if(badge){
     badge.style.background = "#dcfce7";
     badge.style.color = "#166534";
