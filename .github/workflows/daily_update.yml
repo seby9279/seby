@@ -194,7 +194,7 @@ jobs:
                   f.write(";\n")
 
               for sym_key, sym_val in db.items():
-                  safe_fn = sym_key.replace("/", "_")
+                  safe_fn = re.sub(r'[^a-zA-Z0-9._-]', '_', sym_key)
                   with open(f"db/{safe_fn}.json", "w", encoding="utf-8") as sf:
                       json.dump(sym_val, sf, separators=(",", ":"))
 
