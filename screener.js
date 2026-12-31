@@ -810,21 +810,11 @@ async function runScreener(forceRescan){
       const savedArr = JSON.parse(sessionStorage.getItem("seasonax_last_scr_results_v5") || "null");
       if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0){
         st.scrResults = savedArr;
-        renderScreenerTable();
+        if(typeof renderScreenerTable === "function") renderScreenerTable();
         return;
       }
     }catch(e){}
   }
-
-  await ensureRequiredDatabasesForMarket(mkt, minMc);
-
-  hydrateSymbolOnDemand("EUR/USD");
-  const usdToEur = getUsdToEurRate();
-  const scanOpts = { maxMissAllowed: maxMiss, recMode, volMode, usdToEur };
-
-  st.scrScanning = true;
-  st.scrStopFlag = false;
-  st.scrPage = 1;
 
   const btn = document.getElementById("btnRunScr");
   const progBar = document.getElementById("scrProgBar");
@@ -832,61 +822,75 @@ async function runScreener(forceRescan){
   const badge = document.getElementById("statusBadge");
   const countLbl = document.getElementById("scrCountLbl");
 
-  const parts = sdVal.split("-").map(Number);
-  const baseSDoy = dateToDoy(parts[0] || 2026, parts[1] || 12, parts[2] || 31);
-  const [minD, maxD] = daysVal.split("-").map(Number);
-
-  const universe = getScreenerUniverse();
-  const totalUniv = universe.length;
+  st.scrScanning = true;
+  st.scrStopFlag = false;
+  st.scrPage = 1;
 
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
   if(progBar) progBar.style.display = "block";
   if(progFill) progFill.style.width = "10%";
-  if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
-  await yieldFrame();
 
-  st.scrResults = [];
-  const seenSyms = new Set();
-  const CHUNK_SIZE = 350;
+  try{
+    await ensureRequiredDatabasesForMarket(mkt, minMc);
 
-  for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
-    if(st.scrStopFlag) break;
-    const end = Math.min(totalUniv, start + CHUNK_SIZE);
+    hydrateSymbolOnDemand("EUR/USD");
+    const usdToEur = getUsdToEurRate();
+    const scanOpts = { maxMissAllowed: maxMiss, recMode, volMode, usdToEur };
 
-    for(let i = start; i < end; i++){
-      const it = universe[i];
-      if(!it || !it.s) continue;
-      const normSym = it.s.trim().toUpperCase();
-      if(seenSyms.has(normSym)) continue;
-      seenSyms.add(normSym);
+    const parts = sdVal.split("-").map(Number);
+    const baseSDoy = dateToDoy(parts[0] || 2026, parts[1] || 12, parts[2] || 31);
+    const [minD, maxD] = daysVal.split("-").map(Number);
 
-      if(minMc > 1){
-        const mcVal = getSymbolMarketCap(it.s);
-        if(mcVal <= 0 || mcVal < minMc) continue;
+    const universe = getScreenerUniverse();
+    const totalUniv = universe.length;
+
+    if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
+    await yieldFrame();
+
+    st.scrResults = [];
+    const seenSyms = new Set();
+    const CHUNK_SIZE = 350;
+
+    for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
+      if(st.scrStopFlag) break;
+      const end = Math.min(totalUniv, start + CHUNK_SIZE);
+
+      for(let i = start; i < end; i++){
+        const it = universe[i];
+        if(!it || !it.s) continue;
+        const normSym = it.s.trim().toUpperCase();
+        if(seenSyms.has(normSym)) continue;
+        seenSyms.add(normSym);
+
+        if(minMc > 1){
+          const mcVal = getSymbolMarketCap(it.s);
+          if(mcVal <= 0 || mcVal < minMc) continue;
+        }
+
+        hydrateSymbolOnDemand(it.s);
+        if(hasAnyCache(it.s)){
+          const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift, scanOpts);
+          if(res) st.scrResults.push(res);
+        }
       }
 
-      hydrateSymbolOnDemand(it.s);
-      if(hasAnyCache(it.s)){
-        const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift, scanOpts);
-        if(res) st.scrResults.push(res);
-      }
+      if(progFill) progFill.style.width = Math.round((end / Math.max(1, totalUniv)) * 100) + "%";
+      await yieldFrame();
     }
 
-    if(progFill) progFill.style.width = Math.round((end / Math.max(1, totalUniv)) * 100) + "%";
-    await yieldFrame();
-  }
+    deduplicateScreenerResults();
+    if(typeof renderScreenerTable === "function") renderScreenerTable();
+    saveLastScreenerResults(scanSig);
 
-  deduplicateScreenerResults();
-  renderScreenerTable();
-  saveLastScreenerResults(scanSig);
-
-  st.scrScanning = false;
-  if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
-  if(progBar) progBar.style.display = "none";
-  if(badge){
-    badge.style.background = "#dcfce7";
-    badge.style.color = "#166534";
-    badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate";
-    refreshBadgeWithActionStatus();
+    if(badge){
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = "✅ Screener: " + st.scrResults.length + " simboluri scanate";
+      refreshBadgeWithActionStatus();
+    }
+  } finally {
+    st.scrScanning = false;
+    if(btn){ btn.textContent = "Scan Market"; btn.style.background = "#009bb0"; }
+    if(progBar) progBar.style.display = "none";
   }
 }
