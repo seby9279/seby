@@ -253,66 +253,76 @@ for(let i = 0; i < 365; i++){
 }
 
 function parseRawDbEntry(sym, entry){
-  if(!entry || !entry.y || typeof entry.y !== "object") return null;
-  const byYr = {};
-  const yrKeys = Object.keys(entry.y);
-  const isEuCurr = (typeof isEuroNativeSymbol === "function") ? isEuroNativeSymbol(sym) : /\.(DE|PA|AS|MI|MC|HE|BR|VI|LS|IR)$/i.test(String(sym || ""));
-  for(let k = 0; k < yrKeys.length; k++){
-    const yrStr = yrKeys[k];
-    const yr = Number(yrStr);
-    if(!yr || isNaN(yr)) continue;
-    const rawStr = String(entry.y[yrStr] || "");
-    if(!rawStr) continue;
-    const tokens = rawStr.split("|");
-    const pts = [];
-    for(let j = 0; j < tokens.length; j++){
-      const tok = tokens[j];
-      const sep = tok.indexOf(":");
-      if(sep === -1) continue;
-      const d = Number(tok.slice(0, sep));
-      const c = Number(tok.slice(sep + 1));
-      if(c > 0 && d >= 0 && d < 365){
-        pts.push({ doy: d, dt: DOY_STR_CACHE[d] + " " + yrStr, c });
+  try{
+    if(!entry || !entry.y || typeof entry.y !== "object") return null;
+    const byYr = {};
+    const yrKeys = Object.keys(entry.y);
+    const isEuCurr = (typeof isEuroNativeSymbol === "function") ? isEuroNativeSymbol(sym) : /\.(DE|PA|AS|MI|MC|HE|BR|VI|LS|IR)$/i.test(String(sym || ""));
+    for(let k = 0; k < yrKeys.length; k++){
+      const yrStr = yrKeys[k];
+      const yr = Number(yrStr);
+      if(!yr || isNaN(yr) || yr < 1920 || yr > 2040) continue;
+      const rawStr = String(entry.y[yrStr] || "");
+      if(!rawStr) continue;
+      const tokens = rawStr.split("|");
+      const pts = [];
+      for(let j = 0; j < tokens.length; j++){
+        const tok = tokens[j];
+        const sep = tok.indexOf(":");
+        if(sep === -1) continue;
+        const d = Number(tok.slice(0, sep));
+        const c = Number(tok.slice(sep + 1));
+        if(c > 0 && isFinite(c) && d >= 0 && d < 365){
+          pts.push({ doy: d, dt: DOY_STR_CACHE[d] + " " + yrStr, c });
+        }
       }
+      if(pts.length) byYr[yr] = pts;
     }
-    if(pts.length) byYr[yr] = pts;
+    const meta = Object.assign({ exchange: "Global", currency: isEuCurr ? "EUR" : "USD" }, entry.m || {});
+    return { byYr, m: meta, meta, mc: Number(entry.mc) || 0, exch: meta.exchange || "Global", ts: entry.ts || Date.now() };
+  }catch(e){
+    return null;
   }
-  const meta = Object.assign({ exchange: "Global", currency: isEuCurr ? "EUR" : "USD" }, entry.m || {});
-  return { byYr, m: meta, meta, mc: Number(entry.mc) || 0, exch: meta.exchange || "Global", ts: entry.ts || Date.now() };
 }
 
 function hydrateSymbolOnDemand(sym){
-  if(typeof st === "undefined" || !st.cache || !sym) return false;
-  if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0){
-    return true;
-  }
+  try{
+    if(typeof st === "undefined" || !st.cache || !sym) return false;
+    if(st.cache[sym] && st.cache[sym].byYr && Object.keys(st.cache[sym].byYr).length > 0){
+      return true;
+    }
+    if(st.cache[sym] === false) return false;
 
-  const isEuTicker = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
-  const sources = isEuTicker
-    ? [
-        typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
-        typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
-        typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
-        typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
-      ]
-    : [
-        typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
-        typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
-        typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
-        typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
-      ];
+    const isEuTicker = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
+    const sources = isEuTicker
+      ? [
+          typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
+          typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
+          typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
+          typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
+        ]
+      : [
+          typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
+          typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
+          typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
+          typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
+        ];
 
-  for(let i = 0; i < sources.length; i++){
-    const db = sources[i];
-    if(db && db[sym] && db[sym].y){
-      const parsed = parseRawDbEntry(sym, db[sym]);
-      if(parsed && Object.keys(parsed.byYr).length > 0){
-        st.cache[sym] = parsed;
-        return true;
+    for(let i = 0; i < sources.length; i++){
+      const db = sources[i];
+      if(db && db[sym] && db[sym].y){
+        const parsed = parseRawDbEntry(sym, db[sym]);
+        if(parsed && Object.keys(parsed.byYr).length > 0){
+          st.cache[sym] = parsed;
+          return true;
+        }
       }
     }
+    st.cache[sym] = false;
+    return false;
+  }catch(e){
+    return false;
   }
-  return false;
 }
 
 function hydratePreloadedDatabases(){
@@ -352,7 +362,7 @@ function getLatestCloseFromPack(pack){
   const yrs = Object.keys(pack.byYr).map(Number).sort((a, b) => b - a);
   for(let i = 0; i < yrs.length; i++){
     const arr = pack.byYr[yrs[i]];
-    if(arr && arr.length > 0) return arr[arr.length - 1].c || 0;
+    if(Array.isArray(arr) && arr.length > 0) return arr[arr.length - 1].c || 0;
   }
   return 0;
 }
@@ -457,7 +467,7 @@ function getFastDayTables(pack){
   for(let k = 0; k < yrs.length; k++){
     const yr = Number(yrs[k]);
     const arr = pack.byYr[yr];
-    if(!arr || !arr.length) continue;
+    if(!Array.isArray(arr) || !arr.length) continue;
     const nextC = new Float64Array(365);
     const nextIdx = new Int16Array(365);
     let ptr = 0;
@@ -640,7 +650,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   try{
     if(!pack || !pack.byYr) return null;
     if(!pack._sortedYrs){
-      pack._sortedYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a, b) => a - b);
+      pack._sortedYrs = Object.keys(pack.byYr).map(Number).filter(y => Array.isArray(pack.byYr[y]) && pack.byYr[y].length > 0).sort((a, b) => a - b);
     }
     const allAvailYrs = pack._sortedYrs;
     if(allAvailYrs.length < 2) return null;
@@ -746,7 +756,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
   }
 }
 
-function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 0)); }
+function yieldFrame(ms){ return new Promise(resolve => setTimeout(resolve, ms || 12)); }
 
 function deduplicateScreenerResults(){
   if(!Array.isArray(st.scrResults)) return;
@@ -860,11 +870,11 @@ async function runScreener(forceRescan){
     const totalUniv = universe.length;
 
     if(countLbl) countLbl.textContent = "⏳ Scanez 0 / " + totalUniv + " companii...";
-    await yieldFrame();
+    await yieldFrame(16);
 
     st.scrResults = [];
     const seenSyms = new Set();
-    const CHUNK_SIZE = 25;
+    const CHUNK_SIZE = 15;
 
     for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
       if(st.scrStopFlag) break;
@@ -882,7 +892,7 @@ async function runScreener(forceRescan){
           if(mcVal <= 0 || mcVal < minMc) continue;
         }
 
-        if(hydrateSymbolOnDemand(it.s) && hasAnyCache(it.s)){
+        if(hydrateSymbolOnDemand(it.s) && st.cache[it.s] && st.cache[it.s].byYr){
           const res = evaluateSymbol(it, st.cache[it.s], baseSDoy, minD, maxD, yrsCount, cycle, "long", sdVal, maxShift, scanOpts);
           if(res) st.scrResults.push(res);
         }
@@ -890,7 +900,10 @@ async function runScreener(forceRescan){
 
       if(progFill) progFill.style.width = Math.round((end / Math.max(1, totalUniv)) * 100) + "%";
       if(countLbl) countLbl.textContent = "⏳ Scanez " + end + " / " + totalUniv + " companii (" + st.scrResults.length + " găsite)...";
-      await yieldFrame();
+      if(end % 150 === 0 && st.scrResults.length > 0 && typeof renderScreenerTable === "function"){
+        try{ renderScreenerTable(); }catch(e){}
+      }
+      await yieldFrame(12);
     }
 
     deduplicateScreenerResults();
