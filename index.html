@@ -73,7 +73,7 @@
 <div id="root"></div>
 
 <script>
-const APP_VER = "120";
+const APP_VER = "121";
 const APP_AUTH_KEY = "seasonax_auth_ok_v1";
 const APP_PASS_HASH = "e8c92a4b";
 
@@ -128,14 +128,19 @@ function loadScriptOnce(key, src){
   window._loadedDbScripts = window._loadedDbScripts || {};
   if(window._loadedDbScripts[key]) return window._loadedDbScripts[key];
   window._loadedDbScripts[key] = new Promise(resolve => {
+    let done = false;
+    const finish = ok => {
+      if(done) return;
+      done = true;
+      if(!ok) delete window._loadedDbScripts[key];
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), 30000);
     const s = document.createElement("script");
     s.src = src;
     s.async = true;
-    s.onload = () => resolve(true);
-    s.onerror = () => {
-      delete window._loadedDbScripts[key];
-      resolve(false);
-    };
+    s.onload = () => { clearTimeout(timer); finish(true); };
+    s.onerror = () => { clearTimeout(timer); finish(false); };
     document.body.appendChild(s);
   });
   return window._loadedDbScripts[key];
@@ -180,24 +185,24 @@ window.fetchSingleSymbolJson = async function(sym){
 };
 </script>
 
-<script src="sp500_a.js?v=120"></script>
-<script src="sp500_b.js?v=120"></script>
-<script src="eu600.js?v=120"></script>
-<script src="ftse_intl.js?v=120"></script>
-<script src="profiles.js?v=120"></script>
-<script src="portfolio_data.js?v=120"></script>
+<script src="sp500_a.js?v=121"></script>
+<script src="sp500_b.js?v=121"></script>
+<script src="eu600.js?v=121"></script>
+<script src="ftse_intl.js?v=121"></script>
+<script src="profiles.js?v=121"></script>
+<script src="portfolio_data.js?v=121"></script>
 
-<script src="ui_chart.js?v=120"></script>
-<script src="ui_screener.js?v=120"></script>
-<script src="core.js?v=120"></script>
-<script src="chart_calc.js?v=120"></script>
-<script src="chart_svg.js?v=120"></script>
-<script src="chart_ui.js?v=120"></script>
-<script src="screener.js?v=120"></script>
-<script src="screener_tbl.js?v=120"></script>
-<script src="screener_io.js?v=120"></script>
-<script src="portfolio.js?v=120"></script>
-<script src="app.js?v=120"></script>
+<script src="ui_chart.js?v=121"></script>
+<script src="ui_screener.js?v=121"></script>
+<script src="core.js?v=121"></script>
+<script src="chart_calc.js?v=121"></script>
+<script src="chart_draw.js?v=121"></script>
+<script src="chart_ui.js?v=121"></script>
+<script src="screener.js?v=121"></script>
+<script src="screener_tbl.js?v=121"></script>
+<script src="screener_io.js?v=121"></script>
+<script src="portfolio.js?v=121"></script>
+<script src="app.js?v=121"></script>
 
 <script>
 function bootSeasonaxApp(){
