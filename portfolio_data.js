@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798697371427,
+  "updatedAt": 1798697373369,
   "open": [
     {
       "id": "pos_1798697356163_516",
@@ -24,27 +24,6 @@ var SAVED_PORTFOLIO_DATA = {
       "comment": "",
       "sDoy": 0,
       "eDoy": 50,
-      "cycle": "pre",
-      "yrsCount": 99
-    },
-    {
-      "id": "pos_1798618706239_421",
-      "sym": "EW",
-      "name": "Edwards Lifesciences",
-      "dir": "long",
-      "investedEur": 1500,
-      "entryDate": "2026-12-30",
-      "endDate": "2027-03-21",
-      "entryPriceEur": 99.0686,
-      "entryPriceUsd": 105.3,
-      "targetPriceEur": 112.7621,
-      "targetPriceUsd": 119.8548,
-      "targetPct": 13.82,
-      "worstDropPct": 4.46,
-      "hitPct": 80,
-      "comment": "tot de test",
-      "sDoy": 0,
-      "eDoy": 79,
       "cycle": "pre",
       "yrsCount": 99
     },
