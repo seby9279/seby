@@ -1,9 +1,9 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798712149271,
+    "updatedAt": 1798712153077,
     "market": "sp_eu",
     "years": "40",
-    "days": "61-90",
+    "days": "5-30",
     "startShift": "3",
     "strictHist": "1",
     "dir": "long",
