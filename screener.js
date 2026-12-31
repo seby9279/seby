@@ -1,7 +1,7 @@
 var PRIORITY_SYMS = ["AAPL","MSFT","NVDA","AMZN","GOOGL","META","TSLA","BRK.B","LLY","AVGO","JPM","V","UNH","XOM","MA","COST","HD","PG","JNJ","WMT","NFLX","BAC","CRM","ORCL","CVX","AMD","KO","PEP","MRK","TMO","ADBE","ACN","MCD","DIS","ABT","CSCO","WFC","INTC","QCOM","IBM","CAT","GE","VZ","AMGN","TXN","PM","NEE","UNP","RTX","SPGI","HON","LOW","INTU","COP","BKNG","AXP","SYK","BLK","T","ELV","PFE","DE","LMT","BA","GS","MDT","ADI","C","TJX","VRTX","GILD","MMC","CB","SBUX","ADP","AMT","CI","BMY","REGN","MO","SO","ZTS","BSX","DUK","BDX","SLB","CME","EOG","ITW","CL","NOC","MU","PYPL","AON","SNPS","CDNS","SHW","ICE","CSX","MCK"];
 
-var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v4";
-var DB_ACTION_NEXT_CHECK_KEY = "seasonax_db_action_next_check_v2";
+var LAST_DB_ACTION_UPDATE_KEY = "seasonax_last_db_action_update_v5";
+var DB_ACTION_NEXT_CHECK_KEY = "seasonax_db_action_next_check_v3";
 var DB_ACTION_RETRY_15M_MS = 15 * 60 * 1000;
 var DB_ACTION_OK_24H_MS = 24 * 60 * 60 * 1000;
 
@@ -47,6 +47,8 @@ function promptSaveGhActionToken(){
     prev.repo = cur.repo || "seby9279/seby";
     prev.token = clean;
     localStorage.setItem("seasonax_4y_gh_cfg_v1", JSON.stringify(prev));
+    localStorage.removeItem("seasonax_last_db_action_update_v4");
+    localStorage.removeItem(LAST_DB_ACTION_UPDATE_KEY);
   }catch(e){}
   checkAndEnsureDbWorkflowUpdate(true);
 }
@@ -54,6 +56,7 @@ function promptSaveGhActionToken(){
 function getCachedDbActionStatusStr(){
   if(window._lastDbActionStatusStr) return window._lastDbActionStatusStr;
   try{
+    localStorage.removeItem("seasonax_last_db_action_update_v4");
     const saved = localStorage.getItem(LAST_DB_ACTION_UPDATE_KEY);
     if(saved){
       window._lastDbActionStatusStr = saved;
@@ -158,10 +161,26 @@ async function checkAndEnsureDbWorkflowUpdate(forceCheck){
     }catch(e){}
   }
 
-  const baseApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo + "/actions";
+  const repoApi = ["https://api", "github", "com"].join(".") + "/repos/" + repo;
+  const baseApi = repoApi + "/actions";
   try{
-    const rRes = await ghFetchWithFallback(baseApi + "/runs?per_page=20&t=" + Date.now(), token);
+    let rRes = await ghFetchWithFallback(baseApi + "/workflows/daily_update.yml/runs?per_page=10&t=" + Date.now(), token);
     if(!rRes || !rRes.ok){
+      rRes = await ghFetchWithFallback(baseApi + "/runs?per_page=20&t=" + Date.now(), token);
+    }
+
+    if(!rRes || !rRes.ok){
+      const cRes = await ghFetchWithFallback(repoApi + "/commits?path=mega_db.js&per_page=1&t=" + Date.now(), token);
+      if(cRes && cRes.ok){
+        const cArr = await cRes.json();
+        const cDate = cArr && cArr[0] && cArr[0].commit && cArr[0].commit.committer ? cArr[0].commit.committer.date : "";
+        const okStr = formatActionTimestampRo(cDate);
+        if(okStr){
+          setDbActionStatusStr('• 🕒 DB Update: <b>' + okStr + '</b> ✅');
+          scheduleNextDbActionCheck(DB_ACTION_OK_24H_MS);
+          return okStr;
+        }
+      }
       scheduleNextDbActionCheck(DB_ACTION_RETRY_15M_MS);
       return getCachedDbActionStatusStr();
     }
@@ -170,7 +189,8 @@ async function checkAndEnsureDbWorkflowUpdate(forceCheck){
     const allRuns = rData && Array.isArray(rData.workflow_runs) ? rData.workflow_runs : [];
     const dbRuns = allRuns.filter(r => {
       const wName = String(r.name || r.display_title || "").toLowerCase();
-      return wName.includes("yahoo") || wName.includes("db update");
+      const wPath = String(r.path || "").toLowerCase();
+      return wName.includes("yahoo") || wName.includes("db update") || wPath.includes("daily_update");
     });
     const runs = dbRuns.length > 0 ? dbRuns : allRuns.filter(r => {
       const wName = String(r.name || r.display_title || "").toLowerCase();
@@ -198,8 +218,8 @@ async function checkAndEnsureDbWorkflowUpdate(forceCheck){
       return lastOkTime;
     }
 
-    const wfTarget = latestRun && latestRun.workflow_id ? latestRun.workflow_id : null;
-    const dispRes = wfTarget ? await triggerDbWorkflowDispatch(baseApi, wfTarget, token) : { ok: false };
+    const wfTarget = (latestRun && latestRun.workflow_id) ? latestRun.workflow_id : "daily_update.yml";
+    const dispRes = await triggerDbWorkflowDispatch(baseApi, wfTarget, token);
     const okNote = lastOkTime ? (' | Ultimul OK: ' + lastOkTime) : '';
     if(dispRes.ok){
       setDbActionStatusStr('• ⚠️ Ultimul update eșuat → 🔄 <b>Auto-Update Pornit</b> (recheck 15m)' + okNote);
