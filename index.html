@@ -73,6 +73,7 @@
 <div id="root"></div>
 
 <script>
+const APP_VER = "119";
 const APP_AUTH_KEY = "seasonax_auth_ok_v1";
 const APP_PASS_HASH = "e8c92a4b";
 
@@ -112,7 +113,10 @@ function loadScriptOnce(key, src){
     s.src = src;
     s.async = true;
     s.onload = () => resolve(true);
-    s.onerror = () => resolve(false);
+    s.onerror = () => {
+      delete window._loadedDbScripts[key];
+      resolve(false);
+    };
     document.body.appendChild(s);
   });
   return window._loadedDbScripts[key];
@@ -120,29 +124,29 @@ function loadScriptOnce(key, src){
 
 window.ensureMegaDbLoaded = function(){
   if(typeof MEGA_PRELOADED_DB !== "undefined") return Promise.resolve(true);
-  return loadScriptOnce("mega", "mega_db.js?v=118");
+  return loadScriptOnce("mega", "mega_db.js?v=" + APP_VER);
 };
 
 window.ensureSp500DbLoaded = function(){
   if(typeof SP500_PRELOADED_DB !== "undefined") return Promise.resolve(true);
-  return loadScriptOnce("sp500", "sp500_db.js?v=118");
+  return loadScriptOnce("sp500", "sp500_db.js?v=" + APP_VER);
 };
 
 window.ensureEuDbLoaded = function(){
   if(typeof EU600_PRELOADED_DB !== "undefined") return Promise.resolve(true);
-  return loadScriptOnce("eu600", "eu600_db.js?v=118");
+  return loadScriptOnce("eu600", "eu600_db.js?v=" + APP_VER);
 };
 
 window.ensureIntlDbLoaded = function(){
   if(typeof INTL_PRELOADED_DB !== "undefined") return Promise.resolve(true);
-  return loadScriptOnce("intl", "intl_db.js?v=118");
+  return loadScriptOnce("intl", "intl_db.js?v=" + APP_VER);
 };
 
 window.fetchSingleSymbolJson = async function(sym){
   if(!sym) return false;
   const safeName = encodeURIComponent(sym.replace(/[^a-zA-Z0-9._-]/g, "_"));
   try{
-    const res = await fetch("db/" + safeName + ".json?v=118");
+    const res = await fetch("db/" + safeName + ".json?v=" + APP_VER);
     if(!res || !res.ok) return false;
     const entry = await res.json();
     if(entry && entry.y && typeof parseRawDbEntry === "function" && typeof st !== "undefined"){
@@ -157,24 +161,24 @@ window.fetchSingleSymbolJson = async function(sym){
 };
 </script>
 
-<script src="sp500_a.js?v=118"></script>
-<script src="sp500_b.js?v=118"></script>
-<script src="eu600.js?v=118"></script>
-<script src="ftse_intl.js?v=118"></script>
-<script src="profiles.js?v=118"></script>
-<script src="portfolio_data.js?v=118"></script>
+<script src="sp500_a.js?v=119"></script>
+<script src="sp500_b.js?v=119"></script>
+<script src="eu600.js?v=119"></script>
+<script src="ftse_intl.js?v=119"></script>
+<script src="profiles.js?v=119"></script>
+<script src="portfolio_data.js?v=119"></script>
 
-<script src="ui_chart.js?v=118"></script>
-<script src="ui_screener.js?v=118"></script>
-<script src="core.js?v=118"></script>
-<script src="chart_calc.js?v=118"></script>
-<script src="chart_svg.js?v=118"></script>
-<script src="chart_ui.js?v=118"></script>
-<script src="screener.js?v=118"></script>
-<script src="screener_tbl.js?v=118"></script>
-<script src="screener_io.js?v=118"></script>
-<script src="portfolio.js?v=118"></script>
-<script src="app.js?v=118"></script>
+<script src="ui_chart.js?v=119"></script>
+<script src="ui_screener.js?v=119"></script>
+<script src="core.js?v=119"></script>
+<script src="chart_calc.js?v=119"></script>
+<script src="chart_svg.js?v=119"></script>
+<script src="chart_ui.js?v=119"></script>
+<script src="screener.js?v=119"></script>
+<script src="screener_tbl.js?v=119"></script>
+<script src="screener_io.js?v=119"></script>
+<script src="portfolio.js?v=119"></script>
+<script src="app.js?v=119"></script>
 
 <script>
 function bootSeasonaxApp(){
@@ -198,7 +202,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=118").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=" + APP_VER).catch(() => {});
   });
 }
 </script>
