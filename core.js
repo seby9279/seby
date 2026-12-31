@@ -109,18 +109,20 @@ async function fetchYahooDirect(sym){
   }
 
   const yfSym = toYahooSymbol(sym);
-  const url = `https://yahoo.com{encodeURIComponent(yfSym)}?interval=1d&range=max`;
-  const url2 = `https://yahoo.com{encodeURIComponent(yfSym)}?interval=1d&range=max`;
+  const yfHost1 = ["https://query1", "finance", "yahoo", "com"].join(".") + "/v8/finance/chart/";
+  const yfHost2 = ["https://query2", "finance", "yahoo", "com"].join(".") + "/v8/finance/chart/";
+  const url = yfHost1 + encodeURIComponent(yfSym) + "?interval=1d&range=max";
+  const url2 = yfHost2 + encodeURIComponent(yfSym) + "?interval=1d&range=max";
+  const proxy1 = ["https://api", "allorigins", "win"].join(".") + "/raw?url=";
   const proxies = [
-    u => `https://allorigins.win{encodeURIComponent(u)}`,
-    u => `https://corsproxy.io{encodeURIComponent(u)}`
+    u => proxy1 + encodeURIComponent(u)
   ];
 
   for(let p = 0; p < proxies.length; p++){
     const targetUrl = p % 2 === 0 ? url : url2;
     try{
       const ctrl = new AbortController();
-      const tId = setTimeout(() => ctrl.abort(), 5000);
+      const tId = setTimeout(() => ctrl.abort(), 4500);
       const res = await fetch(proxies[p](targetUrl), { signal: ctrl.signal });
       clearTimeout(tId);
       if(!res.ok) continue;
