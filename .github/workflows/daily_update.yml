@@ -167,10 +167,14 @@ jobs:
                               yr_str = str(dt.year)
                               doy = date_to_doy(dt)
                               dec = 4 if c_val < 10 else 2
-                              by_yr.setdefault(yr_str, []).append(f"{doy}:{round(c_val, dec)}")
+                              yr_dict = by_yr.setdefault(yr_str, {})
+                              yr_dict[doy] = f"{doy}:{round(c_val, dec)}"
 
                           if by_yr:
-                              y_compact = {yr: "|".join(pts) for yr, pts in by_yr.items()}
+                              y_compact = {
+                                  yr: "|".join(pts[d] for d in sorted(pts.keys()))
+                                  for yr, pts in by_yr.items()
+                              }
                               mc_val = old_mc.get(orig_sym, 0)
                               entry = {"y": y_compact}
                               if mc_val > 0:
