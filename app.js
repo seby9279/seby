@@ -47,7 +47,7 @@ async function startSeasonaxRouter(){
 
   const qp = new URLSearchParams(window.location.search);
   const symParam = qp.get("sym");
-  const viewParam = qp.get("view") || (symParam ? "chart" : "screener");
+  const viewParam = symParam ? "chart" : (qp.get("view") || "screener");
   const scrDateParam = qp.get("scrDate");
 
   if(scrDateParam && /^\d{4}-\d{2}-\d{2}$/.test(scrDateParam)){
@@ -72,6 +72,7 @@ async function startSeasonaxRouter(){
     st.availYrs = [];
     st.selectedYrs = new Set();
 
+    try{ localStorage.setItem("seasonax_last_view_v1", "chart"); }catch(e){}
     if(typeof switchView === "function") switchView("chart");
     await ensureDbForSymbolIfNeeded(symParam);
     if(typeof loadLive === "function") loadLive(symParam, s, e, d, yrs, cyc);
@@ -89,6 +90,7 @@ async function startSeasonaxRouter(){
     st.activeChartCycle = defCyc;
     if(typeof switchView === "function") switchView("chart");
     await ensureDbForSymbolIfNeeded("^GSPC");
+    if(typeof loadLive === "function") loadLive("^GSPC", undefined, undefined, "long", defYrs, defCyc);
   } else {
     try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
     if(typeof switchView === "function") switchView("screener");
