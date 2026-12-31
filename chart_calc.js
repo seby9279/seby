@@ -229,7 +229,7 @@ function buildContinuous365Series(yrs, anchorDoy, recMode, volMode){
   const yrVolScale = yrs.map((yr, i) => {
     if(volMode === "off") return 1.0;
     const arr = st.byYear[yr];
-    if(!arr || arr.length < 2) return 1.0;
+    if(!arr || !arr.length) return 1.0;
     return 0.75 + 0.55 * Math.exp(-0.30 * (totalYrs - 1 - i));
   });
   const dailyByYear = {};
@@ -371,8 +371,8 @@ function computeNext4YPatterns(){
     const minStartDoy = (fYr === curYear) ? todayDoy : 0;
 
     const candidates = [];
-    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 7){
-      for(let dur = 14; dur <= 84; dur += 14){
+    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 3){
+      for(let dur = 14; dur <= 84; dur += 7){
         const eDoy = (sDoy + dur) % 365;
         const wraps = eDoy < sDoy;
         const trades = [];
