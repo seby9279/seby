@@ -1,0 +1,85 @@
+async function ensureDbForSymbolIfNeeded(sym){
+  if(!sym) return;
+  if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+  if(typeof window.ensureEuDbLoaded === "function"){
+    await window.ensureEuDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+  }
+  if(typeof window.ensureIntlDbLoaded === "function"){
+    await window.ensureIntlDbLoaded();
+    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  }
+}
+
+async function startSeasonaxRouter(){
+  if(window._routerStarted) return;
+  window._routerStarted = true;
+
+  if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
+  if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
+  if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
+
+  const qp = new URLSearchParams(window.location.search);
+  const symParam = qp.get("sym");
+  const viewParam = qp.get("view") || localStorage.getItem("seasonax_last_view_v1") || "screener";
+  const scrDateParam = qp.get("scrDate");
+
+  if(scrDateParam && /^\d{4}-\d{2}-\d{2}$/.test(scrDateParam)){
+    try{ sessionStorage.setItem("seasonax_scr_session_date_v1", scrDateParam); }catch(e){}
+  }
+
+  let scrSaved = {};
+  try{
+    scrSaved = JSON.parse(localStorage.getItem("seasonax_scr_sticky_filters_v1") || "{}") || {};
+  }catch(e){}
+
+  const defYrs = parseInt(document.getElementById("scrYears")?.value || scrSaved.years || "99", 10);
+  const defCyc = document.getElementById("scrCycle")?.value || scrSaved.cycle || "all";
+
+  if(symParam){
+    const s = qp.get("s") ? parseInt(qp.get("s"), 10) : undefined;
+    const e = qp.get("e") ? parseInt(qp.get("e"), 10) : undefined;
+    const d = qp.get("dir") || "long";
+    const yrs = qp.get("yrs") ? parseInt(qp.get("yrs"), 10) : defYrs;
+    const cyc = qp.get("cyc") || defCyc;
+
+    st.sym = symParam;
+    st.byYear = {};
+    st.availYrs = [];
+    st.selectedYrs = new Set();
+
+    if(typeof switchView === "function") switchView("chart");
+    await ensureDbForSymbolIfNeeded(symParam);
+    if(typeof loadLive === "function") loadLive(symParam, s, e, d, yrs, cyc);
+
+    setTimeout(() => {
+      if(typeof window.ensureEuDbLoaded === "function") window.ensureEuDbLoaded();
+    }, 600);
+  } else if(viewParam === "portfolio"){
+    try{ localStorage.setItem("seasonax_last_view_v1", "portfolio"); }catch(e){}
+    if(typeof switchView === "function") switchView("portfolio");
+    if(typeof renderPortfolioView === "function") renderPortfolioView();
+    if(typeof pullPortfolioFromGithub === "function") pullPortfolioFromGithub(true);
+    setTimeout(() => {
+      if(typeof window.ensureEuDbLoaded === "function") window.ensureEuDbLoaded();
+    }, 500);
+  } else if(viewParam === "chart"){
+    try{ localStorage.setItem("seasonax_last_view_v1", "chart"); }catch(e){}
+    st.chartExamYears = defYrs;
+    st.activeChartCycle = defCyc;
+    if(typeof switchView === "function") switchView("chart");
+  } else {
+    try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
+    if(typeof switchView === "function") switchView("screener");
+    if(typeof runScreener === "function") runScreener(true);
+    if(typeof window.ensureEuDbLoaded === "function"){
+      window.ensureEuDbLoaded().then(ok => {
+        if(ok && typeof runScreener === "function") runScreener(true);
+      });
+    }
+  }
+
+  setTimeout(() => {
+    if(typeof populateGlobalSearchDatalist === "function") populateGlobalSearchDatalist();
+  }, 400);
+}
