@@ -192,9 +192,19 @@ function getFilteredScreenerRows(){
 
 function openChartFromScreener(sym, sDoy, eDoy){
   const cyc = document.getElementById("scrCycle")?.value || "all";
-  const yrs = parseInt(document.getElementById("scrYears")?.value || "40", 10) || 40;
-  if(typeof switchView === "function") switchView("chart");
-  if(typeof loadLive === "function") loadLive(sym, Number(sDoy), Number(eDoy), "long", yrs, cyc);
+  const yrs = document.getElementById("scrYears")?.value || "40";
+  const dateParam = document.getElementById("scrStartDate")?.value || "";
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("view", "chart");
+  url.searchParams.set("sym", sym);
+  if(sDoy !== undefined && sDoy !== null) url.searchParams.set("s", String(sDoy));
+  if(eDoy !== undefined && eDoy !== null) url.searchParams.set("e", String(eDoy));
+  url.searchParams.set("dir", "long");
+  url.searchParams.set("yrs", String(yrs));
+  url.searchParams.set("cyc", String(cyc));
+  if(dateParam) url.searchParams.set("scrDate", dateParam);
+  window.open(url.toString(), "_blank");
 }
 
 function openBuyFromScreener(sym, sDoy, eDoy){
@@ -273,7 +283,7 @@ function buildScreenerRowCellsHtml(r, cols, isFavRow){
           <button onclick="openBuyFromScreener('${r.sym}',${r.sDoy},${r.eDoy})" style="background:#009bb0;color:#fff;border:none;border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:2px">+ Buy</button>
         </td>`;
       case "sym":
-        return `<td><a href="${chartUrl}" onclick="event.preventDefault();openChartFromScreener('${r.sym}',${r.sDoy},${r.eDoy})" style="font-weight:800;color:#0369a1;text-decoration:none">${r.sym}</a></td>`;
+        return `<td><a href="${chartUrl}" target="_blank" rel="noopener noreferrer" onclick="event.preventDefault();openChartFromScreener('${r.sym}',${r.sDoy},${r.eDoy})" style="font-weight:800;color:#0369a1;text-decoration:none">${r.sym}</a></td>`;
       case "name":
         return `<td style="max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(r.name || "").replace(/"/g, "&quot;")}">${r.name}</td>`;
       case "mc":
