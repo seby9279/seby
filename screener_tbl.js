@@ -1,28 +1,28 @@
 /* ============================================================================
-   SCREENER TABLE & FAVORITES RENDERER (DRAG & DROP COLUMNS + COMPLETE)
+   SCREENER TABLE & FAVORITES RENDERER (STRICT MIN CYCLES + DRAG & DROP)
 ============================================================================ */
 window._scrColsDefault = [
-  { id: "act",       label: "Fav / Buy",          sortKey: null },
-  { id: "sym",       label: "Symbol",             sortKey: "sym" },
-  { id: "name",      label: "Company",            sortKey: "name" },
-  { id: "mc",        label: "Mkt Cap",            sortKey: "mc" },
-  { id: "start",     label: "Start",              sortKey: "startDoy" },
-  { id: "end",       label: "End",                sortKey: "endDoy" },
-  { id: "days",      label: "Period",             sortKey: "days" },
-  { id: "avgRet",    label: "Avg Ret (SX)",       sortKey: "avgRet" },
-  { id: "annRet",    label: "Ann. Ret",           sortKey: "annRet" },
-  { id: "winRate",   label: "Win %",              sortKey: "winRate" },
-  { id: "sxHit",     label: "SX Hit",             sortKey: "winRate" },
-  { id: "target4Y",  label: "4Y Target",          sortKey: "target4Y" },
-  { id: "volF",      label: "Vol.F",              sortKey: "volF" },
-  { id: "realOdds",  label: "Real Odds",          sortKey: "realOdds" },
-  { id: "cycHit",    label: "4Y Hit",             sortKey: "cycHit" },
-  { id: "combTarget",label: "Comb. Target",       sortKey: "combTarget" },
+  { id: "act",       label: "Fav / Buy",            sortKey: null },
+  { id: "sym",       label: "Symbol",               sortKey: "sym" },
+  { id: "name",      label: "Company",              sortKey: "name" },
+  { id: "mc",        label: "Mkt Cap",              sortKey: "mc" },
+  { id: "start",     label: "Start",                sortKey: "startDoy" },
+  { id: "end",       label: "End",                  sortKey: "endDoy" },
+  { id: "days",      label: "Period",               sortKey: "days" },
+  { id: "avgRet",    label: "Avg Ret (SX)",         sortKey: "avgRet" },
+  { id: "annRet",    label: "Ann. Ret",             sortKey: "annRet" },
+  { id: "winRate",   label: "Win %",                sortKey: "winRate" },
+  { id: "sxHit",     label: "SX Hit",               sortKey: "winRate" },
+  { id: "target4Y",  label: "4Y Target",            sortKey: "target4Y" },
+  { id: "volF",      label: "Vol.F",                sortKey: "volF" },
+  { id: "realOdds",  label: "Real Odds",            sortKey: "realOdds" },
+  { id: "cycHit",    label: "4Y Hit",               sortKey: "cycHit" },
+  { id: "combTarget",label: "Comb. Target",         sortKey: "combTarget" },
   { id: "tgtPrice",  label: "Target Price ($ / €)", sortKey: "targetPriceUsd" },
-  { id: "combHit",   label: "Comb. Hit",          sortKey: "combHit" },
-  { id: "avgDrop",   label: "Avg Drop",           sortKey: "avgDrop" },
-  { id: "maxDrop",   label: "Max Drop",           sortKey: "maxDrop" },
-  { id: "comment",   label: "Comentariu Pattern", sortKey: null }
+  { id: "combHit",   label: "Comb. Hit",            sortKey: "combHit" },
+  { id: "avgDrop",   label: "Avg Drop",             sortKey: "avgDrop" },
+  { id: "maxDrop",   label: "Max Drop",             sortKey: "maxDrop" },
+  { id: "comment",   label: "Comentariu Pattern",   sortKey: null }
 ];
 
 window._scrDragColId = null;
@@ -231,7 +231,7 @@ function getFilteredScreenerRows(){
     if(minMcap > 0 && r.mc > 0 && r.mc < minMcap) continue;
     if(maxDivPct < 900 && Math.abs(r.combTarget - r.avgRet) > maxDivPct) continue;
     if(minRealOdds > 0 && r.realOdds < minRealOdds) continue;
-    if(minCycles > 0 && r.cycHit < Math.min(minCycles, r.cycTotal)) continue;
+    if(minCycles > 0 && r.cycHit < minCycles) continue;
     if(strictHist && examYears < 90 && r.total < Math.min(examYears, 10)) continue;
     out.push(r);
   }
