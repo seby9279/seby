@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798811883542,
+  "updatedAt": 1798811887306,
   "open": [
     {
       "id": "pos_1798697633995_273",
@@ -50,32 +50,6 @@ var SAVED_PORTFOLIO_DATA = {
     }
   ],
   "closed": [
-    {
-      "id": "pos_1798618591731_831",
-      "sym": "MAERSK-B.CO",
-      "name": "A.P. Moller - Maersk (Denmark)",
-      "dir": "long",
-      "investedEur": 1500,
-      "entryDate": "2026-12-30",
-      "endDate": "2027-03-22",
-      "entryPriceEur": 20332,
-      "entryPriceUsd": 22100,
-      "targetPriceEur": 21872.2915,
-      "targetPriceUsd": 23774.2299,
-      "targetPct": 7.58,
-      "worstDropPct": 11.11,
-      "hitPct": 100,
-      "comment": "aaaaaaaaaaaaa",
-      "sDoy": 363,
-      "eDoy": 80,
-      "cycle": "mid",
-      "yrsCount": 99,
-      "exitDate": "2026-12-30",
-      "exitPriceEur": 20792.17,
-      "retPct": 2.2632795593153565,
-      "pnlEur": 33.94919338973035,
-      "reason": "End date"
-    },
     {
       "id": "pos_1798618638899_688",
       "sym": "ENEL.MI",
