@@ -25,7 +25,7 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Fetch Max S&P 500 & 50Y EU/Intl Historical Data (Compact Split DBs)
+      - name: Fetch Max S&P 500 & 50Y EU/Intl Historical Data (Sub-20MB Split DBs)
         run: |
           python - << 'EOF'
           import os, re, json, time, math
@@ -35,6 +35,7 @@ jobs:
 
           os.makedirs("db", exist_ok=True)
           MIN_YEAR_OTHER = datetime.utcnow().year - 50
+          MAX_CHUNK_BYTES = 16 * 1024 * 1024  # 16 MB țintă per fișier (sigur sub 25 MB)
 
           YAHOO_ALIAS = {
               "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X",
@@ -62,8 +63,7 @@ jobs:
           )
 
           def extract_symbols_from_js(filenames):
-              syms = []
-              seen = set()
+              syms, seen = [], set()
               for fn in filenames:
                   try:
                       with open(fn, "r", encoding="utf-8") as f:
@@ -166,7 +166,7 @@ jobs:
                                   continue
                               yr_str = str(dt.year)
                               doy = date_to_doy(dt)
-                              dec = 4 if c_val < 10 else 2
+                              dec = 4 if c_val < 10 else (2 if c_val < 100 else 1)
                               by_yr.setdefault(yr_str, []).append(f"{doy}:{round(c_val, dec)}")
 
                           if by_yr:
@@ -183,7 +183,7 @@ jobs:
 
               missing_mc = [s for s in db.keys() if s not in POPULAR_SET and db[s].get("mc", 0) <= 0]
               print(f"[{label}] Fetching missing Market Caps for {len(missing_mc)} symbols...")
-              for orig_sym in missing_mc[:250]:
+              for orig_sym in missing_mc[:350]:
                   try:
                       info = yf.Ticker(to_yahoo_ticker(orig_sym)).fast_info
                       mc = getattr(info, "market_cap", None)
@@ -193,29 +193,49 @@ jobs:
                       pass
               return db
 
-          def write_js_db(data_dict, filename, var_name):
-              with open(filename, "w", encoding="utf-8") as f:
-                  f.write(f"var {var_name}=")
-                  json.dump(data_dict, f, separators=(",", ":"))
-                  f.write(";\n")
-              mb = os.path.getsize(filename) / (1024 * 1024)
-              print(f"Saved {filename}: {len(data_dict)} instruments ({mb:.2f} MB)")
+          def write_split_js_db(data_dict, base_filename, base_var_name):
+              items = list(data_dict.items())
+              part1, part2 = {}, {}
+              cur_bytes = 0
+              split_active = False
 
-          old_mc = load_existing_mc(["mega_db.js", "sp500_db.js", "eu600_db.js", "intl_db.js"])
+              for k, v in items:
+                  entry_size = len(json.dumps({k: v}, separators=(",", ":")).encode("utf-8"))
+                  if not split_active and (cur_bytes + entry_size) > MAX_CHUNK_BYTES and len(part1) > 0:
+                      split_active = True
+                  if not split_active:
+                      part1[k] = v
+                      cur_bytes += entry_size
+                  else:
+                      part2[k] = v
+
+              with open(f"{base_filename}.js", "w", encoding="utf-8") as f:
+                  f.write(f"var {base_var_name}=")
+                  json.dump(part1, f, separators=(",", ":"))
+                  f.write(";\n")
+              mb1 = os.path.getsize(f"{base_filename}.js") / (1024 * 1024)
+              print(f"Saved {base_filename}.js: {len(part1)} instruments ({mb1:.2f} MB)")
+
+              with open(f"{base_filename}2.js", "w", encoding="utf-8") as f:
+                  f.write(f"var {base_var_name}2=")
+                  json.dump(part2, f, separators=(",", ":"))
+                  f.write(";\n")
+              mb2 = os.path.getsize(f"{base_filename}2.js") / (1024 * 1024)
+              print(f"Saved {base_filename}2.js: {len(part2)} instruments ({mb2:.2f} MB)")
+
+          old_mc = load_existing_mc(["mega_db.js", "sp500_db.js", "eu600_db.js", "eu600_db2.js", "intl_db.js", "intl_db2.js"])
 
           sp_syms = extract_symbols_from_js(["sp500_a.js", "sp500_b.js"])
           eu_syms = extract_symbols_from_js(["eu600.js"])
           intl_syms = extract_symbols_from_js(["ftse_intl.js"])
 
-          sp_plus_pop = []
-          seen_sp = set()
+          sp_plus_pop, seen_sp = [], set()
           for s in POPULAR_SYMS + sp_syms:
               if s not in seen_sp:
                   seen_sp.add(s)
                   sp_plus_pop.append(s)
 
-          other_syms = []
-          seen_other = set(seen_sp)
+          other_syms, seen_other = [], set(seen_sp)
           for s in eu_syms + intl_syms:
               if s not in seen_other:
                   seen_other.add(s)
@@ -228,14 +248,11 @@ jobs:
           sp_set = set(sp_syms)
           eu_set = set(eu_syms)
 
-          mega_db = {}
-          sp_rest_db = {}
-          eu_rest_db = {}
-          intl_rest_db = {}
+          mega_db, sp_rest_db, eu_rest_db, intl_rest_db = {}, {}, {}, {}
 
           for sym, entry in full_db.items():
               mc = entry.get("mc", 0)
-              if sym in POPULAR_SET or ((sym in sp_set or sym in eu_set) and (mc >= 40 or mc == 0)):
+              if sym in POPULAR_SET or ((sym in sp_set or sym in eu_set) and mc >= 100):
                   mega_db[sym] = entry
               elif sym in sp_set:
                   sp_rest_db[sym] = entry
@@ -244,10 +261,20 @@ jobs:
               else:
                   intl_rest_db[sym] = entry
 
-          write_js_db(mega_db, "mega_db.js", "MEGA_PRELOADED_DB")
-          write_js_db(sp_rest_db, "sp500_db.js", "SP500_PRELOADED_DB")
-          write_js_db(eu_rest_db, "eu600_db.js", "EU600_PRELOADED_DB")
-          write_js_db(intl_rest_db, "intl_db.js", "INTL_PRELOADED_DB")
+          with open("mega_db.js", "w", encoding="utf-8") as f:
+              f.write("var MEGA_PRELOADED_DB=")
+              json.dump(mega_db, f, separators=(",", ":"))
+              f.write(";\n")
+          print(f"Saved mega_db.js: {len(mega_db)} instruments ({os.path.getsize('mega_db.js')/(1024*1024):.2f} MB)")
+
+          with open("sp500_db.js", "w", encoding="utf-8") as f:
+              f.write("var SP500_PRELOADED_DB=")
+              json.dump(sp_rest_db, f, separators=(",", ":"))
+              f.write(";\n")
+          print(f"Saved sp500_db.js: {len(sp_rest_db)} instruments ({os.path.getsize('sp500_db.js')/(1024*1024):.2f} MB)")
+
+          write_split_js_db(eu_rest_db, "eu600_db", "EU600_PRELOADED_DB")
+          write_split_js_db(intl_rest_db, "intl_db", "INTL_PRELOADED_DB")
 
           for sym_key in POPULAR_SYMS:
               if sym_key in full_db:
@@ -262,6 +289,6 @@ jobs:
           git config --local user.name "github-actions[bot]"
           git fetch origin main
           git reset --soft origin/main
-          git add mega_db.js sp500_db.js eu600_db.js intl_db.js db/
-          git diff --staged --quiet || git commit -m "Auto-update Max SP500 & 50Y EU/Intl compact databases"
+          git add mega_db.js sp500_db.js eu600_db.js eu600_db2.js intl_db.js intl_db2.js db/
+          git diff --staged --quiet || git commit -m "Auto-update Sub-20MB split databases"
           git push origin main
