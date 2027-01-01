@@ -1,14 +1,17 @@
-async function ensureAllCoreDbsLoaded(){
+async function ensureAllCoreDbsLoaded(includeIntl = false){
   const tasks = [];
+  if(typeof ensureSp500DbLoaded === "function") tasks.push(ensureSp500DbLoaded());
   if(typeof window.ensureEuDbLoaded === "function") tasks.push(window.ensureEuDbLoaded());
-  if(typeof window.ensureIntlDbLoaded === "function") tasks.push(window.ensureIntlDbLoaded());
+  if(includeIntl && typeof window.ensureIntlDbLoaded === "function") tasks.push(window.ensureIntlDbLoaded());
   if(tasks.length > 0) await Promise.all(tasks);
 }
 
 async function ensureDbForSymbolIfNeeded(sym){
   if(!sym) return;
   if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-  await ensureAllCoreDbsLoaded();
+  await ensureAllCoreDbsLoaded(false);
+  if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
+  await ensureAllCoreDbsLoaded(true);
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
 }
 
@@ -55,7 +58,7 @@ async function startSeasonaxRouter(){
   } else if(viewParam === "portfolio"){
     try{ localStorage.setItem("seasonax_last_view_v1", "portfolio"); }catch(e){}
     if(typeof switchView === "function") switchView("portfolio");
-    await ensureAllCoreDbsLoaded();
+    await ensureAllCoreDbsLoaded(false);
     if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof renderPortfolioView === "function") renderPortfolioView();
     if(typeof pullPortfolioFromGithub === "function") pullPortfolioFromGithub(true);
@@ -63,7 +66,7 @@ async function startSeasonaxRouter(){
     try{ localStorage.setItem("seasonax_last_view_v1", "chart"); }catch(e){}
     st.chartExamYears = defYrs;
     st.activeChartCycle = defCyc;
-    await ensureAllCoreDbsLoaded();
+    await ensureAllCoreDbsLoaded(false);
     if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof switchView === "function") switchView("chart");
   } else {
@@ -75,6 +78,9 @@ async function startSeasonaxRouter(){
     if(scrEl)   scrEl.style.display   = "block";
     if(portEl)  portEl.style.display  = "none";
 
+    const mkt = document.getElementById("scrMarket")?.value || scrSaved.market || "sp500_eu600";
+    const needIntl = (mkt === "intl" || mkt === "all_intl");
+
     const badge = document.getElementById("statusBadge");
     if(badge){
       badge.style.background = "#e0f2fe";
@@ -84,7 +90,7 @@ async function startSeasonaxRouter(){
     const countLbl = document.getElementById("scrCountLbl");
     if(countLbl) countLbl.textContent = "⏳ Descarc bazele de date istorice de pe GitHub...";
 
-    await ensureAllCoreDbsLoaded();
+    await ensureAllCoreDbsLoaded(needIntl);
     if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof runScreener === "function") await runScreener(true);
   }
