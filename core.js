@@ -381,13 +381,30 @@ async function fetchFromFreeWeb(sym){
   }
 }
 
+function tryHydrateDirectFromGlobals(sym){
+  const dbs = [
+    (typeof SP500_PRELOADED_DB !== "undefined") ? SP500_PRELOADED_DB : null,
+    (typeof EU600_PRELOADED_DB !== "undefined") ? EU600_PRELOADED_DB : null,
+    (typeof INTL_PRELOADED_DB  !== "undefined") ? INTL_PRELOADED_DB  : null
+  ];
+  for(const db of dbs){
+    if(db && db[sym] && db[sym].y){
+      st.cache[sym] = slimToPack(db[sym]);
+      return true;
+    }
+  }
+  return false;
+}
+
 async function fetchSymbolSeries(sym, forceRefresh=false){
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  tryHydrateDirectFromGlobals(sym);
   if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
 
   if(typeof ensureSp500DbLoaded === "function") await ensureSp500DbLoaded();
   if(typeof ensureEu600DbFast === "function") await ensureEu600DbFast();
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  tryHydrateDirectFromGlobals(sym);
   if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
 
   if(typeof ensureIntlDbFast === "function"){
@@ -396,7 +413,19 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
     await window.ensureIntlDbLoaded();
   }
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  tryHydrateDirectFromGlobals(sym);
   if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
+
+  const proxySym = POPULAR_DB_PROXY_MAP[sym];
+  if(proxySym){
+    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(proxySym);
+    tryHydrateDirectFromGlobals(proxySym);
+    if(hasAnyCache(proxySym)){
+      const proxyPack = normalizeCacheEntryToByYr(st.cache[proxySym]);
+      st.cache[sym] = proxyPack;
+      return proxyPack;
+    }
+  }
 
   const pack = await fetchFromFreeWeb(sym);
   if(pack){
@@ -406,18 +435,8 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
     return pack;
   }
 
-  const proxySym = POPULAR_DB_PROXY_MAP[sym];
-  if(proxySym){
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(proxySym);
-    if(hasAnyCache(proxySym)){
-      const proxyPack = normalizeCacheEntryToByYr(st.cache[proxySym]);
-      st.cache[sym] = proxyPack;
-      return proxyPack;
-    }
-  }
-
   if(hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
-  throw new Error("Simbolul " + sym + " nu a putut fi încărcat (pornește DB Update din Actions).");
+  throw new Error("Simbolul " + sym + " nu a putut fi încărcat.");
 }
 
 async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, customCycle){
