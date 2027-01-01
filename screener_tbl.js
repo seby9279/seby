@@ -1,5 +1,5 @@
 /* ============================================================================
-   SCREENER TABLE & FAVORITES RENDERER (COMPLETE)
+   SCREENER TABLE & FAVORITES RENDERER (DRAG & DROP COLUMNS + COMPLETE)
 ============================================================================ */
 window._scrColsDefault = [
   { id: "act",       label: "Fav / Buy",          sortKey: null },
@@ -25,6 +25,8 @@ window._scrColsDefault = [
   { id: "comment",   label: "Comentariu Pattern", sortKey: null }
 ];
 
+window._scrDragColId = null;
+
 function getActiveScreenerCols(){
   try{
     const saved = JSON.parse(localStorage.getItem("seasonax_scr_col_order_v1") || "null");
@@ -39,6 +41,66 @@ function getActiveScreenerCols(){
     }
   }catch(e){}
   return window._scrColsDefault;
+}
+
+function onScrColDragStart(ev, colId){
+  window._scrDragColId = colId;
+  if(ev && ev.dataTransfer){
+    ev.dataTransfer.effectAllowed = "move";
+    try{ ev.dataTransfer.setData("text/plain", colId); }catch(e){}
+  }
+  if(ev && ev.currentTarget){
+    ev.currentTarget.style.opacity = "0.5";
+  }
+}
+
+function onScrColDragOver(ev){
+  if(ev) ev.preventDefault();
+  if(ev && ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+  if(ev && ev.currentTarget){
+    ev.currentTarget.style.borderLeft = "2.5px solid #009bb0";
+  }
+}
+
+function onScrColDragLeave(ev){
+  if(ev && ev.currentTarget){
+    ev.currentTarget.style.borderLeft = "";
+  }
+}
+
+function onScrColDragEnd(ev){
+  if(ev && ev.currentTarget){
+    ev.currentTarget.style.opacity = "1";
+    ev.currentTarget.style.borderLeft = "";
+  }
+}
+
+function onScrColDrop(ev, targetColId){
+  if(ev){
+    ev.preventDefault();
+    if(ev.currentTarget){
+      ev.currentTarget.style.borderLeft = "";
+      ev.currentTarget.style.opacity = "1";
+    }
+  }
+  const srcId = window._scrDragColId || (ev && ev.dataTransfer ? ev.dataTransfer.getData("text/plain") : "");
+  window._scrDragColId = null;
+  if(!srcId || !targetColId || srcId === targetColId) return;
+
+  const currentCols = getActiveScreenerCols().map(c => c.id);
+  const fromIdx = currentCols.indexOf(srcId);
+  const toIdx = currentCols.indexOf(targetColId);
+  if(fromIdx === -1 || toIdx === -1) return;
+
+  currentCols.splice(fromIdx, 1);
+  currentCols.splice(toIdx, 0, srcId);
+
+  try{
+    localStorage.setItem("seasonax_scr_col_order_v1", JSON.stringify(currentCols));
+  }catch(e){}
+
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
+  renderScreenerTable();
 }
 
 function resetScreenerColumns(){
@@ -331,6 +393,22 @@ function buildScreenerRowCellsHtml(r, cols, isFavRow){
   }).join("");
 }
 
+function buildDraggableHeaderRowHtml(cols, sortable){
+  return `<tr>${cols.map(c => {
+    const arrow = (sortable && c.sortKey && st.scrSortCol === c.sortKey) ? (st.scrSortAsc ? " ▲" : " ▼") : "";
+    const clickAttr = (sortable && c.sortKey) ? `onclick="sortScreenerBy('${c.sortKey}')"` : "";
+    return `<th ${clickAttr}
+      draggable="true"
+      ondragstart="onScrColDragStart(event,'${c.id}')"
+      ondragover="onScrColDragOver(event)"
+      ondragleave="onScrColDragLeave(event)"
+      ondragend="onScrColDragEnd(event)"
+      ondrop="onScrColDrop(event,'${c.id}')"
+      title="Trage pentru a muta coloana"
+      style="cursor:grab;white-space:nowrap;user-select:none">${c.label}${arrow}</th>`;
+  }).join("")}</tr>`;
+}
+
 function renderScreenerFavorites(){
   const favTHead = document.getElementById("scrFavTHead");
   const favTBody = document.getElementById("scrFavTBody");
@@ -341,7 +419,7 @@ function renderScreenerFavorites(){
   const cols = getActiveScreenerCols();
 
   if(favTHead){
-    favTHead.innerHTML = `<tr>${cols.map(c => `<th style="white-space:nowrap">${c.label}</th>`).join("")}</tr>`;
+    favTHead.innerHTML = buildDraggableHeaderRowHtml(cols, false);
   }
   if(favTBody){
     if(favs.length === 0){
@@ -380,11 +458,7 @@ function renderScreenerTable(){
   }
 
   if(thead){
-    thead.innerHTML = `<tr>${cols.map(c => {
-      const arrow = (c.sortKey && st.scrSortCol === c.sortKey) ? (st.scrSortAsc ? " ▲" : " ▼") : "";
-      const clickAttr = c.sortKey ? `onclick="sortScreenerBy('${c.sortKey}')" style="cursor:pointer;white-space:nowrap"` : `style="white-space:nowrap"`;
-      return `<th ${clickAttr}>${c.label}${arrow}</th>`;
-    }).join("")}</tr>`;
+    thead.innerHTML = buildDraggableHeaderRowHtml(cols, true);
   }
 
   if(tbody){
