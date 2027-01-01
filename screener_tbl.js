@@ -1,947 +1,393 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION (WITH INSTANT INDEXEDDB DAILY CACHE)
+   SCREENER TABLE & FAVORITES RENDERER (COMPLETE)
 ============================================================================ */
-let _dbHydratedFlags = { sp: false, eu: false, intl: false };
-let _dbOnDemandIndex = null;
-let _spDbLoadPromise = null;
+window._scrColsDefault = [
+  { id: "act",       label: "Fav / Buy",          sortKey: null },
+  { id: "sym",       label: "Symbol",             sortKey: "sym" },
+  { id: "name",      label: "Company",            sortKey: "name" },
+  { id: "mc",        label: "Mkt Cap",            sortKey: "mc" },
+  { id: "start",     label: "Start",              sortKey: "startDoy" },
+  { id: "end",       label: "End",                sortKey: "endDoy" },
+  { id: "days",      label: "Period",             sortKey: "days" },
+  { id: "avgRet",    label: "Avg Ret (SX)",       sortKey: "avgRet" },
+  { id: "annRet",    label: "Ann. Ret",           sortKey: "annRet" },
+  { id: "winRate",   label: "Win %",              sortKey: "winRate" },
+  { id: "sxHit",     label: "SX Hit",             sortKey: "winRate" },
+  { id: "target4Y",  label: "4Y Target",          sortKey: "target4Y" },
+  { id: "volF",      label: "Vol.F",              sortKey: "volF" },
+  { id: "realOdds",  label: "Real Odds",          sortKey: "realOdds" },
+  { id: "cycHit",    label: "4Y Hit",             sortKey: "cycHit" },
+  { id: "combTarget",label: "Comb. Target",       sortKey: "combTarget" },
+  { id: "tgtPrice",  label: "Target Price ($ / €)", sortKey: "targetPriceUsd" },
+  { id: "combHit",   label: "Comb. Hit",          sortKey: "combHit" },
+  { id: "avgDrop",   label: "Avg Drop",           sortKey: "avgDrop" },
+  { id: "maxDrop",   label: "Max Drop",           sortKey: "maxDrop" },
+  { id: "comment",   label: "Comentariu Pattern", sortKey: null }
+];
 
-const DB_IDB_NAME = "seasonax_preloaded_dbs_v1";
-const DB_IDB_STORE = "dbs";
-
-function openPreloadedIdb(){
-  return new Promise((resolve) => {
-    try{
-      const req = indexedDB.open(DB_IDB_NAME, 1);
-      req.onupgradeneeded = (e) => {
-        const db = e.target.result;
-        if(!db.objectStoreNames.contains(DB_IDB_STORE)){
-          db.createObjectStore(DB_IDB_STORE);
-        }
-      };
-      req.onsuccess = (e) => resolve(e.target.result);
-      req.onerror = () => resolve(null);
-    }catch(e){ resolve(null); }
-  });
-}
-
-async function readDbFromIdb(key){
-  const db = await openPreloadedIdb();
-  if(!db) return null;
-  return new Promise((resolve) => {
-    try{
-      const tx = db.transaction(DB_IDB_STORE, "readonly");
-      const store = tx.objectStore(DB_IDB_STORE);
-      const req = store.get(key);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    }catch(e){ resolve(null); }
-  });
-}
-
-async function writeDbToIdb(key, dataObj){
-  const db = await openPreloadedIdb();
-  if(!db) return;
-  return new Promise((resolve) => {
-    try{
-      const tx = db.transaction(DB_IDB_STORE, "readwrite");
-      const store = tx.objectStore(DB_IDB_STORE);
-      store.put({ day: new Date().toISOString().slice(0, 10), data: dataObj }, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    }catch(e){ resolve(); }
-  });
-}
-
-function loadScriptTagOnce(src){
-  return new Promise((resolve) => {
-    const s = document.createElement("script");
-    s.src = src;
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => resolve();
-    document.head.appendChild(s);
-  });
-}
-
-async function ensureSp500DbLoaded(){
-  if(typeof SP500_PRELOADED_DB !== "undefined") return;
-  if(_spDbLoadPromise) return _spDbLoadPromise;
-
-  _spDbLoadPromise = (async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const cached = await readDbFromIdb("sp500");
-    if(cached && cached.day === today && cached.data && Object.keys(cached.data).length > 100){
-      window.SP500_PRELOADED_DB = cached.data;
-      return;
-    }
-    await loadScriptTagOnce("sp500_db.js?d=" + today);
-    if(typeof SP500_PRELOADED_DB !== "undefined" && Object.keys(SP500_PRELOADED_DB).length > 100){
-      writeDbToIdb("sp500", SP500_PRELOADED_DB);
-    }
-  })();
-
-  return _spDbLoadPromise;
-}
-
-let _euFastPromise = null;
-async function ensureEu600DbFast(){
-  if(typeof EU600_PRELOADED_DB !== "undefined") return;
-  if(_euFastPromise) return _euFastPromise;
-
-  _euFastPromise = (async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const cached = await readDbFromIdb("eu600");
-    if(cached && cached.day === today && cached.data && Object.keys(cached.data).length > 100){
-      window.EU600_PRELOADED_DB = cached.data;
-      return;
-    }
-    if(typeof window.ensureEuDbLoaded === "function"){
-      await window.ensureEuDbLoaded();
-    } else {
-      await loadScriptTagOnce("eu600_db.js?d=" + today);
-    }
-    if(typeof EU600_PRELOADED_DB !== "undefined" && Object.keys(EU600_PRELOADED_DB).length > 100){
-      writeDbToIdb("eu600", EU600_PRELOADED_DB);
-    }
-  })();
-
-  return _euFastPromise;
-}
-
-let _intlFastPromise = null;
-async function ensureIntlDbFast(){
-  if(typeof INTL_PRELOADED_DB !== "undefined") return;
-  if(_intlFastPromise) return _intlFastPromise;
-
-  _intlFastPromise = (async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const cached = await readDbFromIdb("intl");
-    if(cached && cached.day === today && cached.data && Object.keys(cached.data).length > 100){
-      window.INTL_PRELOADED_DB = cached.data;
-      return;
-    }
-    if(typeof window.ensureIntlDbLoaded === "function"){
-      await window.ensureIntlDbLoaded();
-    } else {
-      await loadScriptTagOnce("intl_db.js?d=" + today);
-    }
-    if(typeof INTL_PRELOADED_DB !== "undefined" && Object.keys(INTL_PRELOADED_DB).length > 100){
-      writeDbToIdb("intl", INTL_PRELOADED_DB);
-    }
-  })();
-
-  return _intlFastPromise;
-}
-
-function formatDoyLabel(doy){
-  if(typeof fromDoy === "function"){
-    const { m, d } = fromDoy(doy);
-    const mn = (typeof MONTHS !== "undefined" && MONTHS[m]) ? MONTHS[m] : String(m + 1).padStart(2, "0");
-    return `${String(d).padStart(2, "0")} ${mn}`;
-  }
-  return String(doy);
-}
-
-function hydratePreloadedDatabases(){
-  const now = Date.now();
-  const sources = [
-    { key: "sp",   obj: (typeof SP500_PRELOADED_DB !== "undefined") ? SP500_PRELOADED_DB : null },
-    { key: "eu",   obj: (typeof EU600_PRELOADED_DB !== "undefined") ? EU600_PRELOADED_DB : null },
-    { key: "intl", obj: (typeof INTL_PRELOADED_DB  !== "undefined") ? INTL_PRELOADED_DB  : null }
-  ];
-
-  let hydratedCount = 0;
-  for(const src of sources){
-    if(_dbHydratedFlags[src.key] || !src.obj || typeof src.obj !== "object") continue;
-    const keys = Object.keys(src.obj);
-    if(keys.length === 0) continue;
-
-    for(const sym of keys){
-      const raw = src.obj[sym];
-      if(!raw || !raw.y) continue;
-      if(st.cache[sym] && st.cache[sym].byYear && Object.keys(st.cache[sym].byYear).length > 0 && st.cache[sym].source !== "db") continue;
-      st.cache[sym] = {
-        rawPacked: raw.y,
-        byYear: null,
-        meta: raw.m || { exchange: "GitHub DB", currency: "USD" },
-        mc: raw.mc || 0,
-        ts: raw.ts || now,
-        source: "db"
-      };
-      hydratedCount++;
-    }
-    _dbHydratedFlags[src.key] = true;
-  }
-
-  if(hydratedCount > 0){
-    setTimeout(() => {
-      if(typeof populateGlobalSearchDatalist === "function") populateGlobalSearchDatalist();
-    }, 50);
-  }
-}
-
-function hydrateSymbolOnDemand(sym){
-  if(!sym) return false;
-  if(st.cache[sym] && st.cache[sym].byYear && Object.keys(st.cache[sym].byYear).length > 0) return true;
-  if(st.cache[sym] && st.cache[sym].rawPacked){
-    st.cache[sym].byYear = unpackDbYears(st.cache[sym].rawPacked);
-    return Object.keys(st.cache[sym].byYear).length > 0;
-  }
-
-  if(!_dbOnDemandIndex){
-    _dbOnDemandIndex = new Map();
-    const sources = [
-      (typeof SP500_PRELOADED_DB !== "undefined") ? SP500_PRELOADED_DB : null,
-      (typeof EU600_PRELOADED_DB !== "undefined") ? EU600_PRELOADED_DB : null,
-      (typeof INTL_PRELOADED_DB  !== "undefined") ? INTL_PRELOADED_DB  : null
-    ];
-    for(const src of sources){
-      if(!src || typeof src !== "object") continue;
-      for(const k of Object.keys(src)){
-        if(!_dbOnDemandIndex.has(k)) _dbOnDemandIndex.set(k, src[k]);
-      }
-    }
-  }
-
-  const raw = _dbOnDemandIndex.get(sym);
-  if(raw && raw.y){
-    st.cache[sym] = {
-      rawPacked: raw.y,
-      byYear: unpackDbYears(raw.y),
-      meta: raw.m || { exchange: "GitHub DB", currency: "USD" },
-      mc: raw.mc || 0,
-      ts: raw.ts || Date.now(),
-      source: "db"
-    };
-    return Object.keys(st.cache[sym].byYear).length > 0;
-  }
-  return false;
-}
-
-function unpackDbYears(packed){
-  const out = {};
-  if(!packed || typeof packed !== "object") return out;
-  for(const [yrStr, str] of Object.entries(packed)){
-    const yr = parseInt(yrStr, 10);
-    if(isNaN(yr) || typeof str !== "string" || !str) continue;
-    const pts = [];
-    const tokens = str.split("|");
-    for(let i = 0; i < tokens.length; i++){
-      const sep = tokens[i].indexOf(":");
-      if(sep <= 0) continue;
-      const d = parseInt(tokens[i].slice(0, sep), 10);
-      const c = parseFloat(tokens[i].slice(sep + 1));
-      if(!isNaN(d) && !isNaN(c) && c > 0) pts.push({ d, c });
-    }
-    if(pts.length >= 2) out[yr] = pts;
-  }
-  return out;
-}
-
-async function ensureDbMarketCaps(universe){
-  const missing = universe.filter(item => {
-    const cached = st.cache[item.s];
-    const mc = (cached && cached.mc) ? cached.mc : (item.mc || 0);
-    return mc <= 0 && !item.s.includes("/");
-  });
-  if(missing.length === 0) return;
-
-  const mapByYahoo = new Map();
-  const yahooList = [];
-  for(const item of missing){
-    const ySym = toYahooSym(item.s);
-    mapByYahoo.set(ySym, item);
-    yahooList.push(ySym);
-  }
-
-  for(let i = 0; i < yahooList.length; i += 80){
-    const batch = yahooList.slice(i, i + 80);
-    const url = "https://yahoo.com" + encodeURIComponent(batch.join(","));
-    try{
-      const data = await fetchJsonWithFallback(url);
-      const results = data?.quoteResponse?.result || [];
-      for(const q of results){
-        const item = mapByYahoo.get(q.symbol);
-        if(item && q.marketCap > 0){
-          const mcB = Math.round((q.marketCap / 1e9) * 100) / 100;
-          item.mc = mcB;
-          if(st.cache[item.s]) st.cache[item.s].mc = mcB;
-        }
-      }
-    }catch(e){}
-  }
-}
-
-let _ghDbUpdateCheckPromise = null;
-let _ghDbUpdateStatusText = "";
-let _ghDbUpdateTriggeredThisSession = false;
-
-function formatGhRunTime(isoStr){
-  if(!isoStr) return "";
+function getActiveScreenerCols(){
   try{
-    const d = new Date(isoStr);
-    if(isNaN(d.getTime())) return "";
-    const dd = String(d.getDate()).padStart(2, "0");
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    const hh = String(d.getHours()).padStart(2, "0");
-    const min = String(d.getMinutes()).padStart(2, "0");
-    return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
-  }catch(e){ return ""; }
+    const saved = JSON.parse(localStorage.getItem("seasonax_scr_col_order_v1") || "null");
+    if(Array.isArray(saved) && saved.length > 5){
+      const map = new Map(window._scrColsDefault.map(c => [c.id, c]));
+      const ordered = [];
+      for(const id of saved){
+        if(map.has(id)){ ordered.push(map.get(id)); map.delete(id); }
+      }
+      for(const rem of map.values()) ordered.push(rem);
+      return ordered;
+    }
+  }catch(e){}
+  return window._scrColsDefault;
 }
 
-function getLatestDbTimestampFormatted(){
-  let maxTs = 0;
-  for(const sym of Object.keys(st.cache)){
-    const c = st.cache[sym];
-    if(c && c.source === "db" && c.ts > maxTs) maxTs = c.ts;
-  }
-  if(maxTs > 0) return formatGhRunTime(new Date(maxTs).toISOString());
-  return "";
+function resetScreenerColumns(){
+  try{ localStorage.removeItem("seasonax_scr_col_order_v1"); }catch(e){}
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
+  renderScreenerTable();
 }
 
-async function checkAndEnsureDbWorkflowUpdate(){
-  if(_ghDbUpdateCheckPromise) return _ghDbUpdateCheckPromise;
-
-  _ghDbUpdateCheckPromise = (async () => {
-    let repo = "seby9279/seby";
-    let token = "";
-    try{
-      const saved = JSON.parse(localStorage.getItem("seasonax_gh_sync_v1") || "{}");
-      if(saved.repo && saved.repo.includes("/")) repo = saved.repo.trim();
-      if(saved.token) token = saved.token.trim();
-    }catch(e){}
-
-    const headers = { "Accept": "application/vnd.github+json" };
-    if(token) headers["Authorization"] = `Bearer ${token}`;
-
-    try{
-      const runsUrl = "https://github.com" + repo + "/actions/runs?per_page=15";
-      const res = await fetch(runsUrl, { headers, cache: "no-store" });
-      if(!res.ok){
-        const fallbackTs = getLatestDbTimestampFormatted();
-        _ghDbUpdateStatusText = fallbackTs ? `🕒 DB: ${fallbackTs}` : "";
-        return _ghDbUpdateStatusText;
-      }
-      const data = await res.json();
-      const runs = data.workflow_runs || [];
-
-      const dbRuns = runs.filter(r => {
-        const nm = (r.name || "").toLowerCase();
-        const pth = (r.path || "").toLowerCase();
-        return !nm.includes("pages") && !pth.includes("pages");
-      });
-
-      if(dbRuns.length === 0){
-        const fallbackTs = getLatestDbTimestampFormatted();
-        _ghDbUpdateStatusText = fallbackTs ? `🕒 DB: ${fallbackTs}` : "";
-        return _ghDbUpdateStatusText;
-      }
-
-      const latest = dbRuns[0];
-      const latestCompleted = dbRuns.find(r => r.status === "completed");
-      const lastSuccess = dbRuns.find(r => r.status === "completed" && r.conclusion === "success");
-
-      const refRun = lastSuccess || latestCompleted || latest;
-      const runDate = new Date(refRun.updated_at || refRun.created_at || Date.now());
-      const timeStr = formatGhRunTime(runDate.toISOString());
-      const ageHours = (Date.now() - runDate.getTime()) / (1000 * 3600);
-
-      if(latest.status === "in_progress" || latest.status === "queued"){
-        _ghDbUpdateStatusText = `🔄 DB Update în curs...${timeStr ? ` (ultimul: ${timeStr})` : ""}`;
-        return _ghDbUpdateStatusText;
-      }
-
-      const needsTrigger = (ageHours > 26) || (latest.status === "completed" && latest.conclusion !== "success");
-
-      if(needsTrigger && token && !_ghDbUpdateTriggeredThisSession){
-        const wfId = latest.workflow_id;
-        const branch = latest.head_branch || "main";
-        if(wfId){
-          try{
-            const dispUrl = "https://github.com" + repo + "/actions/workflows/" + wfId + "/dispatches";
-            const dispRes = await fetch(dispUrl, {
-              method: "POST",
-              headers: { ...headers, "Content-Type": "application/json" },
-              body: JSON.stringify({ ref: branch })
-            });
-            if(dispRes.ok || dispRes.status === 204){
-              _ghDbUpdateTriggeredThisSession = true;
-              _ghDbUpdateStatusText = `🚀 DB Update pornit acum${timeStr ? ` (anterior: ${timeStr})` : ""}`;
-              return _ghDbUpdateStatusText;
-            }
-          }catch(e){}
-        }
-      }
-
-      if(latest.status === "completed" && latest.conclusion !== "success"){
-        _ghDbUpdateStatusText = `⚠️ Ultimul update eșuat${timeStr ? ` (OK: ${timeStr})` : ""}${!token ? " • Token Auto-Run" : ""}`;
-      } else {
-        _ghDbUpdateStatusText = timeStr ? `🕒 DB Update: ${timeStr} ✅` : "🕒 DB Up-to-date ✅";
-      }
-      return _ghDbUpdateStatusText;
-    }catch(e){
-      const fallbackTs = getLatestDbTimestampFormatted();
-      _ghDbUpdateStatusText = fallbackTs ? `🕒 DB: ${fallbackTs}` : "";
-      return _ghDbUpdateStatusText;
-    }
-  })();
-
-  return _ghDbUpdateCheckPromise;
-}
-
-function getScreenerUniverse(market){
-  const spList = [
-    ...((typeof SP500_A !== "undefined") ? SP500_A : []),
-    ...((typeof SP500_B !== "undefined") ? SP500_B : []),
-    ...((typeof SP500_ALL !== "undefined") ? SP500_ALL : [])
-  ];
-  const euList = (typeof STOXX_EU600_ALL !== "undefined") ? STOXX_EU600_ALL : [];
-  const intlList = (typeof FTSE_INTL_LEADERS !== "undefined") ? FTSE_INTL_LEADERS : [];
-
-  const dedup = (arr) => {
-    const map = new Map();
-    for(const item of arr){
-      if(!item || !item.s) continue;
-      if(!map.has(item.s)) map.set(item.s, { ...item });
-    }
-    return Array.from(map.values());
-  };
-
-  if(market === "sp500") return dedup(spList);
-  if(market === "eu600") return dedup(euList);
-  if(market === "intl")  return dedup(intlList);
-  if(market === "all_intl") return dedup([...spList, ...euList, ...intlList]);
-  return dedup([...spList, ...euList]);
-}
-
-function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears, cycleMode){
-  const allYrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
-  if(allYrs.length < 3) return null;
-
-  const latestYr = allYrs[allYrs.length - 1];
-  const latestPts = byYear[latestYr] || [];
-  const latestDoy = latestPts.length ? latestPts[latestPts.length - 1].d : 364;
-  const maxCompletedYr = (latestDoy >= 355) ? latestYr : (latestYr - 1);
-
-  const cycleMatch = (yr) => {
-    if(!cycleMode || cycleMode === "all") return true;
-    const mod = ((yr % 4) + 4) % 4;
-    if(cycleMode === "elec" || cycleMode === "election") return mod === 0;
-    if(cycleMode === "post" || cycleMode === "postelection") return mod === 1;
-    if(cycleMode === "mid" || cycleMode === "midterm") return mod === 2;
-    if(cycleMode === "pre" || cycleMode === "preelection") return mod === 3;
-    return true;
-  };
-
-  const validYrs = allYrs.filter(y => y <= maxCompletedYr && cycleMatch(y));
-  const usedYrs = validYrs.slice(-examYears);
-  if(usedYrs.length < 2) return null;
-
-  const crossesYear = endDoy < startDoy;
-  const winLen = crossesYear ? (365 - startDoy + endDoy) : (endDoy - startDoy);
-  if(winLen < 3 || winLen > 320) return null;
-
-  const stepDays = Math.max(1, Math.round(winLen / 16));
-  const numSteps = Math.max(2, Math.floor(winLen / stepDays));
-
-  const yearlyPaths = [];
-  const winRets = [];
-  let sxWins = 0;
-
-  for(const y of usedYrs){
-    const ptsY = byYear[y];
-    if(!ptsY || ptsY.length < 15) continue;
-
-    let entryClose = null;
-    for(let i = 0; i < ptsY.length; i++){
-      if(ptsY[i].d >= startDoy){ entryClose = ptsY[i].c; break; }
-    }
-    if(!entryClose || entryClose <= 0) continue;
-
-    let exitClose = null;
-    if(!crossesYear){
-      for(let i = ptsY.length - 1; i >= 0; i--){
-        if(ptsY[i].d <= endDoy && ptsY[i].d >= startDoy){ exitClose = ptsY[i].c; break; }
-      }
-    } else {
-      const ptsNext = byYear[y + 1];
-      if(!ptsNext || ptsNext.length < 5) continue;
-      for(let i = ptsNext.length - 1; i >= 0; i--){
-        if(ptsNext[i].d <= endDoy){ exitClose = ptsNext[i].c; break; }
-      }
-    }
-    if(!exitClose || exitClose <= 0) continue;
-
-    const rPct = ((exitClose - entryClose) / entryClose) * 100;
-    winRets.push(rPct);
-    if(rPct > 0) sxWins++;
-
-    const path = [0];
-    for(let s = 1; s <= numSteps; s++){
-      const targetOffset = Math.min(winLen, s * stepDays);
-      const rawDoy = startDoy + targetOffset;
-      let cAtStep = null;
-      if(rawDoy < 365){
-        for(let i = ptsY.length - 1; i >= 0; i--){
-          if(ptsY[i].d <= rawDoy){ cAtStep = ptsY[i].c; break; }
-        }
-      } else {
-        const nextDoy = rawDoy - 365;
-        const ptsNext = byYear[y + 1];
-        if(ptsNext){
-          for(let i = ptsNext.length - 1; i >= 0; i--){
-            if(ptsNext[i].d <= nextDoy){ cAtStep = ptsNext[i].c; break; }
-          }
-        }
-      }
-      if(cAtStep && cAtStep > 0){
-        path.push(((cAtStep - entryClose) / entryClose) * 100);
-      } else {
-        path.push(path[path.length - 1]);
-      }
-    }
-    yearlyPaths.push(path);
-  }
-
-  const N = winRets.length;
-  if(N < 2) return null;
-
-  const avgRet = winRets.reduce((a, b) => a + b, 0) / N;
-  const winRate = (sxWins / N) * 100;
-  const annRet = (Math.pow(1 + Math.max(-0.95, avgRet / 100), 365 / Math.max(1, winLen)) - 1) * 100;
-
-  let mfeSum = 0;
-  let maeSum = 0;
-  const maxStep = yearlyPaths[0].length - 1;
-  const normProjCurve = [];
-
-  for(let s = 0; s <= maxStep; s++){
-    let sumStep = 0;
-    for(let j = 0; j < yearlyPaths.length; j++){
-      sumStep += yearlyPaths[j][s];
-    }
-    normProjCurve.push(sumStep / yearlyPaths.length);
-  }
-
-  for(let j = 0; j < yearlyPaths.length; j++){
-    let pMax = 0;
-    let pMin = 0;
-    for(let s = 1; s < yearlyPaths[j].length; s++){
-      const v = yearlyPaths[j][s];
-      if(v > pMax) pMax = v;
-      if(v < pMin) pMin = v;
-    }
-    mfeSum += pMax;
-    maeSum += pMin;
-  }
-
-  const avgMfe = mfeSum / yearlyPaths.length;
-  const avgMae = maeSum / yearlyPaths.length;
-
-  let simHits = 0;
-  let simMfeAfterHitSum = 0;
-  let simMaeBeforeHitSum = 0;
-  const targetLevel = Math.max(0.5, avgRet);
-
-  for(let j = 0; j < yearlyPaths.length; j++){
-    const p = yearlyPaths[j];
-    let hitIdx = -1;
-    let minBefore = 0;
-    for(let s = 1; s < p.length; s++){
-      if(p[s] < minBefore) minBefore = p[s];
-      if(p[s] >= targetLevel){
-        hitIdx = s;
-        break;
-      }
-    }
-    if(hitIdx !== -1){
-      simHits++;
-      simMaeBeforeHitSum += minBefore;
-      let maxAfter = p[hitIdx];
-      for(let s = hitIdx; s < p.length; s++){
-        if(p[s] > maxAfter) maxAfter = p[s];
-      }
-      simMfeAfterHitSum += maxAfter;
-    } else {
-      simMaeBeforeHitSum += Math.min(...p);
-    }
-  }
-
-  const realOddsPct = (simHits / yearlyPaths.length) * 100;
-  const avgMaeBeforeHit = simMaeBeforeHitSum / yearlyPaths.length;
-  const avgMfeAfterHit = simHits > 0 ? (simMfeAfterHitSum / simHits) : avgMfe;
-
-  let hitCycles = 0;
-  let totalCycles = 0;
-  if(cycleMode && cycleMode !== "all"){
-    totalCycles = N;
-    hitCycles = sxWins;
+function sortScreenerBy(key){
+  if(!key) return;
+  if(st.scrSortCol === key){
+    st.scrSortAsc = !st.scrSortAsc;
   } else {
-    const numBlocks = Math.min(6, Math.floor(N / 2));
-    if(numBlocks >= 2){
-      const blockSize = Math.floor(N / numBlocks);
-      for(let b = 0; b < numBlocks; b++){
-        totalCycles++;
-        let subSum = 0;
-        const bStart = b * blockSize;
-        const bEnd = (b === numBlocks - 1) ? N : (bStart + blockSize);
-        for(let k = bStart; k < bEnd; k++) subSum += winRets[k];
-        if(subSum > 0) hitCycles++;
-      }
-    } else {
-      totalCycles = N;
-      hitCycles = sxWins;
-    }
+    st.scrSortCol = key;
+    st.scrSortAsc = (key === "sym" || key === "name" || key === "avgDrop" || key === "maxDrop");
   }
-
-  const recentSlice = winRets.slice(-Math.min(5, N));
-  const recentAvg = recentSlice.reduce((a, b) => a + b, 0) / recentSlice.length;
-  const volFactor = avgRet > 0 ? Math.max(0.5, Math.min(2.0, recentAvg / avgRet)) : 1.0;
-
-  return {
-    N,
-    sxWins,
-    winRate,
-    avgRet,
-    annRet,
-    avgMfe,
-    avgMae,
-    realOddsPct,
-    simHits,
-    simTotal: yearlyPaths.length,
-    avgMaeBeforeHit,
-    avgMfeAfterHit,
-    hitCycles,
-    totalCycles,
-    volFactor,
-    normProjCurve
-  };
-}
-
-function getLastClosePriceForSym(byYear){
-  if(!byYear) return 0;
-  const yrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => b - a);
-  for(const y of yrs){
-    const pts = byYear[y];
-    if(pts && pts.length > 0) return pts[pts.length - 1].c;
-  }
-  return 0;
-}
-
-function getFxRateEurUsd(){
-  const fxCache = st.cache["EUR/USD"];
-  if(fxCache){
-    if(!fxCache.byYear && fxCache.rawPacked){
-      fxCache.byYear = unpackDbYears(fxCache.rawPacked);
-    }
-    const p = getLastClosePriceForSym(fxCache.byYear);
-    if(p > 0.5 && p < 2.5) return p;
-  }
-  return 1.08;
-}
-
-function evaluateSymbol(item, byYear, cfg){
-  if(!byYear) return null;
-  const allYrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
-  if(allYrs.length < 3) return null;
-
-  if(cfg.histFilter === "complete" && allYrs.length < Math.min(10, cfg.examYears === 99 ? 10 : cfg.examYears)){
-    return null;
-  }
-
-  let bestCandidate = null;
-  let bestScore = -Infinity;
-
-  const flexOffsets = [0];
-  for(let f = 1; f <= cfg.startFlex; f++){
-    flexOffsets.push(-f, f);
-  }
-
-  const durSteps = [];
-  for(let d = cfg.minDur; d <= cfg.maxDur; d += (cfg.maxDur - cfg.minDur > 60 ? 5 : 3)){
-    durSteps.push(d);
-  }
-  if(durSteps[durSteps.length - 1] !== cfg.maxDur) durSteps.push(cfg.maxDur);
-
-  const lastPrice = getLastClosePriceForSym(byYear);
-  const mcVal = (st.cache[item.s]?.mc) || item.mc || 0;
-  const fx = getFxRateEurUsd();
-
-  for(const offset of flexOffsets){
-    const sDoy = (((cfg.baseStartDoy + offset) % 365) + 365) % 365;
-    for(const dur of durSteps){
-      const eDoy = (sDoy + dur) % 365;
-      const m = computeHistoricalAlphaWindowMetrics(byYear, sDoy, eDoy, cfg.examYears, cfg.cycleMode);
-      if(!m) continue;
-
-      if(m.winRate < cfg.minWin) continue;
-      if(m.avgRet <= 0) continue;
-
-      const combTarget = m.avgRet * (cfg.autoVol ? m.volFactor : 1.0);
-      if(combTarget < cfg.minTarget) continue;
-
-      const worstDrop = Math.abs(Math.min(m.avgMae, m.avgMaeBeforeHit));
-      if(worstDrop > cfg.maxDrop) continue;
-
-      if(m.realOddsPct < cfg.minRealOdds) continue;
-      if(m.hitCycles < Math.min(cfg.minCycles, m.totalCycles)) continue;
-
-      const score = (combTarget * 1.4) + (m.winRate * 0.25) + (m.realOddsPct * 0.25) - (worstDrop * 0.8);
-      if(score > bestScore){
-        bestScore = score;
-        const targetPriceUsd = lastPrice > 0 ? lastPrice * (1 + combTarget / 100) : 0;
-        const targetPriceEur = targetPriceUsd > 0 ? targetPriceUsd / fx : 0;
-        const avgPriceUsd = lastPrice > 0 ? lastPrice * (1 + m.avgRet / 100) : 0;
-        const avgPriceEur = avgPriceUsd > 0 ? avgPriceUsd / fx : 0;
-        const misses = m.N - m.sxWins;
-        bestCandidate = {
-          s: item.s,
-          sym: item.s,
-          n: item.n || item.s,
-          name: item.n || item.s,
-          sec: item.sec || "Other",
-          sector: item.sec || "Other",
-          mc: mcVal,
-          startDoy: sDoy,
-          endDoy: eDoy,
-          days: dur,
-          durDays: dur,
-          start: formatDoyLabel(sDoy),
-          end: formatDoyLabel(eDoy),
-          startStr: formatDoyLabel(sDoy),
-          endStr: formatDoyLabel(eDoy),
-          avgRet: m.avgRet,
-          annRet: m.annRet,
-          winRate: m.winRate,
-          sxWins: m.sxWins,
-          wins: m.sxWins,
-          misses: misses,
-          N: m.N,
-          total: m.N,
-          target: combTarget,
-          target4Y: combTarget,
-          combTarget: combTarget,
-          volF: m.volFactor,
-          volFactor: m.volFactor,
-          realOdds: m.realOddsPct,
-          realOddsPct: m.realOddsPct,
-          simHits: m.simHits,
-          simTotal: m.simTotal,
-          combHit: m.simHits,
-          combTotal: m.simTotal,
-          avgMfe: m.avgMfe,
-          avgMae: m.avgMae,
-          avgDrop: Math.abs(m.avgMaeBeforeHit),
-          maxDrop: worstDrop,
-          avgMaeBeforeHit: m.avgMaeBeforeHit,
-          avgMfeAfterHit: m.avgMfeAfterHit,
-          hitCycles: m.hitCycles,
-          totalCycles: m.totalCycles,
-          cycHit: m.hitCycles,
-          cycTotal: m.totalCycles,
-          lastPrice: lastPrice,
-          targetPrice: targetPriceUsd,
-          targetPriceUsd: targetPriceUsd,
-          targetPriceEur: targetPriceEur,
-          avgPriceUsd: avgPriceUsd,
-          avgPriceEur: avgPriceEur,
-          normProjCurve: m.normProjCurve,
-          score
-        };
-      }
-    }
-  }
-
-  return bestCandidate;
-}
-
-function getScreenerConfigFromUI(){
-  const market = document.getElementById("scrMarket")?.value || "sp500_eu600";
-  const dateStr = document.getElementById("scrStartDate")?.value || new Date().toISOString().slice(0, 10);
-  const startFlex = parseInt(document.getElementById("scrStartFlex")?.value || "3", 10);
-  const examYears = parseInt(document.getElementById("scrYears")?.value || "40", 10);
-  const histFilter = document.getElementById("scrHistFilter")?.value || "complete";
-  const timeRange = document.getElementById("scrTimeRange")?.value || "5-30";
-  const cycleMode = document.getElementById("scrCycle")?.value || "all";
-  const minWinRaw = document.getElementById("scrMinWin")?.value || "0";
-  const minWin = parseFloat(minWinRaw);
-
-  const maxMissesRaw = document.getElementById("scrMaxMisses")?.value || "all";
-  const maxMisses = maxMissesRaw === "all" ? 999 : parseInt(maxMissesRaw, 10);
-  const minTarget = parseFloat(document.getElementById("scrMinTarget")?.value || "1");
-  const maxDrop = parseFloat(document.getElementById("scrMaxDrop")?.value || "7");
-  const maxResultsRaw = document.getElementById("scrMaxResults")?.value || "all";
-  const maxResults = maxResultsRaw === "all" ? 9999 : parseInt(maxResultsRaw, 10);
-  const minMcapRaw = document.getElementById("scrMinMcap")?.value || "0";
-  const minMcap = minMcapRaw === "all" ? 0 : parseFloat(minMcapRaw);
-  const maxTargetDivRaw = document.getElementById("scrMaxTargetDiv")?.value || "0";
-  const maxTargetDiv = parseFloat(maxTargetDivRaw);
-  const dataSource = document.getElementById("scrDataSource")?.value || "db";
-  const recencyMode = document.getElementById("scrRecency")?.value || "auto";
-  const autoVol = (document.getElementById("scrAutoVol")?.value || "on") === "on";
-  const minRealOdds = parseFloat(document.getElementById("scrMinRealOdds")?.value || "80");
-  const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "2", 10);
-
-  const parts = dateStr.split("-").map(Number);
-  const calcDoy = (typeof toDoy === "function") ? toDoy : ((m, d) => [0,31,59,90,120,151,181,212,243,273,304,334][m] + (d - 1));
-  const baseStartDoy = (parts.length === 3) ? calcDoy(parts[1] - 1, parts[2]) : calcDoy(new Date().getMonth(), new Date().getDate());
-
-  const [minDur, maxDur] = timeRange.split("-").map(Number);
-
-  return {
-    market,
-    dateStr,
-    baseStartDoy,
-    startFlex: isNaN(startFlex) ? 3 : startFlex,
-    examYears: isNaN(examYears) ? 40 : examYears,
-    histFilter,
-    minDur: isNaN(minDur) ? 5 : minDur,
-    maxDur: isNaN(maxDur) ? 30 : maxDur,
-    cycleMode,
-    minWin: isNaN(minWin) ? 0 : minWin,
-    maxMisses,
-    minTarget: isNaN(minTarget) ? 1 : minTarget,
-    maxDrop: isNaN(maxDrop) ? 7 : maxDrop,
-    maxResults,
-    minMcap: isNaN(minMcap) ? 0 : minMcap,
-    maxTargetDiv: isNaN(maxTargetDiv) ? 0 : maxTargetDiv,
-    dataSource,
-    recencyMode,
-    autoVol,
-    minRealOdds: isNaN(minRealOdds) ? 80 : minRealOdds,
-    minCycles: isNaN(minCycles) ? 2 : minCycles
-  };
-}
-
-function stopScreener(){
-  st.scrStopFlag = true;
-}
-
-function toggleScreenerScan(){
-  if(st.scrRunning){
-    stopScreener();
-  } else {
-    runScreener(false);
-  }
-}
-
-async function runScreener(isAuto = false){
-  if(st.scrRunning){
-    st.scrStopFlag = true;
-    await new Promise(r => setTimeout(r, 80));
-  }
-
-  st.scrRunning = true;
-  st.scrStopFlag = false;
   st.scrPage = 1;
+  renderScreenerTable();
+}
 
-  const btnScan = document.getElementById("btnScrScan");
-  const btnRun = document.getElementById("btnRunScr");
-  const btnStop = document.getElementById("btnStopScr");
-  const countLbl = document.getElementById("scrCountLbl");
-  const badge = document.getElementById("statusBadge");
+function changeScrPage(delta){
+  const rows = getFilteredScreenerRows();
+  const pageSize = parseInt(document.getElementById("scrPageSize")?.value || "100", 10) || 100;
+  const maxPage = Math.max(1, Math.ceil(rows.length / pageSize));
+  st.scrPage = Math.max(1, Math.min(maxPage, (st.scrPage || 1) + delta));
+  renderScreenerTable();
+}
 
-  if(btnScan){
-    btnScan.textContent = "⏹ Stop Scan";
-    btnScan.style.background = "#dc2626";
+function normalizeScreenerRow(r){
+  if(!r) return null;
+  const sym = r.sym || r.s || "";
+  const name = r.name || r.n || sym;
+  const sDoy = (r.sDoy !== undefined) ? r.sDoy : (r.startDoy || 0);
+  const eDoy = (r.eDoy !== undefined) ? r.eDoy : (r.endDoy || 0);
+  const days = r.days || r.durDays || 15;
+  const avgRet = Number(r.avgRet) || 0;
+  const annRet = Number(r.annRet) || 0;
+  const winRate = Number(r.winRate !== undefined ? r.winRate : r.winPct) || 0;
+  const wins = Number(r.wins !== undefined ? r.wins : r.sxWins) || 0;
+  const total = Number(r.total !== undefined ? r.total : (r.N || r.cnt)) || 0;
+  const target4Y = Number(r.target4Y !== undefined ? r.target4Y : (r.quantRet !== undefined ? r.quantRet : avgRet)) || 0;
+  const combTarget = Number(r.combTarget !== undefined ? r.combTarget : (r.target !== undefined ? r.target : target4Y)) || 0;
+  const volF = Number(r.volF !== undefined ? r.volF : (r.volFactor || 1)) || 1;
+  const realOdds = Number(r.realOdds !== undefined ? r.realOdds : (r.rOdds !== undefined ? r.rOdds : winRate)) || 0;
+  const cycHit = Number(r.cycHit !== undefined ? r.cycHit : r.hitCycles) || 0;
+  const cycTotal = Number(r.cycTotal !== undefined ? r.cycTotal : r.totalCycles) || 0;
+  const combHit = Number(r.combHit !== undefined ? r.combHit : r.simHits) || wins;
+  const combTotal = Number(r.combTotal !== undefined ? r.combTotal : r.simTotal) || total;
+  const avgDrop = Math.abs(Number(r.avgDrop !== undefined ? r.avgDrop : r.avgDropPct) || 0);
+  const maxDrop = Math.abs(Number(r.maxDrop !== undefined ? r.maxDrop : r.worstDropPct) || 0);
+  const lastPriceUsd = Number(r.lastPriceUsd !== undefined ? r.lastPriceUsd : r.lastPrice) || 0;
+  const lastPriceEur = Number(r.lastPriceEur !== undefined ? r.lastPriceEur : (lastPriceUsd / 1.08)) || 0;
+  const targetPriceUsd = Number(r.targetPriceUsd !== undefined ? r.targetPriceUsd : r.targetPrice) || 0;
+  const targetPriceEur = Number(r.targetPriceEur !== undefined ? r.targetPriceEur : (targetPriceUsd / 1.08)) || 0;
+
+  return Object.assign({}, r, {
+    s: sym,
+    sym: sym,
+    n: name,
+    name: name,
+    sec: r.sec || r.sector || "Other",
+    dir: r.dir || "long",
+    sDoy: sDoy,
+    eDoy: eDoy,
+    startDoy: sDoy,
+    endDoy: eDoy,
+    sStr: r.sStr || r.start || r.startStr || (typeof doyToStr === "function" ? doyToStr(sDoy) : ""),
+    eStr: r.eStr || r.end || r.endStr || (typeof doyToStr === "function" ? doyToStr(eDoy) : ""),
+    days: days,
+    months: r.months || (days / 30.4375),
+    mc: Number(r.mc) || 0,
+    avgRet: avgRet,
+    annRet: annRet,
+    winRate: winRate,
+    winPct: winRate,
+    wins: wins,
+    total: total,
+    cnt: total,
+    misses: Math.max(0, total - wins),
+    target4Y: target4Y,
+    quantRet: target4Y,
+    combTarget: combTarget,
+    avgTarget: combTarget,
+    volF: volF,
+    volFactor: volF,
+    realOdds: realOdds,
+    rOdds: realOdds,
+    cycHit: cycHit,
+    cycTotal: cycTotal,
+    combHit: combHit,
+    combTotal: combTotal,
+    avgDrop: avgDrop,
+    avgDropPct: avgDrop,
+    maxDrop: maxDrop,
+    worstDropPct: maxDrop,
+    lastPriceUsd: lastPriceUsd,
+    lastPriceEur: lastPriceEur,
+    targetPriceUsd: targetPriceUsd,
+    targetPriceEur: targetPriceEur,
+    cycle: r.cycle || (document.getElementById("scrCycle")?.value || "all")
+  });
+}
+
+function getFilteredScreenerRows(){
+  const raw = Array.isArray(st.scrResults) ? st.scrResults : [];
+  const winFilter = parseFloat(document.getElementById("scrWinFilter")?.value || "0") || 0;
+  const maxMissesRaw = document.getElementById("scrCombHitStrict")?.value || "999";
+  const maxMisses = parseInt(maxMissesRaw, 10);
+  const minTarget = parseFloat(document.getElementById("scrMinTargetAvg")?.value || "0") || 0;
+  const maxDropRaw = document.getElementById("scrMaxDropLimit")?.value || "";
+  const maxDrop = maxDropRaw !== "" ? parseFloat(maxDropRaw) : Infinity;
+  const minMcap = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0") || 0;
+  const maxDivPct = parseFloat(document.getElementById("scrMaxDivPct")?.value || "999") || 999;
+  const minRealOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || "0") || 0;
+  const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "0", 10) || 0;
+  const strictHist = (document.getElementById("scrStrictHist")?.value || "0") === "1";
+  const examYears = parseInt(document.getElementById("scrYears")?.value || "40", 10) || 40;
+  const maxResults = parseInt(document.getElementById("scrMaxResults")?.value || "9999", 10) || 9999;
+
+  const out = [];
+  for(let i = 0; i < raw.length; i++){
+    const r = normalizeScreenerRow(raw[i]);
+    if(!r) continue;
+    if(winFilter > 0 && r.winRate < winFilter) continue;
+    if(!isNaN(maxMisses) && maxMisses < 900 && r.misses > maxMisses) continue;
+    if(minTarget > 0 && r.combTarget < minTarget) continue;
+    if(!isNaN(maxDrop) && maxDrop < 900 && r.maxDrop > maxDrop) continue;
+    if(minMcap > 0 && r.mc > 0 && r.mc < minMcap) continue;
+    if(maxDivPct < 900 && Math.abs(r.combTarget - r.avgRet) > maxDivPct) continue;
+    if(minRealOdds > 0 && r.realOdds < minRealOdds) continue;
+    if(minCycles > 0 && r.cycHit < Math.min(minCycles, r.cycTotal)) continue;
+    if(strictHist && examYears < 90 && r.total < Math.min(examYears, 10)) continue;
+    out.push(r);
   }
-  if(btnRun) btnRun.style.display = "none";
-  if(btnStop) btnStop.style.display = "inline-flex";
 
-  if(typeof saveScreenerStickyFilters === "function") saveScreenerStickyFilters();
+  const sortCol = st.scrSortCol || "combTarget";
+  const asc = !!st.scrSortAsc;
+  out.sort((a, b) => {
+    const va = a[sortCol];
+    const vb = b[sortCol];
+    if(typeof va === "string" || typeof vb === "string"){
+      return asc ? String(va || "").localeCompare(String(vb || "")) : String(vb || "").localeCompare(String(va || ""));
+    }
+    const na = Number(va) || 0;
+    const nb = Number(vb) || 0;
+    return asc ? (na - nb) : (nb - na);
+  });
 
-  const cfg = getScreenerConfigFromUI();
+  return out.slice(0, maxResults);
+}
 
-  const loadTasks = [ensureSp500DbLoaded(), ensureEu600DbFast()];
-  if(cfg.market === "intl" || cfg.market === "all_intl"){
-    loadTasks.push(ensureIntlDbFast());
+function openChartFromScreener(sym, sDoy, eDoy){
+  const cyc = document.getElementById("scrCycle")?.value || "all";
+  const yrs = parseInt(document.getElementById("scrYears")?.value || "40", 10) || 40;
+  if(typeof switchView === "function") switchView("chart");
+  if(typeof loadLive === "function") loadLive(sym, Number(sDoy), Number(eDoy), "long", yrs, cyc);
+}
+
+function openBuyFromScreener(sym, sDoy, eDoy){
+  const list = Array.isArray(st.scrResults) ? st.scrResults : [];
+  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+  const rawRow = list.find(r => (r.sym === sym || r.s === sym) && Number(r.sDoy ?? r.startDoy) === Number(sDoy))
+              || favs.find(r => (r.sym === sym || r.s === sym) && Number(r.sDoy ?? r.startDoy) === Number(sDoy))
+              || list.find(r => (r.sym === sym || r.s === sym));
+  const row = normalizeScreenerRow(rawRow);
+  if(!row){
+    alert("Nu s-au găsit datele pentru " + sym);
+    return;
   }
-  await Promise.all(loadTasks);
-  hydratePreloadedDatabases();
 
-  let universe = getScreenerUniverse(cfg.market);
+  if(typeof addPositionToPortfolio === "function"){
+    addPositionToPortfolio(row);
+    return;
+  }
 
-  if(cfg.minMcap > 0){
-    universe = universe.filter(item => {
-      const mc = (st.cache[item.s]?.mc) || item.mc || 0;
-      return mc === 0 || mc >= cfg.minMcap;
+  try{
+    const slotKey = "seasonax_portfolio_v1";
+    const port = JSON.parse(localStorage.getItem(slotKey) || "{}") || {};
+    if(!Array.isArray(port.positions)) port.positions = [];
+    const cmt = (typeof getScreenerNoteForSym === "function" ? getScreenerNoteForSym(sym) : "") || row.comment || "";
+    port.positions.push({
+      id: "pos_" + Date.now(),
+      sym: row.sym,
+      name: row.name,
+      sDoy: row.sDoy,
+      eDoy: row.eDoy,
+      startStr: row.sStr,
+      endStr: row.eStr,
+      entryDate: new Date().toISOString().slice(0, 10),
+      entryPriceUsd: row.lastPriceUsd || 0,
+      entryPriceEur: row.lastPriceEur || 0,
+      targetPct: row.combTarget || row.avgRet,
+      targetPriceUsd: row.targetPriceUsd || 0,
+      targetPriceEur: row.targetPriceEur || 0,
+      comment: cmt
     });
-  }
+    localStorage.setItem(slotKey, JSON.stringify(port));
+    if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
+    const badge = document.getElementById("statusBadge");
+    if(badge){
+      badge.style.background = "#dcfce7";
+      badge.style.color = "#166534";
+      badge.textContent = "✅ Adăugat " + row.sym + " în Portfolio!";
+    }
+  }catch(e){}
+}
 
-  const totalUniv = universe.length;
-  if(countLbl) countLbl.textContent = `⏳ Scanez 0 / ${totalUniv} companii...`;
+function buildScreenerRowCellsHtml(r, cols, isFavRow){
+  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+  const favKey = (typeof buildFavPatternKey === "function")
+    ? buildFavPatternKey(r.sym, r.sDoy, r.eDoy, r.cycle)
+    : (r.sym + "_" + r.sDoy + "_" + r.eDoy + "_" + (r.cycle || "all"));
+  const isFav = isFavRow || favs.some(f => f && (f.favKey === favKey || (f.sym === r.sym && Number(f.sDoy) === Number(r.sDoy) && Number(f.eDoy) === Number(r.eDoy))));
+  const cmtVal = (isFavRow ? r.comment : ((typeof getScreenerNoteForSym === "function" ? getScreenerNoteForSym(r.sym) : "") || r.comment || "")) || "";
 
-  const results = [];
-  let scannedCount = 0;
-  const CHUNK_SIZE = 50;
+  const cycParam = document.getElementById("scrCycle")?.value || "all";
+  const yrsParam = document.getElementById("scrYears")?.value || "40";
+  const dateParam = document.getElementById("scrStartDate")?.value || "";
+  const chartUrl = "?view=chart&sym=" + encodeURIComponent(r.sym) + "&s=" + r.sDoy + "&e=" + r.eDoy + "&dir=long&yrs=" + yrsParam + "&cyc=" + cycParam + "&scrDate=" + dateParam;
 
-  const yieldFrame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-
-  for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
-    if(st.scrStopFlag) break;
-    const end = Math.min(totalUniv, start + CHUNK_SIZE);
-
-    for(let i = start; i < end; i++){
-      const item = universe[i];
-      let cached = st.cache[item.s];
-
-      if(!cached){
-        hydrateSymbolOnDemand(item.s);
-        cached = st.cache[item.s];
-      }
-
-      if(cached && !cached.byYear && cached.rawPacked){
-        cached.byYear = unpackDbYears(cached.rawPacked);
-      }
-
-      const byYear = cached?.byYear;
-      if(byYear){
-        scannedCount++;
-        const mcVal = cached.mc || item.mc || 0;
-        if(cfg.minMcap > 0 && mcVal > 0 && mcVal < cfg.minMcap) continue;
-
-        const match = evaluateSymbol(item, byYear, cfg);
-        if(match){
-          const misses = match.N - match.sxWins;
-          if(misses <= cfg.maxMisses){
-            results.push(match);
-          }
+  return cols.map(col => {
+    switch(col.id){
+      case "act":
+        if(isFavRow){
+          return `<td style="white-space:nowrap">
+            <button onclick="removeFromScreenerFavorites('${favKey}')" style="background:#fee2e2;color:#dc2626;border:1px solid #fecaca;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700;cursor:pointer" title="Elimină din Favorite">✕</button>
+            <button onclick="openBuyFromScreener('${r.sym}',${r.sDoy},${r.eDoy})" style="background:#009bb0;color:#fff;border:none;border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:3px">+ Buy</button>
+          </td>`;
         }
-      }
+        return `<td style="white-space:nowrap">
+          <button onclick="toggleScreenerFavorite('${r.sym}',${r.sDoy},${r.eDoy},'${r.cycle || "all"}')" style="border:none;background:none;cursor:pointer;font-size:14px;color:${isFav ? "#f59e0b" : "#cbd5e1"}" title="Salvează la Favorite">${isFav ? "★" : "☆"}</button>
+          <button onclick="openBuyFromScreener('${r.sym}',${r.sDoy},${r.eDoy})" style="background:#009bb0;color:#fff;border:none;border-radius:4px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:2px">+ Buy</button>
+        </td>`;
+      case "sym":
+        return `<td><a href="${chartUrl}" onclick="event.preventDefault();openChartFromScreener('${r.sym}',${r.sDoy},${r.eDoy})" style="font-weight:800;color:#0369a1;text-decoration:none">${r.sym}</a></td>`;
+      case "name":
+        return `<td style="max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(r.name || "").replace(/"/g, "&quot;")}">${r.name}</td>`;
+      case "mc":
+        return `<td style="font-weight:600;color:#475569">${r.mc > 0 ? "$" + Math.round(r.mc) + "B" : "—"}</td>`;
+      case "start":
+        return `<td style="white-space:nowrap">${r.sStr}</td>`;
+      case "end":
+        return `<td style="white-space:nowrap">${r.eStr}</td>`;
+      case "days":
+        return `<td style="white-space:nowrap">${(r.days / 30.4375).toFixed(1)}m <span style="color:#94a3b8;font-size:10px">(${r.days}d)</span></td>`;
+      case "avgRet":
+        return `<td style="color:#15803d;font-weight:700">+${r.avgRet.toFixed(2)}%</td>`;
+      case "annRet":
+        return `<td style="color:#0284c7;font-weight:700">+${r.annRet.toFixed(2)}%</td>`;
+      case "winRate":
+        return `<td style="white-space:nowrap"><b>${r.winRate.toFixed(1)}%</b> <span style="color:#64748b;font-size:11px">(${r.wins}/${r.total})</span></td>`;
+      case "sxHit":
+        return `<td>${r.winRate.toFixed(0)}%</td>`;
+      case "target4Y":
+        return `<td style="color:#0369a1;font-weight:700">+${r.target4Y.toFixed(2)}%</td>`;
+      case "volF":
+        return `<td>${r.volF.toFixed(2)}x</td>`;
+      case "realOdds":
+        return `<td><b>${r.realOdds.toFixed(0)}%</b></td>`;
+      case "cycHit":
+        return `<td>${r.cycHit}/${r.cycTotal}</td>`;
+      case "combTarget":
+        return `<td style="color:#0f766e;font-weight:800;background:#f0fdfa">+${r.combTarget.toFixed(2)}%</td>`;
+      case "tgtPrice":
+        return `<td style="font-size:11px;white-space:nowrap"><b>${r.targetPriceUsd.toFixed(2)} $</b> / ${r.targetPriceEur.toFixed(2)} €<div style="color:#64748b;font-size:10px">Azi: ${r.lastPriceUsd.toFixed(2)} $ / ${r.lastPriceEur.toFixed(2)} €</div></td>`;
+      case "combHit":
+        return `<td>${r.combHit}/${r.combTotal}</td>`;
+      case "avgDrop":
+        return `<td style="color:#dc2626">-${r.avgDrop.toFixed(1)}%</td>`;
+      case "maxDrop":
+        return `<td style="color:#b91c1c;font-weight:700">${r.maxDrop.toFixed(1)}%</td>`;
+      case "comment":
+        if(isFavRow){
+          return `<td><input type="text" value="${cmtVal.replace(/"/g, "&quot;")}" placeholder="Comentariu pattern..." oninput="updateFavoriteComment('${favKey}', this.value)" style="width:145px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px"></td>`;
+        }
+        return `<td><input type="text" value="${cmtVal.replace(/"/g, "&quot;")}" placeholder="Notă..." oninput="saveScreenerNoteForSym('${r.sym}', this.value)" style="width:130px;padding:3px 6px;border:1px solid #e2e8f0;border-radius:4px;font-size:11px"></td>`;
+      default:
+        return `<td>—</td>`;
     }
+  }).join("");
+}
 
-    st.scrResults = results;
-    st.scrFiltered = results;
-    if(countLbl){
-      countLbl.textContent = `⏳ Scanez ${end} / ${totalUniv} companii (${results.length} oportunități găsite)...`;
+function renderScreenerFavorites(){
+  const favTHead = document.getElementById("scrFavTHead");
+  const favTBody = document.getElementById("scrFavTBody");
+  const favLbl   = document.getElementById("scrFavCountLbl");
+  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+
+  if(favLbl) favLbl.textContent = `⭐ Lista Favorite (${favs.length})`;
+  const cols = getActiveScreenerCols();
+
+  if(favTHead){
+    favTHead.innerHTML = `<tr>${cols.map(c => `<th style="white-space:nowrap">${c.label}</th>`).join("")}</tr>`;
+  }
+  if(favTBody){
+    if(favs.length === 0){
+      favTBody.innerHTML = `<tr><td colspan="${cols.length}" style="text-align:center;padding:12px;color:#94a3b8;font-size:12px">Niciun pattern salvat la favorite încă. Apasă ☆ pe orice rând din tabel.</td></tr>`;
+    } else {
+      favTBody.innerHTML = favs.map(f => {
+        const norm = normalizeScreenerRow(f);
+        return `<tr>${buildScreenerRowCellsHtml(norm, cols, true)}</tr>`;
+      }).join("");
     }
-    await yieldFrame();
+  }
+}
+
+function renderScreenerTable(){
+  const thead = document.getElementById("scrTHead");
+  const tbody = document.getElementById("scrTBody");
+  const countLbl = document.getElementById("scrCountLbl");
+  const pageLbl = document.getElementById("scrPageLbl");
+
+  const cols = getActiveScreenerCols();
+  const rows = getFilteredScreenerRows();
+  const totalScanned = st.scrScannedCount || (Array.isArray(st.scrResults) ? st.scrResults.length : 0);
+
+  const pageSize = parseInt(document.getElementById("scrPageSize")?.value || "100", 10) || 100;
+  const maxPage = Math.max(1, Math.ceil(rows.length / pageSize));
+  if((st.scrPage || 1) > maxPage) st.scrPage = 1;
+  const page = st.scrPage || 1;
+  const startIdx = (page - 1) * pageSize;
+  const slice = rows.slice(startIdx, startIdx + pageSize);
+
+  if(countLbl){
+    countLbl.textContent = `${rows.length} pattern-uri afișate din ${totalScanned} scanate` + (rows.length === 0 && totalScanned > 0 ? " (relaxează filtrele)" : "");
+  }
+  if(pageLbl){
+    pageLbl.textContent = `Page ${page} of ${maxPage}`;
   }
 
-  results.sort((a, b) => b.score - a.score);
-  const finalList = results.slice(0, cfg.maxResults);
-  st.scrResults = finalList;
-  st.scrFiltered = finalList;
-  st.scrScannedCount = scannedCount;
-  st.scrRunning = false;
-
-  if(btnScan){
-    btnScan.textContent = "Scan Market";
-    btnScan.style.background = "#0284c7";
+  if(thead){
+    thead.innerHTML = `<tr>${cols.map(c => {
+      const arrow = (c.sortKey && st.scrSortCol === c.sortKey) ? (st.scrSortAsc ? " ▲" : " ▼") : "";
+      const clickAttr = c.sortKey ? `onclick="sortScreenerBy('${c.sortKey}')" style="cursor:pointer;white-space:nowrap"` : `style="white-space:nowrap"`;
+      return `<th ${clickAttr}>${c.label}${arrow}</th>`;
+    }).join("")}</tr>`;
   }
-  if(btnRun) btnRun.style.display = "inline-flex";
-  if(btnStop) btnStop.style.display = "none";
 
-  if(typeof renderScreenerTable === "function"){
-    renderScreenerTable();
+  if(tbody){
+    if(slice.length === 0){
+      tbody.innerHTML = `<tr><td colspan="${cols.length}" style="text-align:center;padding:22px;color:#64748b;font-size:13px">Nicio oportunitate găsită cu filtrele curente. Încearcă să mărești <b>Max Ratări</b>, să alegi <b>U.S. election cycle: All years</b> sau să scazi <b>Min. Comb. Target (%)</b>.</td></tr>`;
+    } else {
+      tbody.innerHTML = slice.map(r => `<tr>${buildScreenerRowCellsHtml(r, cols, false)}</tr>`).join("");
+    }
   }
-  if(typeof renderScreenerFavorites === "function") renderScreenerFavorites();
 
-  const ghStatus = await checkAndEnsureDbWorkflowUpdate();
-  if(badge){
-    badge.style.background = scannedCount > 0 ? "#dcfce7" : "#fef3c7";
-    badge.style.color = scannedCount > 0 ? "#166534" : "#92400e";
-    badge.textContent = `✅ Screener: ${scannedCount} simboluri scanate${ghStatus ? ` • ${ghStatus}` : ""}`;
-  }
+  renderScreenerFavorites();
+}
+
+function expScreenerCSV(){
+  if(typeof exportScreenerCSV === "function") exportScreenerCSV();
 }
