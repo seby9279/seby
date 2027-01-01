@@ -29,12 +29,12 @@ jobs:
         run: |
           python - << 'EOF'
           import os, re, json, time, math
-          from datetime import datetime
+          from datetime import datetime, timezone
           import yfinance as yf
           import pandas as pd
 
           os.makedirs("db", exist_ok=True)
-          MIN_YEAR_OTHER = datetime.utcnow().year - 50
+          MIN_YEAR_OTHER = datetime.now(timezone.utc).year - 50
           MAX_CHUNK_BYTES = 16 * 1024 * 1024
 
           YAHOO_ALIAS = {
@@ -180,7 +180,7 @@ jobs:
                       except Exception:
                           pass
 
-                  time.sleep(0.4)
+                  time.sleep(0.35)
 
               missing_mc = [s for s in db.keys() if s not in POPULAR_SET and db[s].get("mc", 0) <= 0]
               print(f"[{label}] Fetching missing Market Caps for {len(missing_mc)} symbols...")
@@ -294,8 +294,7 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
-          git fetch origin main
-          git reset --soft origin/main
           git add mega_db.js sp500_db.js eu600_db.js eu600_db2.js intl_db.js intl_db2.js db/
           git diff --staged --quiet || git commit -m "Auto-update Sub-20MB split databases"
+          git pull --rebase -X ours origin main
           git push origin main
