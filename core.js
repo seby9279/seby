@@ -65,9 +65,32 @@ function matchesElectionCycle(yr, cycle){
   return true;
 }
 
+function normalizeCacheEntryToByYr(item){
+  if(!item) return null;
+  if(item.byYr && Object.keys(item.byYr).length > 0) return item;
+  if(item.rawPacked && typeof item.rawPacked === "object"){
+    const converted = slimToPack({ y: item.rawPacked, m: item.meta || {}, ts: item.ts || 0 });
+    item.byYr = converted.byYr;
+    return item;
+  }
+  if(item.byYear && typeof item.byYear === "object" && Object.keys(item.byYear).length > 0){
+    const byYr = {};
+    for(const [yrStr, pts] of Object.entries(item.byYear)){
+      if(!Array.isArray(pts) || pts.length === 0) continue;
+      byYr[yrStr] = pts.map(p => {
+        const doy = p.doy !== undefined ? p.doy : (p.d !== undefined ? p.d : 0);
+        return { doy, dt: p.dt || (doyToStr(doy) + " " + yrStr), c: p.c };
+      });
+    }
+    item.byYr = byYr;
+    return item;
+  }
+  return null;
+}
+
 function hasAnyCache(sym){
-  const item = st.cache[sym];
-  return !!(item && item.byYr && Object.keys(item.byYr).length);
+  const item = normalizeCacheEntryToByYr(st.cache[sym]);
+  return !!(item && item.byYr && Object.keys(item.byYr).length > 0);
 }
 
 function isCacheFresh(sym){
@@ -75,20 +98,27 @@ function isCacheFresh(sym){
 }
 
 function packToSlim(pack){
+  if(pack && pack.rawPacked && !pack.byYr){
+    return {y:pack.rawPacked,m:pack.meta||{},ts:pack.ts||0};
+  }
   const slimY={};
-  Object.keys(pack.byYr).forEach(y=>{slimY[y]=pack.byYr[y].map(pt=>pt.doy+":"+pt.c).join("|");});
+  if(pack && pack.byYr){
+    Object.keys(pack.byYr).forEach(y=>{slimY[y]=pack.byYr[y].map(pt=>(pt.doy!==undefined?pt.doy:pt.d)+":"+pt.c).join("|");});
+  }
   return {y:slimY,m:pack.meta||{},ts:pack.ts||0};
 }
 
 function slimToPack(slim){
   if(slim.byYr) return slim;
   const byYr={};
-  Object.keys(slim.y).forEach(yr=>{
-    byYr[yr]=slim.y[yr].split("|").map(tok=>{
-      const p=tok.split(":"),doy=parseInt(p[0],10);
-      return {doy,dt:doyToStr(doy)+" "+yr,c:parseFloat(p[1])};
+  if(slim && slim.y){
+    Object.keys(slim.y).forEach(yr=>{
+      byYr[yr]=slim.y[yr].split("|").map(tok=>{
+        const p=tok.split(":"),doy=parseInt(p[0],10);
+        return {doy,dt:doyToStr(doy)+" "+yr,c:parseFloat(p[1])};
+      });
     });
-  });
+  }
   return {byYr,meta:slim.m||{},ts:slim.ts||0};
 }
 
@@ -325,17 +355,24 @@ async function fetchFromFreeWeb(sym){
 
 async function fetchSymbolSeries(sym, forceRefresh=false){
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
-  if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+  if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
 
-  if(typeof window.ensureIntlDbLoaded === "function"){
+  if(typeof ensureSp500DbLoaded === "function") await ensureSp500DbLoaded();
+  if(typeof ensureEu600DbFast === "function") await ensureEu600DbFast();
+  if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
+
+  if(typeof ensureIntlDbFast === "function"){
+    await ensureIntlDbFast();
+  } else if(typeof window.ensureIntlDbLoaded === "function"){
     await window.ensureIntlDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
-    if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
   }
+  if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
 
   const pack = await fetchFromFreeWeb(sym);
   if(!pack){
-    if(hasAnyCache(sym)) return st.cache[sym];
+    if(hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
     throw new Error("Simbolul " + sym + " nu a putut fi încărcat.");
   }
 
