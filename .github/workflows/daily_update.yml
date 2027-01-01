@@ -35,7 +35,7 @@ jobs:
 
           os.makedirs("db", exist_ok=True)
           MIN_YEAR_OTHER = datetime.utcnow().year - 50
-          MAX_CHUNK_BYTES = 16 * 1024 * 1024  # 16 MB țintă per fișier (sigur sub 25 MB)
+          MAX_CHUNK_BYTES = 16 * 1024 * 1024
 
           YAHOO_ALIAS = {
               "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X",
@@ -63,7 +63,8 @@ jobs:
           )
 
           def extract_symbols_from_js(filenames):
-              syms, seen = [], set()
+              syms = []
+              seen = set()
               for fn in filenames:
                   try:
                       with open(fn, "r", encoding="utf-8") as f:
@@ -195,7 +196,8 @@ jobs:
 
           def write_split_js_db(data_dict, base_filename, base_var_name):
               items = list(data_dict.items())
-              part1, part2 = {}, {}
+              part1 = {}
+              part2 = {}
               cur_bytes = 0
               split_active = False
 
@@ -229,13 +231,15 @@ jobs:
           eu_syms = extract_symbols_from_js(["eu600.js"])
           intl_syms = extract_symbols_from_js(["ftse_intl.js"])
 
-          sp_plus_pop, seen_sp = [], set()
+          sp_plus_pop = []
+          seen_sp = set()
           for s in POPULAR_SYMS + sp_syms:
               if s not in seen_sp:
                   seen_sp.add(s)
                   sp_plus_pop.append(s)
 
-          other_syms, seen_other = [], set(seen_sp)
+          other_syms = []
+          seen_other = set(seen_sp)
           for s in eu_syms + intl_syms:
               if s not in seen_other:
                   seen_other.add(s)
@@ -248,7 +252,10 @@ jobs:
           sp_set = set(sp_syms)
           eu_set = set(eu_syms)
 
-          mega_db, sp_rest_db, eu_rest_db, intl_rest_db = {}, {}, {}, {}
+          mega_db = {}
+          sp_rest_db = {}
+          eu_rest_db = {}
+          intl_rest_db = {}
 
           for sym, entry in full_db.items():
               mc = entry.get("mc", 0)
