@@ -301,19 +301,6 @@ function getScreenerUniverse(market){
   return dedup([...spList, ...euList]);
 }
 
-function buildCloseArrayFromByYear(byYear){
-  const yrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
-  const out = [];
-  for(const y of yrs){
-    const pts = byYear[y];
-    if(!pts || !pts.length) continue;
-    for(let i = 0; i < pts.length; i++){
-      out.push({ y, d: pts[i].d, c: pts[i].c });
-    }
-  }
-  return out;
-}
-
 function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears, cycleMode){
   const allYrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
   if(allYrs.length < 3) return null;
@@ -518,6 +505,16 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
   };
 }
 
+function getLastClosePriceForSym(byYear){
+  if(!byYear) return 0;
+  const yrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => b - a);
+  for(const y of yrs){
+    const pts = byYear[y];
+    if(pts && pts.length > 0) return pts[pts.length - 1].c;
+  }
+  return 0;
+}
+
 function evaluateSymbol(item, byYear, cfg){
   if(!byYear) return null;
   const allYrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
@@ -541,6 +538,9 @@ function evaluateSymbol(item, byYear, cfg){
   }
   if(durSteps[durSteps.length - 1] !== cfg.maxDur) durSteps.push(cfg.maxDur);
 
+  const lastPrice = getLastClosePriceForSym(byYear);
+  const mcVal = (st.cache[item.s]?.mc) || item.mc || 0;
+
   for(const offset of flexOffsets){
     const sDoy = (((cfg.baseStartDoy + offset) % 365) + 365) % 365;
     for(const dur of durSteps){
@@ -563,13 +563,19 @@ function evaluateSymbol(item, byYear, cfg){
       const score = (combTarget * 1.4) + (m.winRate * 0.25) + (m.realOddsPct * 0.25) - (worstDrop * 0.8);
       if(score > bestScore){
         bestScore = score;
+        const targetPrice = lastPrice > 0 ? lastPrice * (1 + combTarget / 100) : 0;
+        const misses = m.N - m.sxWins;
         bestCandidate = {
+          s: item.s,
           sym: item.s,
+          n: item.n || item.s,
           name: item.n || item.s,
+          sec: item.sec || "Other",
           sector: item.sec || "Other",
-          mc: (st.cache[item.s]?.mc) || item.mc || 0,
+          mc: mcVal,
           startDoy: sDoy,
           endDoy: eDoy,
+          days: dur,
           durDays: dur,
           startStr: formatDoyLabel(sDoy),
           endStr: formatDoyLabel(eDoy),
@@ -577,19 +583,30 @@ function evaluateSymbol(item, byYear, cfg){
           annRet: m.annRet,
           winRate: m.winRate,
           sxWins: m.sxWins,
+          wins: m.sxWins,
+          misses: misses,
           N: m.N,
+          total: m.N,
+          target: combTarget,
           target4Y: combTarget,
           combTarget: combTarget,
           volFactor: m.volFactor,
+          realOdds: m.realOddsPct,
           realOddsPct: m.realOddsPct,
           simHits: m.simHits,
           simTotal: m.simTotal,
           avgMfe: m.avgMfe,
           avgMae: m.avgMae,
+          avgDrop: Math.abs(m.avgMaeBeforeHit),
+          maxDrop: worstDrop,
           avgMaeBeforeHit: m.avgMaeBeforeHit,
           avgMfeAfterHit: m.avgMfeAfterHit,
           hitCycles: m.hitCycles,
           totalCycles: m.totalCycles,
+          cycHit: m.hitCycles,
+          cycTotal: m.totalCycles,
+          lastPrice: lastPrice,
+          targetPrice: targetPrice,
           normProjCurve: m.normProjCurve,
           score
         };
@@ -608,7 +625,8 @@ function getScreenerConfigFromUI(){
   const histFilter = document.getElementById("scrHistFilter")?.value || "complete";
   const timeRange = document.getElementById("scrTimeRange")?.value || "5-30";
   const cycleMode = document.getElementById("scrCycle")?.value || "all";
-  const minWin = parseFloat(document.getElementById("scrMinWin")?.value || "70");
+  const minWinRaw = document.getElementById("scrMinWin")?.value || "0";
+  const minWin = parseFloat(minWinRaw);
 
   const maxMissesRaw = document.getElementById("scrMaxMisses")?.value || "all";
   const maxMisses = maxMissesRaw === "all" ? 999 : parseInt(maxMissesRaw, 10);
@@ -618,7 +636,8 @@ function getScreenerConfigFromUI(){
   const maxResults = maxResultsRaw === "all" ? 9999 : parseInt(maxResultsRaw, 10);
   const minMcapRaw = document.getElementById("scrMinMcap")?.value || "0";
   const minMcap = minMcapRaw === "all" ? 0 : parseFloat(minMcapRaw);
-  const maxTargetDiv = parseFloat(document.getElementById("scrMaxTargetDiv")?.value || "15");
+  const maxTargetDivRaw = document.getElementById("scrMaxTargetDiv")?.value || "0";
+  const maxTargetDiv = parseFloat(maxTargetDivRaw);
   const dataSource = document.getElementById("scrDataSource")?.value || "db";
   const recencyMode = document.getElementById("scrRecency")?.value || "auto";
   const autoVol = (document.getElementById("scrAutoVol")?.value || "on") === "on";
@@ -641,13 +660,13 @@ function getScreenerConfigFromUI(){
     minDur: isNaN(minDur) ? 5 : minDur,
     maxDur: isNaN(maxDur) ? 30 : maxDur,
     cycleMode,
-    minWin: isNaN(minWin) ? 70 : minWin,
+    minWin: isNaN(minWin) ? 0 : minWin,
     maxMisses,
     minTarget: isNaN(minTarget) ? 1 : minTarget,
     maxDrop: isNaN(maxDrop) ? 7 : maxDrop,
     maxResults,
     minMcap: isNaN(minMcap) ? 0 : minMcap,
-    maxTargetDiv: isNaN(maxTargetDiv) ? 15 : maxTargetDiv,
+    maxTargetDiv: isNaN(maxTargetDiv) ? 0 : maxTargetDiv,
     dataSource,
     recencyMode,
     autoVol,
@@ -755,6 +774,7 @@ async function runScreener(isAuto = false){
     }
 
     st.scrResults = results;
+    st.scrFiltered = results;
     if(countLbl){
       countLbl.textContent = `⏳ Scanez ${end} / ${totalUniv} companii (${results.length} oportunități găsite)...`;
     }
@@ -762,7 +782,10 @@ async function runScreener(isAuto = false){
   }
 
   results.sort((a, b) => b.score - a.score);
-  st.scrResults = results.slice(0, cfg.maxResults);
+  const finalList = results.slice(0, cfg.maxResults);
+  st.scrResults = finalList;
+  st.scrFiltered = finalList;
+  st.scrScannedCount = scannedCount;
   st.scrRunning = false;
 
   if(btnScan){
@@ -772,7 +795,11 @@ async function runScreener(isAuto = false){
   if(btnRun) btnRun.style.display = "inline-flex";
   if(btnStop) btnStop.style.display = "none";
 
-  if(typeof renderScreenerTable === "function") renderScreenerTable();
+  if(typeof applyScreenerSearchAndSort === "function"){
+    applyScreenerSearchAndSort();
+  } else if(typeof renderScreenerTable === "function"){
+    renderScreenerTable();
+  }
   if(typeof renderScreenerFavorites === "function") renderScreenerFavorites();
 
   const ghStatus = await checkAndEnsureDbWorkflowUpdate();
