@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798821744600,
+    "updatedAt": 1798821766164,
     "market": "sp_eu",
     "years": "99",
     "days": "5-30",
@@ -19,7 +19,7 @@ var SAVED_SCREENER_PROFILES = {
     "acRec": "auto",
     "acVol": "on",
     "oddsFilter": "80",
-    "minCycles": "4",
+    "minCycles": "3",
     "pageSize": "100",
     "colOrder": [
       "sym",
