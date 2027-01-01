@@ -104,42 +104,49 @@ function checkAppAuth(){
   }
 }
 
-function loadScriptOnce(key, src){
+function loadDbVarFast(key, src, varName){
   window._loadedDbScripts = window._loadedDbScripts || {};
   if(window._loadedDbScripts[key]) return window._loadedDbScripts[key];
-  window._loadedDbScripts[key] = new Promise(resolve => {
-    let done = false;
-    const finish = ok => { if(!done){ done = true; resolve(ok); } };
-    const timer = setTimeout(() => finish(false), 18000);
-    const s = document.createElement("script");
-    s.src = src;
-    s.async = true;
-    s.onload = () => { clearTimeout(timer); finish(true); };
-    s.onerror = () => { clearTimeout(timer); finish(false); };
-    document.body.appendChild(s);
-  });
+  window._loadedDbScripts[key] = (async () => {
+    try{
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 25000);
+      const res = await fetch(src, { signal: ctrl.signal });
+      clearTimeout(t);
+      if(!res || !res.ok) return false;
+      const txt = await res.text();
+      const eq = txt.indexOf("=");
+      if(eq === -1) return false;
+      let jsonStr = txt.slice(eq + 1).trim();
+      if(jsonStr.endsWith(";")) jsonStr = jsonStr.slice(0, -1);
+      window[varName] = JSON.parse(jsonStr);
+      return true;
+    }catch(e){
+      return false;
+    }
+  })();
   return window._loadedDbScripts[key];
 }
 
 window.ensureMegaDbLoaded = function(){
   if(typeof MEGA_PRELOADED_DB !== "undefined") return Promise.resolve(true);
-  return loadScriptOnce("mega", "mega_db.js?v=122");
+  return loadDbVarFast("mega", "mega_db.js?v=123", "MEGA_PRELOADED_DB");
 };
 
 window.ensureSp500DbLoaded = function(){
   if(typeof SP500_PRELOADED_DB !== "undefined") return Promise.resolve(true);
-  return loadScriptOnce("sp500", "sp500_db.js?v=122");
+  return loadDbVarFast("sp500", "sp500_db.js?v=123", "SP500_PRELOADED_DB");
 };
 
 window.ensureEuDbLoaded = async function(){
-  if(typeof EU600_PRELOADED_DB === "undefined") await loadScriptOnce("eu600", "eu600_db.js?v=122");
-  if(typeof EU600_PRELOADED_DB2 === "undefined") await loadScriptOnce("eu600_2", "eu600_db2.js?v=122");
+  if(typeof EU600_PRELOADED_DB === "undefined") await loadDbVarFast("eu600", "eu600_db.js?v=123", "EU600_PRELOADED_DB");
+  if(typeof EU600_PRELOADED_DB2 === "undefined") await loadDbVarFast("eu600_2", "eu600_db2.js?v=123", "EU600_PRELOADED_DB2");
   return true;
 };
 
 window.ensureIntlDbLoaded = async function(){
-  if(typeof INTL_PRELOADED_DB === "undefined") await loadScriptOnce("intl", "intl_db.js?v=122");
-  if(typeof INTL_PRELOADED_DB2 === "undefined") await loadScriptOnce("intl_2", "intl_db2.js?v=122");
+  if(typeof INTL_PRELOADED_DB === "undefined") await loadDbVarFast("intl", "intl_db.js?v=123", "INTL_PRELOADED_DB");
+  if(typeof INTL_PRELOADED_DB2 === "undefined") await loadDbVarFast("intl_2", "intl_db2.js?v=123", "INTL_PRELOADED_DB2");
   return true;
 };
 
@@ -147,7 +154,7 @@ window.fetchSingleSymbolJson = async function(sym){
   if(!sym) return false;
   const safeName = encodeURIComponent(sym.replace(/[^a-zA-Z0-9._-]/g, "_"));
   try{
-    const res = await fetch("db/" + safeName + ".json?v=122");
+    const res = await fetch("db/" + safeName + ".json?v=123");
     if(!res || !res.ok) return false;
     const entry = await res.json();
     if(entry && entry.y && typeof parseRawDbEntry === "function" && typeof st !== "undefined"){
@@ -162,26 +169,26 @@ window.fetchSingleSymbolJson = async function(sym){
 };
 </script>
 
-<script src="sp500_a.js?v=122"></script>
-<script src="sp500_b.js?v=122"></script>
-<script src="eu600.js?v=122"></script>
-<script src="ftse_intl.js?v=122"></script>
-<script src="profiles.js?v=122"></script>
-<script src="portfolio_data.js?v=122"></script>
+<script src="sp500_a.js?v=123"></script>
+<script src="sp500_b.js?v=123"></script>
+<script src="eu600.js?v=123"></script>
+<script src="ftse_intl.js?v=123"></script>
+<script src="profiles.js?v=123"></script>
+<script src="portfolio_data.js?v=123"></script>
 
-<script src="ui_chart.js?v=122"></script>
-<script src="ui_screener.js?v=122"></script>
-<script src="core.js?v=122"></script>
-<script src="chart_calc.js?v=122"></script>
-<script src="chart_svg.js?v=122"></script>
-<script src="chart_ui.js?v=122"></script>
-<script src="screener_db.js?v=122"></script>
-<script src="screener_math.js?v=122"></script>
-<script src="screener.js?v=122"></script>
-<script src="screener_tbl.js?v=122"></script>
-<script src="screener_io.js?v=122"></script>
-<script src="portfolio.js?v=122"></script>
-<script src="app.js?v=122"></script>
+<script src="ui_chart.js?v=123"></script>
+<script src="ui_screener.js?v=123"></script>
+<script src="core.js?v=123"></script>
+<script src="chart_calc.js?v=123"></script>
+<script src="chart_svg.js?v=123"></script>
+<script src="chart_ui.js?v=123"></script>
+<script src="screener_db.js?v=123"></script>
+<script src="screener_math.js?v=123"></script>
+<script src="screener.js?v=123"></script>
+<script src="screener_tbl.js?v=123"></script>
+<script src="screener_io.js?v=123"></script>
+<script src="portfolio.js?v=123"></script>
+<script src="app.js?v=123"></script>
 
 <script>
 function bootSeasonaxApp(){
@@ -207,7 +214,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=122").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=123").catch(() => {});
   });
 }
 </script>
