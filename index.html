@@ -104,55 +104,77 @@ function checkAppAuth(){
   }
 }
 
-window.ensureEuDbLoaded = function(){
-  if(typeof EU600_PRELOADED_DB !== "undefined") return Promise.resolve(true);
-  if(window._euDbPromise) return window._euDbPromise;
-  window._euDbPromise = new Promise(resolve => {
+function loadScriptOnce(key, src){
+  window._loadedDbScripts = window._loadedDbScripts || {};
+  if(window._loadedDbScripts[key]) return window._loadedDbScripts[key];
+  window._loadedDbScripts[key] = new Promise(resolve => {
     const s = document.createElement("script");
-    s.src = "eu600_db.js?v=115";
+    s.src = src;
+    s.async = true;
     s.onload = () => resolve(true);
     s.onerror = () => resolve(false);
     document.body.appendChild(s);
   });
-  return window._euDbPromise;
+  return window._loadedDbScripts[key];
+}
+
+window.ensureMegaDbLoaded = function(){
+  if(typeof MEGA_PRELOADED_DB !== "undefined") return Promise.resolve(true);
+  return loadScriptOnce("mega", "mega_db.js?v=118");
+};
+
+window.ensureSp500DbLoaded = function(){
+  if(typeof SP500_PRELOADED_DB !== "undefined") return Promise.resolve(true);
+  return loadScriptOnce("sp500", "sp500_db.js?v=118");
+};
+
+window.ensureEuDbLoaded = function(){
+  if(typeof EU600_PRELOADED_DB !== "undefined") return Promise.resolve(true);
+  return loadScriptOnce("eu600", "eu600_db.js?v=118");
 };
 
 window.ensureIntlDbLoaded = function(){
-  if(window._intlDbPromise) return window._intlDbPromise;
-  window._intlDbPromise = new Promise(resolve => {
-    const files = ["sp500_db.js?v=115", "intl_db.js?v=115"];
-    let left = files.length;
-    const done = () => { left--; if(left <= 0) resolve(true); };
-    files.forEach(src => {
-      const s = document.createElement("script");
-      s.src = src;
-      s.onload = done;
-      s.onerror = done;
-      document.body.appendChild(s);
-    });
-  });
-  return window._intlDbPromise;
+  if(typeof INTL_PRELOADED_DB !== "undefined") return Promise.resolve(true);
+  return loadScriptOnce("intl", "intl_db.js?v=118");
+};
+
+window.fetchSingleSymbolJson = async function(sym){
+  if(!sym) return false;
+  const safeName = encodeURIComponent(sym.replace(/[^a-zA-Z0-9._-]/g, "_"));
+  try{
+    const res = await fetch("db/" + safeName + ".json?v=118");
+    if(!res || !res.ok) return false;
+    const entry = await res.json();
+    if(entry && entry.y && typeof parseRawDbEntry === "function" && typeof st !== "undefined"){
+      const parsed = parseRawDbEntry(sym, entry);
+      if(parsed){
+        st.cache[sym] = parsed;
+        return true;
+      }
+    }
+  }catch(e){}
+  return false;
 };
 </script>
 
-<script src="sp500_a.js?v=115"></script>
-<script src="sp500_b.js?v=115"></script>
-<script src="eu600.js?v=115"></script>
-<script src="ftse_intl.js?v=115"></script>
-<script src="profiles.js?v=115"></script>
-<script src="portfolio_data.js?v=115"></script>
+<script src="sp500_a.js?v=118"></script>
+<script src="sp500_b.js?v=118"></script>
+<script src="eu600.js?v=118"></script>
+<script src="ftse_intl.js?v=118"></script>
+<script src="profiles.js?v=118"></script>
+<script src="portfolio_data.js?v=118"></script>
 
-<script src="ui_chart.js?v=115"></script>
-<script src="ui_screener.js?v=115"></script>
-<script src="core.js?v=115"></script>
-<script src="chart_calc.js?v=115"></script>
-<script src="chart_svg.js?v=115"></script>
-<script src="chart_ui.js?v=115"></script>
-<script src="screener.js?v=115"></script>
-<script src="screener_tbl.js?v=115"></script>
-<script src="screener_io.js?v=115"></script>
-<script src="portfolio.js?v=115"></script>
-<script src="app.js?v=115"></script>
+<script src="ui_chart.js?v=118"></script>
+<script src="ui_screener.js?v=118"></script>
+<script src="core.js?v=118"></script>
+<script src="chart_calc.js?v=118"></script>
+<script src="chart_svg.js?v=118"></script>
+<script src="chart_ui.js?v=118"></script>
+<script src="screener.js?v=118"></script>
+<script src="screener_tbl.js?v=118"></script>
+<script src="screener_io.js?v=118"></script>
+<script src="portfolio.js?v=118"></script>
+<script src="app.js?v=118"></script>
 
 <script>
 function bootSeasonaxApp(){
@@ -176,7 +198,7 @@ function bootSeasonaxApp(){
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js?v=115").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=118").catch(() => {});
   });
 }
 </script>
