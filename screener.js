@@ -55,7 +55,7 @@ function toggleScreenerScan(){
   }
 }
 
-function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 16)); }
+function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 25)); }
 
 function deduplicateScreenerResults(){
   if(!Array.isArray(st.scrResults)) return;
@@ -79,23 +79,31 @@ function saveLastScreenerResults(sig){
   }catch(e){}
 }
 
-async function ensureRequiredDatabasesForMarket(mkt, minMc){
-  if(typeof window.ensureMegaDbLoaded === "function"){
+async function ensureRequiredDatabasesForMarket(mkt, minMc, countLbl){
+  if(typeof window.ensureMegaDbLoaded === "function" && typeof MEGA_PRELOADED_DB === "undefined"){
+    if(countLbl) countLbl.textContent = "⏳ Descarc mega_db.js (1/4)...";
+    await yieldFrame();
     await window.ensureMegaDbLoaded();
     await yieldFrame();
   }
   const needSmallCaps = !minMc || minMc < 100;
   if(needSmallCaps && mkt !== "cached"){
-    if(mkt !== "eu600" && typeof window.ensureSp500DbLoaded === "function"){
+    if(mkt !== "eu600" && typeof window.ensureSp500DbLoaded === "function" && typeof SP500_PRELOADED_DB === "undefined"){
+      if(countLbl) countLbl.textContent = "⏳ Descarc sp500_db.js (2/4)...";
+      await yieldFrame();
       await window.ensureSp500DbLoaded();
       await yieldFrame();
     }
-    if((mkt === "eu600" || mkt === "sp_eu" || mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureEuDbLoaded === "function"){
+    if((mkt === "eu600" || mkt === "sp_eu" || mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureEuDbLoaded === "function" && typeof EU600_PRELOADED_DB === "undefined"){
+      if(countLbl) countLbl.textContent = "⏳ Descarc eu600_db.js (3/4)...";
+      await yieldFrame();
       await window.ensureEuDbLoaded();
       await yieldFrame();
     }
   }
-  if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function"){
+  if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function" && typeof INTL_PRELOADED_DB === "undefined"){
+    if(countLbl) countLbl.textContent = "⏳ Descarc intl_db.js (4/4)...";
+    await yieldFrame();
     await window.ensureIntlDbLoaded();
     await yieldFrame();
   }
@@ -115,10 +123,10 @@ async function runScreener(forceRescan){
   if(!sdEl || !daysEl || !yrsEl || !cycEl) return;
 
   const mkt = document.getElementById("scrMarket")?.value || "sp_eu";
-  const sdVal = sdEl.value || "2026-12-30";
+  const sdVal = sdEl.value || "2027-01-01";
   const daysVal = daysEl.value || "5-30";
   const yrsCount = parseInt(yrsEl.value || "40", 10);
-  const cycle = cycEl.value || "mid";
+  const cycle = cycEl.value || "pre";
   const minMc = parseFloat(document.getElementById("scrMinMarketCap")?.value || "0");
   const maxShift = parseInt(document.getElementById("scrStartShift")?.value ?? "0", 10);
   const recMode = document.getElementById("scrAcRec")?.value || "auto";
@@ -151,30 +159,32 @@ async function runScreener(forceRescan){
   if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
   if(progBar) progBar.style.display = "block";
   if(progFill) progFill.style.width = "5%";
-  if(countLbl) countLbl.textContent = "⏳ Încarc bazele de date...";
+  if(countLbl) countLbl.textContent = "⏳ Pregătesc bazele de date...";
   await yieldFrame();
 
-  await ensureRequiredDatabasesForMarket(mkt, minMc);
+  await ensureRequiredDatabasesForMarket(mkt, minMc, countLbl);
   if(st.scrStopFlag){ st.scrScanning = false; return; }
 
   hydrateSymbolOnDemand("EUR/USD");
 
   const parts = sdVal.split("-").map(Number);
-  const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||30);
+  const baseSDoy = dateToDoy(parts[0]||2027, parts[1]||1, parts[2]||1);
   const [minD, maxD] = daysVal.split("-").map(Number);
 
   const universe = getScreenerUniverse();
   const totalUniv = universe.length;
-  if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
-  await yieldFrame();
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const CHUNK_SIZE = 80;
+  const CHUNK_SIZE = 35;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
     const end = Math.min(totalUniv, start + CHUNK_SIZE);
+
+    if(countLbl){
+      countLbl.textContent = "⏳ Scanez " + end + " / " + totalUniv + " companii (" + st.scrResults.length + " găsite)...";
+    }
 
     for(let i = start; i < end; i++){
       const it = universe[i];
