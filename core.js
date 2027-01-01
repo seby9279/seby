@@ -169,22 +169,14 @@ st.dbReady = Promise.resolve();
 
 (async ()=>{
   try{
-    indexedDB.deleteDatabase("SeasonaxDB_v1");
     const db = await openSeasonaxDB();
     const tx = db.transaction("symbols", "readonly");
-    const store = tx.objectStore("symbols");
-    const req = store.openCursor();
+    const req = tx.objectStore("symbols").get("__FILE_HANDLE__");
     req.onsuccess = e => {
-      const cursor = e.target.result;
-      if(cursor){
-        if(cursor.key === "__FILE_HANDLE__"){
-          linkedFileHandle = cursor.value;
-          const btn = document.getElementById("btnAutoFile");
-          if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
-        } else if(!st.cache[cursor.key] && cursor.key !== _urlInitSym){
-          st.cache[cursor.key] = slimToPack(cursor.value);
-        }
-        cursor.continue();
+      if(e.target.result){
+        linkedFileHandle = e.target.result;
+        const btn = document.getElementById("btnAutoFile");
+        if(btn){ btn.textContent = "✅ Auto-Save: " + linkedFileHandle.name; btn.style.background = "#dcfce7"; }
       }
     };
   }catch(e){}
@@ -227,7 +219,7 @@ function switchView(v){
     } else {
       let restored = false;
       try{
-        const saved = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v4") || "null");
+        const saved = JSON.parse(sessionStorage.getItem("seasonax_last_scr_results_v5") || "null");
         if(Array.isArray(saved) && saved.length > 0){
           st.scrResults = saved;
           if(typeof renderScreenerTable === "function") renderScreenerTable();
@@ -278,7 +270,7 @@ function parseYahooJson(rawTxt){
   return {byYr, meta:{exchange:"Global", currency:"USD"}, ts:Date.now()};
 }
 
-async function fetchWithTimeout(url, ms=5500){
+async function fetchWithTimeout(url, ms=6500){
   const ctrl = new AbortController();
   const id = setTimeout(()=>ctrl.abort(), ms);
   try{
@@ -296,16 +288,28 @@ async function fetchFromFreeWeb(sym){
   const ySym = toYahooTicker(sym);
   const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
   const p2 = Math.floor(Date.now() / 1000);
-  const host = ["query1", "finance", "yahoo", "com"].join(".");
-  const yahooUrl = "https://" + host + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
-  const pCors = "https://" + ["corsproxy", "io"].join(".") + "/?";
-  const pAll  = "https://" + ["api", "allorigins", "win"].join(".") + "/raw?url=";
+  const h1 = ["query1", "finance", "yahoo", "com"].join(".");
+  const h2 = ["query2", "finance", "yahoo", "com"].join(".");
+  const yUrl1 = "https://" + h1 + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
+  const yUrl2 = "https://" + h2 + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
+
+  const endpoints = [
+    "https://" + ["corsproxy", "io"].join(".") + "/?" + encodeURIComponent(yUrl1),
+    "https://" + ["api", "allorigins", "win"].join(".") + "/raw?url=" + encodeURIComponent(yUrl1),
+    "https://" + ["api", "codetabs", "com"].join(".") + "/v1/proxy?quest=" + encodeURIComponent(yUrl2),
+    "https://" + ["thingproxy", "freeboard", "io"].join(".") + "/fetch/" + yUrl2
+  ];
 
   try{
-    return await Promise.any([
-      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
-    ]);
+    return await Promise.any(
+      endpoints.map(u =>
+        fetchWithTimeout(u, 6500).then(t => {
+          const p = parseYahooJson(t);
+          if(!p) throw new Error("empty");
+          return p;
+        })
+      )
+    );
   }catch(e){
     return null;
   }
@@ -315,16 +319,25 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
 
-  if(typeof window.ensureEuDbLoaded === "function"){
-    await window.ensureEuDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
-    if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+  if(!forceRefresh && typeof window.fetchSingleSymbolJson === "function"){
+    const gotJson = await window.fetchSingleSymbolJson(sym);
+    if(gotJson && hasAnyCache(sym)) return st.cache[sym];
   }
 
-  if(typeof window.ensureIntlDbLoaded === "function"){
-    await window.ensureIntlDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+  if(typeof ensureDbForSymbolIfNeeded === "function"){
+    await ensureDbForSymbolIfNeeded(sym);
     if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+  } else {
+    if(typeof window.ensureEuDbLoaded === "function"){
+      await window.ensureEuDbLoaded();
+      if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+      if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+    }
+    if(typeof window.ensureIntlDbLoaded === "function"){
+      await window.ensureIntlDbLoaded();
+      if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
+      if(!forceRefresh && hasAnyCache(sym)) return st.cache[sym];
+    }
   }
 
   const pack = await fetchFromFreeWeb(sym);
