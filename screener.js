@@ -211,7 +211,7 @@ async function fetchLastSuccessfulDbActionUpdate(){
 setTimeout(() => {
   initBadgeActionUpdateObserver();
   checkAndEnsureDbWorkflowUpdate(false);
-}, 1200);
+}, 1500);
 
 function getIntlList(){
   return (typeof FTSE_INTL_LEADERS !== "undefined" && Array.isArray(FTSE_INTL_LEADERS))
@@ -243,6 +243,15 @@ function getSp500CleanList(){
   return merged;
 }
 
+const DOY_STR_CACHE = new Array(365);
+for(let i = 0; i < 365; i++){
+  let d = i, m = 0;
+  const md = [31,28,31,30,31,30,31,31,30,31,30,31];
+  const mn = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  while(m < 11 && d >= md[m]){ d -= md[m]; m++; }
+  DOY_STR_CACHE[i] = String(d + 1).padStart(2, "0") + " " + mn[m];
+}
+
 function parseRawDbEntry(sym, entry){
   if(!entry || !entry.y) return null;
   const byYr = {};
@@ -255,11 +264,14 @@ function parseRawDbEntry(sym, entry){
     const tokens = rawStr.split("|");
     const pts = [];
     for(let j = 0; j < tokens.length; j++){
-      const sep = tokens[j].indexOf(":");
+      const tok = tokens[j];
+      const sep = tok.indexOf(":");
       if(sep === -1) continue;
-      const d = Number(tokens[j].slice(0, sep));
-      const c = Number(tokens[j].slice(sep + 1));
-      if(c > 0 && !isNaN(d)) pts.push({ doy: d, dt: doyToStr(d) + " " + yr, c });
+      const d = Number(tok.slice(0, sep));
+      const c = Number(tok.slice(sep + 1));
+      if(c > 0 && d >= 0 && d < 365){
+        pts.push({ doy: d, dt: DOY_STR_CACHE[d] + " " + yrStr, c });
+      }
     }
     if(pts.length) byYr[yr] = pts;
   }
@@ -277,11 +289,13 @@ function hydrateSymbolOnDemand(sym){
   const isEuTicker = /\.(PA|DE|MI|ST|AS|L|SW|MC|CO|OL|HE|BR|VI|LS|IR)$/i.test(sym);
   const sources = isEuTicker
     ? [
+        typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
         typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
         typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
         typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
       ]
     : [
+        typeof MEGA_PRELOADED_DB !== "undefined" ? MEGA_PRELOADED_DB : null,
         typeof SP500_PRELOADED_DB !== "undefined" ? SP500_PRELOADED_DB : null,
         typeof EU600_PRELOADED_DB !== "undefined" ? EU600_PRELOADED_DB : null,
         typeof INTL_PRELOADED_DB !== "undefined" ? INTL_PRELOADED_DB : null
@@ -325,9 +339,10 @@ function populateGlobalSearchDatalist(){
 
 function getSymbolMarketCap(sym){
   if(st.cache && st.cache[sym] && st.cache[sym].mc > 0) return st.cache[sym].mc;
+  if(typeof MEGA_PRELOADED_DB !== "undefined" && MEGA_PRELOADED_DB[sym] && MEGA_PRELOADED_DB[sym].mc > 0) return Number(MEGA_PRELOADED_DB[sym].mc);
   if(typeof SP500_PRELOADED_DB !== "undefined" && SP500_PRELOADED_DB[sym] && SP500_PRELOADED_DB[sym].mc > 0) return Number(SP500_PRELOADED_DB[sym].mc);
-  if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
   if(typeof EU600_PRELOADED_DB !== "undefined" && EU600_PRELOADED_DB[sym] && EU600_PRELOADED_DB[sym].mc > 0) return Number(EU600_PRELOADED_DB[sym].mc);
+  if(typeof INTL_PRELOADED_DB !== "undefined" && INTL_PRELOADED_DB[sym] && INTL_PRELOADED_DB[sym].mc > 0) return Number(INTL_PRELOADED_DB[sym].mc);
   return 0;
 }
 
@@ -431,57 +446,62 @@ function getFastDayTables(pack){
 
 function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   const off = yrOffset || 0;
+  const fast = getFastDayTables(pack);
   const trades = [];
   for(let k = 0; k < yrsList.length; k++){
     const yr = yrsList[k] + off;
-    const arr = pack.byYr[yr];
-    if(!arr || !arr.length) continue;
-    const sIdx = arr.findIndex(p => p.doy >= sDoy);
+    const tCur = fast[yr];
+    if(!tCur) continue;
+    const arr = tCur.arr;
 
     if(eDoy >= sDoy){
-      if(sIdx === -1) continue;
-      const sPt = arr[sIdx];
-      let eIdx = arr.findIndex((p, idx) => idx >= sIdx && p.doy >= eDoy);
-      if(eIdx === -1) eIdx = arr.length - 1;
-      const sub = arr.slice(sIdx, eIdx + 1);
-      if(sub.length < 2) continue;
-      const ePt = sub[sub.length - 1];
-      const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100;
+      if(sDoy > tCur.lastDoy) continue;
+      const sIdx = tCur.nextIdx[sDoy];
+      const eIdx = tCur.nextIdx[eDoy];
+      if(eIdx <= sIdx) continue;
+      const sC = arr[sIdx].c;
+      const eC = arr[eIdx].c;
+      const rawPct = ((eC - sC) / sC) * 100;
       let mxR = 0, mxD = 0;
-      for(let j = 0; j < sub.length; j++){
-        const mv = ((sub[j].c - sPt.c) / sPt.c) * 100;
+      for(let j = sIdx; j <= eIdx; j++){
+        const mv = ((arr[j].c - sC) / sC) * 100;
         if(mv > mxR) mxR = mv;
         if(mv < mxD) mxD = mv;
       }
       trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
     } else {
-      const nextArr = pack.byYr[yr + 1];
-      if(!nextArr || !nextArr.length) continue;
-      let eIdxNext = nextArr.findIndex(p => p.doy >= eDoy);
-      if(eIdxNext === -1) eIdxNext = nextArr.length - 1;
+      const tNext = fast[yr + 1];
+      if(!tNext) continue;
+      const nextArr = tNext.arr;
+      const eIdxNext = tNext.nextIdx[eDoy];
 
-      if(sIdx === -1){
-        if(sDoy < 350) continue;
-        const sub = nextArr.slice(0, eIdxNext + 1);
-        if(sub.length < 2) continue;
-        const sPt = sub[0], ePt = sub[sub.length - 1];
-        const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100;
+      if(sDoy > tCur.lastDoy){
+        if(sDoy < 350 || eIdxNext < 1) continue;
+        const sC = nextArr[0].c;
+        const eC = nextArr[eIdxNext].c;
+        const rawPct = ((eC - sC) / sC) * 100;
         let mxR = 0, mxD = 0;
-        for(let j = 0; j < sub.length; j++){
-          const mv = ((sub[j].c - sPt.c) / sPt.c) * 100;
+        for(let j = 0; j <= eIdxNext; j++){
+          const mv = ((nextArr[j].c - sC) / sC) * 100;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
         trades.push({ yr, pct: rawPct, rise: mxR, drop: mxD });
       } else {
-        const sPt = arr[sIdx];
-        const sub = [...arr.slice(sIdx), ...nextArr.slice(0, eIdxNext + 1)];
-        if(sub.length < 2) continue;
-        const ePt = sub[sub.length - 1];
-        const rawPct = ((ePt.c - sPt.c) / sPt.c) * 100;
+        const sIdx = tCur.nextIdx[sDoy];
+        const totalPts = (arr.length - sIdx) + (eIdxNext + 1);
+        if(totalPts < 2) continue;
+        const sC = arr[sIdx].c;
+        const eC = nextArr[eIdxNext].c;
+        const rawPct = ((eC - sC) / sC) * 100;
         let mxR = 0, mxD = 0;
-        for(let j = 0; j < sub.length; j++){
-          const mv = ((sub[j].c - sPt.c) / sPt.c) * 100;
+        for(let j = sIdx; j < arr.length; j++){
+          const mv = ((arr[j].c - sC) / sC) * 100;
+          if(mv > mxR) mxR = mv;
+          if(mv < mxD) mxD = mv;
+        }
+        for(let j = 0; j <= eIdxNext; j++){
+          const mv = ((nextArr[j].c - sC) / sC) * 100;
           if(mv > mxR) mxR = mv;
           if(mv < mxD) mxD = mv;
         }
@@ -492,8 +512,8 @@ function extractExactTrades(pack, yrsList, sDoy, eDoy, dir, yrOffset){
   return trades;
 }
 
-function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
-  const m = sliceTrades.length;
+function compute4YAlphaSliceScr(sliceTrades, len, recMode, volMode){
+  const m = len !== undefined ? len : sliceTrades.length;
   if(m === 0) return { quantRet: 0, volFactor: 1.0 };
   const decayRate = m <= 8 ? 0.35 : 0.08;
   let absSum = 0, absCnt = 0;
@@ -515,10 +535,41 @@ function compute4YAlphaSliceScr(sliceTrades, recMode, volMode){
   return { quantRet: weightedRealAvg * volFactor, volFactor };
 }
 
-function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
+function calcAlphaMetricsFromTrades(allTrades, recMode, volMode, maxMissCap){
   const totalYrs = allTrades.length;
   if(!totalYrs) return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: 0, sxHitRate: 0, sxHitHits: 0, qHitRate: 0, qHitHits: 0, combHits: 0, combMisses: 0, hitTotal: 0 };
-  const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, recMode, volMode);
+
+  let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, missCountComb = 0, evalCount = 0;
+  let runningSxSum = allTrades[0].pct;
+
+  for(let idx = 1; idx < totalYrs; idx++){
+    const cur = allTrades[idx];
+    const pastSxAvgPct = runningSxSum / idx;
+    const pastSxTgt = pastSxAvgPct * 0.75;
+    const hitSx = pastSxTgt >= 0 ? (cur.rise >= pastSxTgt || cur.pct >= pastSxTgt) : (cur.pct >= pastSxTgt);
+
+    const { quantRet: pastQAvgPct } = compute4YAlphaSliceScr(allTrades, idx, recMode, volMode);
+    const pastQTgt = pastQAvgPct * 0.75;
+    const hit4y = pastQTgt >= 0 ? (cur.rise >= pastQTgt || cur.pct >= pastQTgt) : (cur.pct >= pastQTgt);
+
+    const pastCombTgt = ((pastSxAvgPct + pastQAvgPct) / 2) * 0.75;
+    const hitComb = pastCombTgt >= 0 ? (cur.rise >= pastCombTgt || cur.pct >= pastCombTgt) : (cur.pct >= pastCombTgt);
+
+    evalCount++;
+    if(hitSx) hitCountSx++;
+    if(hit4y) hitCount4y++;
+    if(hitComb){
+      hitCountComb++;
+    } else {
+      missCountComb++;
+      if(maxMissCap !== undefined && missCountComb > maxMissCap){
+        return { quantRet: 0, volFactor: 1, rOdds: 0, cyWins: 0, cyCnt: totalYrs, sxHitRate: 0, sxHitHits: 0, qHitRate: 0, qHitHits: 0, combHits: hitCountComb, combMisses: missCountComb, hitTotal: evalCount };
+      }
+    }
+    runningSxSum += cur.pct;
+  }
+
+  const { quantRet, volFactor } = compute4YAlphaSliceScr(allTrades, totalYrs, recMode, volMode);
   const decayRate = totalYrs <= 8 ? 0.35 : 0.08;
   let wSumTotal = 0, wPos = 0, winCnt = 0;
   for(let idx = 0; idx < totalYrs; idx++){
@@ -529,24 +580,6 @@ function calcAlphaMetricsFromTrades(allTrades, recMode, volMode){
   const rawProb = wSumTotal > 0 ? (wPos / wSumTotal) * 100 : 0;
   const rOdds = ((rawProb * totalYrs + 50 * 2) / (totalYrs + 2));
 
-  let hitCountSx = 0, hitCount4y = 0, hitCountComb = 0, missCountComb = 0, evalCount = 0;
-  for(let idx = 1; idx < totalYrs; idx++){
-    const priorTrades = allTrades.slice(0, idx);
-    const cur = allTrades[idx];
-    const pastSxAvgPct = priorTrades.reduce((a, b) => a + b.pct, 0) / priorTrades.length;
-    const pastSxTgt = pastSxAvgPct * 0.75;
-    const hitSx = pastSxTgt >= 0 ? (cur.rise >= pastSxTgt || cur.pct >= pastSxTgt) : (cur.pct >= pastSxTgt);
-    const { quantRet: pastQAvgPct } = compute4YAlphaSliceScr(priorTrades, recMode, volMode);
-    const pastQTgt = pastQAvgPct * 0.75;
-    const hit4y = pastQTgt >= 0 ? (cur.rise >= pastQTgt || cur.pct >= pastQTgt) : (cur.pct >= pastQTgt);
-    const pastCombTgt = ((pastSxAvgPct + pastQAvgPct) / 2) * 0.75;
-    const hitComb = pastCombTgt >= 0 ? (cur.rise >= pastCombTgt || cur.pct >= pastCombTgt) : (cur.pct >= pastCombTgt);
-    evalCount++;
-    if(hitSx) hitCountSx++;
-    if(hit4y) hitCount4y++;
-    if(hitComb) hitCountComb++;
-    else missCountComb++;
-  }
   return {
     quantRet, volFactor, rOdds, cyWins: winCnt, cyCnt: totalYrs,
     sxHitRate: evalCount > 0 ? (hitCountSx / evalCount) * 100 : 0,
@@ -573,7 +606,10 @@ function getSelectedYearsWindow(allYrs, yrsCount, cycle){
 
 function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, refDateStr, maxShift){
   if(!pack || !pack.byYr) return null;
-  const allAvailYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
+  if(!pack._sortedYrs){
+    pack._sortedYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a,b)=>a-b);
+  }
+  const allAvailYrs = pack._sortedYrs;
   if(allAvailYrs.length < 2) return null;
 
   const fast = getFastDayTables(pack);
@@ -617,22 +653,25 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
       const winPct = (wins / cnt) * 100;
       const score = avgRet * Math.pow(winPct / 100, 1.5);
 
+      if(best && score <= best.score) continue;
+
       if(!isNaN(maxMissAllowed) && maxMissAllowed < 900){
         const candTrades = extractExactTrades(pack, sliceYrs, sDoy, eDoy, "long", 0);
         if(candTrades.length < 2) continue;
-        const candAlpha = calcAlphaMetricsFromTrades(candTrades, recMode, volMode);
+        const candAlpha = calcAlphaMetricsFromTrades(candTrades, recMode, volMode, maxMissAllowed);
         if(candAlpha.combMisses > maxMissAllowed) continue;
+        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, sliceYrs, preTrades: candTrades, preAlpha: candAlpha };
+      } else {
+        best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, sliceYrs, preTrades: null, preAlpha: null };
       }
-
-      if(!best || score > best.score) best = { sDoy, eDoy, dur, avgRet, winPct, wins, cnt, score, sliceYrs };
     }
   }
   if(!best) return null;
 
-  const bestTrades = extractExactTrades(pack, best.sliceYrs, best.sDoy, best.eDoy, "long", 0);
+  const bestTrades = best.preTrades || extractExactTrades(pack, best.sliceYrs, best.sDoy, best.eDoy, "long", 0);
   if(bestTrades.length < 2) return null;
 
-  const alpha = calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
+  const alpha = best.preAlpha || calcAlphaMetricsFromTrades(bestTrades, recMode, volMode);
 
   const exactAvgRet = bestTrades.reduce((a, b) => a + b.pct, 0) / bestTrades.length;
   const exactWins = bestTrades.filter(t => t.pct > 0).length;
@@ -655,7 +694,7 @@ function evaluateSymbol(item, pack, baseSDoy, minD, maxD, yrsCount, cycle, dir, 
 
   return {
     sym: item.s, name: item.n || item.s, sec: item.sec || "", marketCapB: getSymbolMarketCap(item.s),
-    availYrsCount: allAvailYrs.length, sDoy: best.sDoy, eDoy: best.eDoy, sStr: doyToStr(best.sDoy), eStr: doyToStr(best.eDoy),
+    availYrsCount: allAvailYrs.length, sDoy: best.sDoy, eDoy: best.eDoy, sStr: DOY_STR_CACHE[best.sDoy], eStr: DOY_STR_CACHE[best.eDoy],
     days: best.dur, months: best.dur / 30.4375, avgRet: exactAvgRet, annRet, winPct: exactWinPct, wins: exactWins,
     cnt: bestTrades.length, dir: "long", yrsCount, cycle, yrOffset: 0, refDate: refDateStr || "",
     quantRet: alpha.quantRet, avgTarget, worstDropPct, avgDropPct,
@@ -683,9 +722,30 @@ function deduplicateScreenerResults(){
 function saveLastScreenerResults(sig){
   deduplicateScreenerResults();
   try{
-    localStorage.setItem("seasonax_last_scr_results_v4", JSON.stringify(st.scrResults || []));
-    if(sig) localStorage.setItem("seasonax_last_scr_sig_v4", sig);
+    const sorted = [...(st.scrResults || [])].sort((a, b) => (b.qHitRate - a.qHitRate) || (b.avgTarget - a.avgTarget)).slice(0, 350);
+    sessionStorage.setItem("seasonax_last_scr_results_v5", JSON.stringify(sorted));
+    if(sig) sessionStorage.setItem("seasonax_last_scr_sig_v5", sig);
   }catch(e){}
+}
+
+async function ensureRequiredDatabasesForMarket(mkt, minMc){
+  const tasks = [];
+  if(typeof window.ensureMegaDbLoaded === "function"){
+    tasks.push(window.ensureMegaDbLoaded());
+  }
+  const needSmallCaps = !minMc || minMc < 40;
+  if(needSmallCaps && mkt !== "cached"){
+    if(mkt !== "eu600" && typeof window.ensureSp500DbLoaded === "function"){
+      tasks.push(window.ensureSp500DbLoaded());
+    }
+    if((mkt === "eu600" || mkt === "sp_eu" || mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureEuDbLoaded === "function"){
+      tasks.push(window.ensureEuDbLoaded());
+    }
+  }
+  if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function"){
+    tasks.push(window.ensureIntlDbLoaded());
+  }
+  if(tasks.length > 0) await Promise.all(tasks);
 }
 
 async function runScreener(forceRescan){
@@ -714,9 +774,9 @@ async function runScreener(forceRescan){
   const scanSig = [mkt, sdVal, daysVal, yrsCount, cycle, minMc, maxShift, recMode, volMode, maxMiss].join("|");
   if(!forceRescan){
     try{
-      const savedSig = localStorage.getItem("seasonax_last_scr_sig_v4");
-      const savedArr = JSON.parse(localStorage.getItem("seasonax_last_scr_results_v4") || "null");
-      if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0 && savedArr[0].combMisses !== undefined){
+      const savedSig = sessionStorage.getItem("seasonax_last_scr_sig_v5");
+      const savedArr = JSON.parse(sessionStorage.getItem("seasonax_last_scr_results_v5") || "null");
+      if(savedSig === scanSig && Array.isArray(savedArr) && savedArr.length > 0){
         st.scrResults = savedArr;
         renderScreenerTable();
         return;
@@ -724,11 +784,7 @@ async function runScreener(forceRescan){
     }catch(e){}
   }
 
-  if(typeof ensureAllDatabasesLoaded === "function"){
-    await ensureAllDatabasesLoaded();
-  } else if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function"){
-    await window.ensureIntlDbLoaded();
-  }
+  await ensureRequiredDatabasesForMarket(mkt, minMc);
 
   hydrateSymbolOnDemand("EUR/USD");
   st.scrScanning = true;
@@ -756,7 +812,7 @@ async function runScreener(forceRescan){
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const CHUNK_SIZE = 250;
+  const CHUNK_SIZE = 500;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
@@ -769,9 +825,9 @@ async function runScreener(forceRescan){
       if(seenSyms.has(normSym)) continue;
       seenSyms.add(normSym);
 
-      if(minMc > 10){
+      if(minMc > 1){
         const mcVal = getSymbolMarketCap(it.s);
-        if(mcVal > 0 && mcVal < minMc) continue;
+        if(mcVal <= 0 || mcVal < minMc) continue;
       }
 
       hydrateSymbolOnDemand(it.s);

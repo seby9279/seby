@@ -338,7 +338,6 @@ function compute4YAlphaFromSlice(sliceTrades, recMode, volMode){
   const avgVolFactor = wSum > 0 ? (wVolSum / wSum) : 1.0;
   return { qAvgPct: weightedRealAvg * avgVolFactor, avgVolFactor };
 }
-
 let pat4YSelectedYr = "all", pat4YCachedSym = "", pat4YCachedExamSpan = 0, pat4YCachedList = [];
 
 function setPat4YYearTab(yr){
@@ -375,26 +374,48 @@ function computeNext4YPatterns(){
   const volMode = document.getElementById("scrAcVol")?.value || "on";
   const now = new Date(), curYear = now.getFullYear(), todayDoy = dateToDoy(curYear, now.getMonth() + 1, now.getDate());
   const examSpan = (st.chartExamYears && st.chartExamYears < 99) ? st.chartExamYears : st.availYrs.length;
+  const maxYr = st.availYrs[st.availYrs.length - 1] || curYear;
+  const windowedYrs = examSpan >= 90 ? st.availYrs : st.availYrs.filter(y => y >= maxYr - examSpan + 1);
   const futureYears = [curYear, curYear + 1, curYear + 2, curYear + 3];
   const cycNames = { 0: "Election", 1: "Post-Elec", 2: "Midterm", 3: "Pre-Elec" };
   const results = [];
 
+  const packObj = { byYr: st.byYear };
+  const fast = typeof getFastDayTables === "function" ? getFastDayTables(packObj) : null;
+
   futureYears.forEach(fYr => {
     const mod = fYr % 4;
-    const baseYrs = st.availYrs.slice(-examSpan).filter(y => (y % 4) === mod);
+    const baseYrs = windowedYrs.filter(y => (y % 4) === mod);
     if(baseYrs.length < 2) return;
     const minStartDoy = (fYr === curYear) ? todayDoy : 0;
 
     const candidates = [];
-    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 5){
-      for(let dur = 14; dur <= 90; dur += 7){
+    for(let sDoy = minStartDoy; sDoy < 365; sDoy += 7){
+      for(let dur = 14; dur <= 84; dur += 14){
         const eDoy = (sDoy + dur) % 365;
+        const wraps = eDoy < sDoy;
         const trades = [];
         for(let i = 0; i < baseYrs.length; i++){
-          const win = extractSeasonaxWindow(baseYrs[i], sDoy, eDoy);
-          if(!win) continue;
-          const pct = ((win.ePt.c - win.sPt.c) / win.sPt.c) * 100;
-          trades.push({ yr: baseYrs[i], pct });
+          const yr = baseYrs[i];
+          if(fast && fast[yr]){
+            const tCur = fast[yr];
+            let sP = 0, eP = 0;
+            if(!wraps){
+              if(sDoy > tCur.lastDoy || tCur.nextIdx[eDoy] <= tCur.nextIdx[sDoy]) continue;
+              sP = tCur.nextC[sDoy]; eP = tCur.nextC[eDoy];
+            } else {
+              const tNext = fast[yr + 1];
+              if(!tNext) continue;
+              eP = tNext.nextC[eDoy];
+              if(sDoy > tCur.lastDoy){ if(sDoy < 350) continue; sP = tNext.arr[0].c; }
+              else sP = tCur.nextC[sDoy];
+            }
+            trades.push({ yr, pct: ((eP - sP) / sP) * 100 });
+          } else {
+            const win = extractSeasonaxWindow(yr, sDoy, eDoy);
+            if(!win) continue;
+            trades.push({ yr, pct: ((win.ePt.c - win.sPt.c) / win.sPt.c) * 100 });
+          }
         }
         if(trades.length < 2) continue;
         const wins = trades.filter(t => t.pct > 0).length;
@@ -417,7 +438,7 @@ function computeNext4YPatterns(){
     for(let c of candidates){
       if(!picked.some(p => Math.min(Math.abs(p.sDoy - c.sDoy), 365 - Math.abs(p.sDoy - c.sDoy)) < 18)){
         picked.push(c);
-        if(picked.length >= 8) break;
+        if(picked.length >= 6) break;
       }
     }
     results.push(...picked);
@@ -602,7 +623,7 @@ function calc(){
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
 
   clearTimeout(window._pat4yAsyncTimer);
-  window._pat4yAsyncTimer = setTimeout(renderNext4YPatterns, 15);
+  window._pat4yAsyncTimer = setTimeout(renderNext4YPatterns, 150);
 }
 
 function getCurrentChartFavoriteWindow(){
