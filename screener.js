@@ -1,5 +1,5 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION (STRICT MIN CYCLES + INDEXEDDB CACHE)
+   SCREENER ENGINE & EVALUATION (STRICT MIN CYCLES + READABLE DATES + IDB CACHE)
 ============================================================================ */
 window._scrHydratedFlags = { sp: false, eu: false, intl: false };
 window._scrOnDemandIndex = null;
@@ -131,12 +131,12 @@ async function ensureIntlDbFast(){
 }
 
 function formatDoyLabel(doy){
-  if(typeof fromDoy === "function"){
-    const { m, d } = fromDoy(doy);
-    const mn = (typeof MONTHS !== "undefined" && MONTHS[m]) ? MONTHS[m] : String(m + 1).padStart(2, "0");
-    return `${String(d).padStart(2, "0")} ${mn}`;
-  }
-  return String(doy);
+  if(typeof doyToStr === "function") return doyToStr(doy);
+  const mDays = [31,28,31,30,31,30,31,31,30,31,30,31];
+  const mNames = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  let d = ((Number(doy) % 365) + 365) % 365, m = 0;
+  while(m < 11 && d >= mDays[m]){ d -= mDays[m]; m++; }
+  return String(d + 1).padStart(2, "0") + " " + mNames[m];
 }
 
 function hydratePreloadedDatabases(){
@@ -569,6 +569,8 @@ function evaluateSymbol(item, byYear, cfg){
         const avgPriceUsd = lastPrice > 0 ? lastPrice * (1 + m.avgRet / 100) : 0;
         const avgPriceEur = avgPriceUsd > 0 ? avgPriceUsd / fx : 0;
         const misses = m.N - m.sxWins;
+        const startLbl = formatDoyLabel(sDoy);
+        const endLbl = formatDoyLabel(eDoy);
         bestCandidate = {
           s: item.s,
           sym: item.s,
@@ -577,14 +579,18 @@ function evaluateSymbol(item, byYear, cfg){
           sec: item.sec || "Other",
           sector: item.sec || "Other",
           mc: mcVal,
+          sDoy: sDoy,
+          eDoy: eDoy,
           startDoy: sDoy,
           endDoy: eDoy,
           days: dur,
           durDays: dur,
-          start: formatDoyLabel(sDoy),
-          end: formatDoyLabel(eDoy),
-          startStr: formatDoyLabel(sDoy),
-          endStr: formatDoyLabel(eDoy),
+          sStr: startLbl,
+          eStr: endLbl,
+          start: startLbl,
+          end: endLbl,
+          startStr: startLbl,
+          endStr: endLbl,
           avgRet: m.avgRet,
           annRet: m.annRet,
           winRate: m.winRate,
@@ -659,7 +665,7 @@ function getScreenerConfigFromUI(){
   const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "2", 10);
 
   const parts = dateStr.split("-").map(Number);
-  const calcDoy = (typeof toDoy === "function") ? toDoy : ((m, d) => [0,31,59,90,120,151,181,212,243,273,304,334][m] + (d - 1));
+  const calcDoy = (typeof dateToDoy === "function") ? ((m, d) => dateToDoy(2026, m + 1, d)) : ((m, d) => [0,31,59,90,120,151,181,212,243,273,304,334][m] + (d - 1));
   const baseStartDoy = (parts.length === 3) ? calcDoy(parts[1] - 1, parts[2]) : calcDoy(new Date().getMonth(), new Date().getDate());
 
   const [minDur, maxDur] = timeRange.split("-").map(Number);
