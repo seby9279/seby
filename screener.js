@@ -55,7 +55,15 @@ function toggleScreenerScan(){
   }
 }
 
-function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 25)); }
+function yieldFrame(){
+  return new Promise(resolve => {
+    if(typeof requestAnimationFrame === "function"){
+      requestAnimationFrame(() => setTimeout(resolve, 10));
+    } else {
+      setTimeout(resolve, 20);
+    }
+  });
+}
 
 function deduplicateScreenerResults(){
   if(!Array.isArray(st.scrResults)) return;
@@ -81,7 +89,7 @@ function saveLastScreenerResults(sig){
 
 async function ensureRequiredDatabasesForMarket(mkt, minMc, countLbl){
   if(typeof window.ensureMegaDbLoaded === "function" && typeof MEGA_PRELOADED_DB === "undefined"){
-    if(countLbl) countLbl.textContent = "⏳ Descarc mega_db.js (1/4)...";
+    if(countLbl) countLbl.textContent = "⏳ Descarc mega_db.js...";
     await yieldFrame();
     await window.ensureMegaDbLoaded();
     await yieldFrame();
@@ -89,20 +97,20 @@ async function ensureRequiredDatabasesForMarket(mkt, minMc, countLbl){
   const needSmallCaps = !minMc || minMc < 100;
   if(needSmallCaps && mkt !== "cached"){
     if(mkt !== "eu600" && typeof window.ensureSp500DbLoaded === "function" && typeof SP500_PRELOADED_DB === "undefined"){
-      if(countLbl) countLbl.textContent = "⏳ Descarc sp500_db.js (2/4)...";
+      if(countLbl) countLbl.textContent = "⏳ Descarc sp500_db.js...";
       await yieldFrame();
       await window.ensureSp500DbLoaded();
       await yieldFrame();
     }
     if((mkt === "eu600" || mkt === "sp_eu" || mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureEuDbLoaded === "function" && typeof EU600_PRELOADED_DB === "undefined"){
-      if(countLbl) countLbl.textContent = "⏳ Descarc eu600_db.js (3/4)...";
+      if(countLbl) countLbl.textContent = "⏳ Descarc eu600_db.js...";
       await yieldFrame();
       await window.ensureEuDbLoaded();
       await yieldFrame();
     }
   }
   if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function" && typeof INTL_PRELOADED_DB === "undefined"){
-    if(countLbl) countLbl.textContent = "⏳ Descarc intl_db.js (4/4)...";
+    if(countLbl) countLbl.textContent = "⏳ Descarc intl_db.js...";
     await yieldFrame();
     await window.ensureIntlDbLoaded();
     await yieldFrame();
@@ -176,7 +184,7 @@ async function runScreener(forceRescan){
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const CHUNK_SIZE = 35;
+  const CHUNK_SIZE = 10;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
