@@ -4,7 +4,7 @@ var SAVED_PORTFOLIO_DATA = {
   "taxFreeEur": 2000,
   "autoClose": true,
   "ntfyTopic": "9275030940:AAHHmx8DiUmUECL7Ku06jAEtTCVMJI4Pf68|5401953459",
-  "updatedAt": 1798811887306,
+  "updatedAt": 1798811887939,
   "open": [
     {
       "id": "pos_1798697633995_273",
@@ -49,34 +49,7 @@ var SAVED_PORTFOLIO_DATA = {
       "yrsCount": 99
     }
   ],
-  "closed": [
-    {
-      "id": "pos_1798618638899_688",
-      "sym": "ENEL.MI",
-      "name": "Enel SpA (Italy)",
-      "dir": "long",
-      "investedEur": 1500,
-      "entryDate": "2026-12-30",
-      "endDate": "2027-09-06",
-      "entryPriceEur": 9.5211,
-      "entryPriceUsd": 10.12,
-      "targetPriceEur": 9.3955,
-      "targetPriceUsd": 9.9864,
-      "targetPct": -1.32,
-      "worstDropPct": 15.06,
-      "hitPct": 60,
-      "comment": "aaaaaaaaaaaaaccccccccccccc",
-      "sDoy": 220,
-      "eDoy": 248,
-      "cycle": "pre",
-      "yrsCount": 99,
-      "exitDate": "2026-12-30",
-      "exitPriceEur": 9.3955,
-      "retPct": -1.3191753053743829,
-      "pnlEur": -19.787629580615743,
-      "reason": "⚡ Auto-TP atins"
-    }
-  ],
+  "closed": [],
   "totalCapitalEur": 30000,
   "maxAllocPct": 5,
   "positions": [
