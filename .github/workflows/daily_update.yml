@@ -2,7 +2,7 @@ name: Daily Yahoo Finance DB Update
 
 on:
   schedule:
-    - cron: '30 7 * * *'
+    - cron: '0 1 * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,22 +13,53 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Fetch S&P 500, STOXX Europe 600 & FTSE All-World historical data
+      - name: Fetch Max S&P 500 & 50Y EU/Intl Historical Data (Compact Split DBs)
         run: |
           python - << 'EOF'
-          import re, json, time, math
+          import os, re, json, time, math
+          from datetime import datetime
           import yfinance as yf
           import pandas as pd
+
+          os.makedirs("db", exist_ok=True)
+          MIN_YEAR_OTHER = datetime.utcnow().year - 50
+
+          YAHOO_ALIAS = {
+              "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X",
+              "AUD/USD": "AUDUSD=X", "USD/CHF": "USDCHF=X", "USD/CAD": "USDCAD=X",
+              "NZD/USD": "NZDUSD=X", "EUR/AUD": "EURAUD=X", "GBP/JPY": "GBPJPY=X",
+              "EUR/GBP": "EURGBP=X", "XAU/USD": "GC=F", "XAG/USD": "SI=F",
+              "BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD", "XRP/USD": "XRP-USD",
+              "BNB/USD": "BNB-USD", "SOL/USD": "SOL-USD", "DOGE/USD": "DOGE-USD",
+              "ADA/USD": "ADA-USD", "TRX/USD": "TRX-USD", "AVAX/USD": "AVAX-USD",
+              "LINK/USD": "LINK-USD"
+          }
+
+          POPULAR_SYMS = [
+              "EUR/USD","GBP/USD","USD/JPY","AUD/USD","USD/CHF","USD/CAD","NZD/USD","EUR/AUD","GBP/JPY","EUR/GBP",
+              "XAU/USD","XAG/USD","PL=F","HG=F","CL=F","PA=F","NG=F","ZC=F","ZS=F","ZW=F",
+              "BTC/USD","ETH/USD","XRP/USD","BNB/USD","SOL/USD","DOGE/USD","ADA/USD","TRX/USD","AVAX/USD","LINK/USD",
+              "^GSPC","^DJI","^IXIC","^GDAXI","^STOXX50E","^FCHI","^N225","^VIX","DX-Y.NYB"
+          ]
+          POPULAR_SET = set(POPULAR_SYMS)
+
+          INTL_SUFFIXES = (
+              ".DE",".PA",".SW",".L",".AS",".MI",".MC",".ST",".CO",".OL",".HE",".BR",
+              ".VI",".LS",".IR",".WA",".PR",".BD",".AT",".TO",".AX",".HK",".T",".KS",
+              ".TW",".NS",".SA",".MX",".JK",".SI",".BK",".JO",".NYB"
+          )
 
           def extract_symbols_from_js(filenames):
               syms = []
@@ -46,20 +77,23 @@ jobs:
                       print(f"Skip {fn}: {e}")
               return syms
 
-          def load_existing_mc(out_filename):
+          def load_existing_mc(filenames):
               mc_map = {}
-              try:
-                  with open(out_filename, "r", encoding="utf-8") as f:
-                      txt = f.read()
-                  eq = txt.find("=")
-                  if eq != -1:
-                      js = txt[eq+1:].strip().rstrip(";")
-                      old_db = json.loads(js)
-                      for k, v in old_db.items():
-                          if isinstance(v, dict) and v.get("mc", 0) > 0:
-                              mc_map[k] = v["mc"]
-              except Exception:
-                  pass
+              for fn in filenames:
+                  try:
+                      with open(fn, "r", encoding="utf-8") as f:
+                          txt = f.read()
+                      eq = txt.find("=")
+                      if eq != -1:
+                          js = txt[eq+1:].strip().rstrip(";")
+                          old_db = json.loads(js)
+                          for k, v in old_db.items():
+                              if isinstance(v, dict) and v.get("mc", 0) > 0:
+                                  mc_map[k] = v["mc"]
+                              elif isinstance(v, (int, float)) and v > 0:
+                                  mc_map[k] = v
+                  except Exception:
+                      pass
               return mc_map
 
           def date_to_doy(dt):
@@ -71,41 +105,41 @@ jobs:
               return m_days[m] + (d - 1)
 
           def to_yahoo_ticker(sym):
-              if sym == "EUR/USD":
-                  return "EURUSD=X"
-              if sym == "BTC/USD":
-                  return "BTC-USD"
-              if "." not in sym and "/" not in sym:
+              if sym in YAHOO_ALIAS:
+                  return YAHOO_ALIAS[sym]
+              if sym.endswith("/USD"):
+                  return sym.replace("/USD", "-USD")
+              if "/" in sym:
+                  return sym.replace("/", "") + "=X"
+              if "." in sym and not sym.endswith(INTL_SUFFIXES):
                   return sym.replace(".", "-")
               return sym
 
-          def build_db_file(symbols, out_filename, var_name, include_fx=False):
-              if include_fx and "EUR/USD" not in symbols:
-                  symbols = ["EUR/USD"] + symbols
-
-              old_mc = load_existing_mc(out_filename)
+          def download_symbols_compact(symbols, old_mc, min_year=None, label="DB"):
               db = {}
-              now_ms = int(time.time() * 1000)
               chunk_size = 60
-
               for i in range(0, len(symbols), chunk_size):
                   chunk = symbols[i:i+chunk_size]
                   yf_map = {to_yahoo_ticker(s): s for s in chunk}
                   yf_tickers = list(yf_map.keys())
-                  print(f"[{out_filename}] Downloading {i+1}..{min(i+chunk_size, len(symbols))} / {len(symbols)}")
+                  print(f"[{label}] Downloading {i+1}..{min(i+chunk_size, len(symbols))} / {len(symbols)}")
 
                   try:
-                      df = yf.download(
+                      dl_kwargs = dict(
                           tickers=" ".join(yf_tickers),
-                          period="max",
                           interval="1d",
                           group_by="ticker",
                           auto_adjust=False,
                           threads=True,
                           progress=False
                       )
+                      if min_year:
+                          dl_kwargs["start"] = f"{min_year}-01-01"
+                      else:
+                          dl_kwargs["period"] = "max"
+                      df = yf.download(**dl_kwargs)
                   except Exception as e:
-                      print(f"Chunk download error: {e}")
+                      print(f"Chunk error: {e}")
                       continue
 
                   for y_sym, orig_sym in yf_map.items():
@@ -125,6 +159,8 @@ jobs:
 
                           by_yr = {}
                           for dt, val in closes.items():
+                              if min_year and dt.year < min_year:
+                                  continue
                               c_val = float(val)
                               if math.isnan(c_val) or c_val <= 0:
                                   continue
@@ -135,48 +171,97 @@ jobs:
 
                           if by_yr:
                               y_compact = {yr: "|".join(pts) for yr, pts in by_yr.items()}
-                              db[orig_sym] = {
-                                  "y": y_compact,
-                                  "m": {"exchange": "Yahoo/Global", "currency": "USD"},
-                                  "mc": old_mc.get(orig_sym, 0),
-                                  "ts": now_ms
-                              }
+                              mc_val = old_mc.get(orig_sym, 0)
+                              entry = {"y": y_compact}
+                              if mc_val > 0:
+                                  entry["mc"] = round(float(mc_val), 1)
+                              db[orig_sym] = entry
                       except Exception:
                           pass
 
-                  time.sleep(0.5)
+                  time.sleep(0.4)
 
-              missing_mc = [s for s in db.keys() if s not in ("EUR/USD", "BTC/USD") and db[s]["mc"] <= 0]
-              print(f"Fetching missing Market Caps for {len(missing_mc)} symbols in {out_filename}...")
+              missing_mc = [s for s in db.keys() if s not in POPULAR_SET and db[s].get("mc", 0) <= 0]
+              print(f"[{label}] Fetching missing Market Caps for {len(missing_mc)} symbols...")
               for orig_sym in missing_mc[:250]:
                   try:
                       info = yf.Ticker(to_yahoo_ticker(orig_sym)).fast_info
                       mc = getattr(info, "market_cap", None)
                       if mc and mc > 0:
-                          db[orig_sym]["mc"] = round(float(mc) / 1e9, 2)
+                          db[orig_sym]["mc"] = round(float(mc) / 1e9, 1)
                   except Exception:
                       pass
+              return db
 
-              with open(out_filename, "w", encoding="utf-8") as f:
-                  f.write(f"var {var_name} = ")
-                  json.dump(db, f, separators=(",", ":"))
+          def write_js_db(data_dict, filename, var_name):
+              with open(filename, "w", encoding="utf-8") as f:
+                  f.write(f"var {var_name}=")
+                  json.dump(data_dict, f, separators=(",", ":"))
                   f.write(";\n")
-              print(f"Saved {out_filename} with {len(db)} instruments.")
+              mb = os.path.getsize(filename) / (1024 * 1024)
+              print(f"Saved {filename}: {len(data_dict)} instruments ({mb:.2f} MB)")
+
+          old_mc = load_existing_mc(["mega_db.js", "sp500_db.js", "eu600_db.js", "intl_db.js"])
 
           sp_syms = extract_symbols_from_js(["sp500_a.js", "sp500_b.js"])
           eu_syms = extract_symbols_from_js(["eu600.js"])
           intl_syms = extract_symbols_from_js(["ftse_intl.js"])
 
-          build_db_file(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", include_fx=True)
-          build_db_file(eu_syms, "eu600_db.js", "EU600_PRELOADED_DB", include_fx=False)
-          build_db_file(intl_syms, "intl_db.js", "INTL_PRELOADED_DB", include_fx=False)
+          sp_plus_pop = []
+          seen_sp = set()
+          for s in POPULAR_SYMS + sp_syms:
+              if s not in seen_sp:
+                  seen_sp.add(s)
+                  sp_plus_pop.append(s)
+
+          other_syms = []
+          seen_other = set(seen_sp)
+          for s in eu_syms + intl_syms:
+              if s not in seen_other:
+                  seen_other.add(s)
+                  other_syms.append(s)
+
+          full_db = download_symbols_compact(sp_plus_pop, old_mc, min_year=None, label="SP500+POPULAR (MAX)")
+          other_db = download_symbols_compact(other_syms, old_mc, min_year=MIN_YEAR_OTHER, label="EU+INTL (50Y)")
+          full_db.update(other_db)
+
+          sp_set = set(sp_syms)
+          eu_set = set(eu_syms)
+
+          mega_db = {}
+          sp_rest_db = {}
+          eu_rest_db = {}
+          intl_rest_db = {}
+
+          for sym, entry in full_db.items():
+              mc = entry.get("mc", 0)
+              if sym in POPULAR_SET or ((sym in sp_set or sym in eu_set) and (mc >= 40 or mc == 0)):
+                  mega_db[sym] = entry
+              elif sym in sp_set:
+                  sp_rest_db[sym] = entry
+              elif sym in eu_set:
+                  eu_rest_db[sym] = entry
+              else:
+                  intl_rest_db[sym] = entry
+
+          write_js_db(mega_db, "mega_db.js", "MEGA_PRELOADED_DB")
+          write_js_db(sp_rest_db, "sp500_db.js", "SP500_PRELOADED_DB")
+          write_js_db(eu_rest_db, "eu600_db.js", "EU600_PRELOADED_DB")
+          write_js_db(intl_rest_db, "intl_db.js", "INTL_PRELOADED_DB")
+
+          for sym_key in POPULAR_SYMS:
+              if sym_key in full_db:
+                  safe_fn = re.sub(r'[^a-zA-Z0-9._-]', '_', sym_key)
+                  with open(f"db/{safe_fn}.json", "w", encoding="utf-8") as sf:
+                      json.dump(full_db[sym_key], sf, separators=(",", ":"))
           EOF
 
       - name: Commit and push updated databases
         run: |
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
-          git pull --rebase origin main || true
-          git add sp500_db.js eu600_db.js intl_db.js
-          git diff --staged --quiet || git commit -m "Auto-update daily historical market databases"
-          git push
+          git fetch origin main
+          git reset --soft origin/main
+          git add mega_db.js sp500_db.js eu600_db.js intl_db.js db/
+          git diff --staged --quiet || git commit -m "Auto-update Max SP500 & 50Y EU/Intl compact databases"
+          git push origin main
