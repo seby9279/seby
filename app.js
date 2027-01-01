@@ -1,8 +1,18 @@
 async function ensureAllCoreDbsLoaded(includeIntl = false){
   const tasks = [];
   if(typeof ensureSp500DbLoaded === "function") tasks.push(ensureSp500DbLoaded());
-  if(typeof window.ensureEuDbLoaded === "function") tasks.push(window.ensureEuDbLoaded());
-  if(includeIntl && typeof window.ensureIntlDbLoaded === "function") tasks.push(window.ensureIntlDbLoaded());
+  if(typeof ensureEu600DbFast === "function"){
+    tasks.push(ensureEu600DbFast());
+  } else if(typeof window.ensureEuDbLoaded === "function"){
+    tasks.push(window.ensureEuDbLoaded());
+  }
+  if(includeIntl){
+    if(typeof ensureIntlDbFast === "function"){
+      tasks.push(ensureIntlDbFast());
+    } else if(typeof window.ensureIntlDbLoaded === "function"){
+      tasks.push(window.ensureIntlDbLoaded());
+    }
+  }
   if(tasks.length > 0) await Promise.all(tasks);
 }
 
@@ -85,10 +95,10 @@ async function startSeasonaxRouter(){
     if(badge){
       badge.style.background = "#e0f2fe";
       badge.style.color = "#0369a1";
-      badge.textContent = "⏳ Se încarcă bazele de date (S&P 500 + EU 600)...";
+      badge.textContent = "⏳ Încarc bazele de date...";
     }
     const countLbl = document.getElementById("scrCountLbl");
-    if(countLbl) countLbl.textContent = "⏳ Descarc bazele de date istorice de pe GitHub...";
+    if(countLbl) countLbl.textContent = "⏳ Încarc bazele de date (cache local / GitHub)...";
 
     await ensureAllCoreDbsLoaded(needIntl);
     if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
