@@ -1,22 +1,136 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION
+   SCREENER ENGINE & EVALUATION (WITH INSTANT INDEXEDDB DAILY CACHE)
 ============================================================================ */
 let _dbHydratedFlags = { sp: false, eu: false, intl: false };
 let _dbOnDemandIndex = null;
 let _spDbLoadPromise = null;
 
-function ensureSp500DbLoaded(){
-  if(typeof SP500_PRELOADED_DB !== "undefined") return Promise.resolve();
-  if(_spDbLoadPromise) return _spDbLoadPromise;
-  _spDbLoadPromise = new Promise((resolve) => {
+const DB_IDB_NAME = "seasonax_preloaded_dbs_v1";
+const DB_IDB_STORE = "dbs";
+
+function openPreloadedIdb(){
+  return new Promise((resolve) => {
+    try{
+      const req = indexedDB.open(DB_IDB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if(!db.objectStoreNames.contains(DB_IDB_STORE)){
+          db.createObjectStore(DB_IDB_STORE);
+        }
+      };
+      req.onsuccess = (e) => resolve(e.target.result);
+      req.onerror = () => resolve(null);
+    }catch(e){ resolve(null); }
+  });
+}
+
+async function readDbFromIdb(key){
+  const db = await openPreloadedIdb();
+  if(!db) return null;
+  return new Promise((resolve) => {
+    try{
+      const tx = db.transaction(DB_IDB_STORE, "readonly");
+      const store = tx.objectStore(DB_IDB_STORE);
+      const req = store.get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    }catch(e){ resolve(null); }
+  });
+}
+
+async function writeDbToIdb(key, dataObj){
+  const db = await openPreloadedIdb();
+  if(!db) return;
+  return new Promise((resolve) => {
+    try{
+      const tx = db.transaction(DB_IDB_STORE, "readwrite");
+      const store = tx.objectStore(DB_IDB_STORE);
+      store.put({ day: new Date().toISOString().slice(0, 10), data: dataObj }, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    }catch(e){ resolve(); }
+  });
+}
+
+function loadScriptTagOnce(src){
+  return new Promise((resolve) => {
     const s = document.createElement("script");
-    s.src = "sp500_db.js?v=112";
+    s.src = src;
     s.async = true;
     s.onload = () => resolve();
     s.onerror = () => resolve();
     document.head.appendChild(s);
   });
+}
+
+async function ensureSp500DbLoaded(){
+  if(typeof SP500_PRELOADED_DB !== "undefined") return;
+  if(_spDbLoadPromise) return _spDbLoadPromise;
+
+  _spDbLoadPromise = (async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const cached = await readDbFromIdb("sp500");
+    if(cached && cached.day === today && cached.data && Object.keys(cached.data).length > 100){
+      window.SP500_PRELOADED_DB = cached.data;
+      return;
+    }
+    await loadScriptTagOnce("sp500_db.js?d=" + today);
+    if(typeof SP500_PRELOADED_DB !== "undefined" && Object.keys(SP500_PRELOADED_DB).length > 100){
+      writeDbToIdb("sp500", SP500_PRELOADED_DB);
+    }
+  })();
+
   return _spDbLoadPromise;
+}
+
+let _euFastPromise = null;
+async function ensureEu600DbFast(){
+  if(typeof EU600_PRELOADED_DB !== "undefined") return;
+  if(_euFastPromise) return _euFastPromise;
+
+  _euFastPromise = (async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const cached = await readDbFromIdb("eu600");
+    if(cached && cached.day === today && cached.data && Object.keys(cached.data).length > 100){
+      window.EU600_PRELOADED_DB = cached.data;
+      return;
+    }
+    if(typeof window.ensureEuDbLoaded === "function"){
+      await window.ensureEuDbLoaded();
+    } else {
+      await loadScriptTagOnce("eu600_db.js?d=" + today);
+    }
+    if(typeof EU600_PRELOADED_DB !== "undefined" && Object.keys(EU600_PRELOADED_DB).length > 100){
+      writeDbToIdb("eu600", EU600_PRELOADED_DB);
+    }
+  })();
+
+  return _euFastPromise;
+}
+
+let _intlFastPromise = null;
+async function ensureIntlDbFast(){
+  if(typeof INTL_PRELOADED_DB !== "undefined") return;
+  if(_intlFastPromise) return _intlFastPromise;
+
+  _intlFastPromise = (async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const cached = await readDbFromIdb("intl");
+    if(cached && cached.day === today && cached.data && Object.keys(cached.data).length > 100){
+      window.INTL_PRELOADED_DB = cached.data;
+      return;
+    }
+    if(typeof window.ensureIntlDbLoaded === "function"){
+      await window.ensureIntlDbLoaded();
+    } else {
+      await loadScriptTagOnce("intl_db.js?d=" + today);
+    }
+    if(typeof INTL_PRELOADED_DB !== "undefined" && Object.keys(INTL_PRELOADED_DB).length > 100){
+      writeDbToIdb("intl", INTL_PRELOADED_DB);
+    }
+  })();
+
+  return _intlFastPromise;
 }
 
 function formatDoyLabel(doy){
@@ -714,10 +828,9 @@ async function runScreener(isAuto = false){
 
   const cfg = getScreenerConfigFromUI();
 
-  const loadTasks = [ensureSp500DbLoaded()];
-  if(typeof window.ensureEuDbLoaded === "function") loadTasks.push(window.ensureEuDbLoaded());
-  if((cfg.market === "intl" || cfg.market === "all_intl") && typeof window.ensureIntlDbLoaded === "function"){
-    loadTasks.push(window.ensureIntlDbLoaded());
+  const loadTasks = [ensureSp500DbLoaded(), ensureEu600DbFast()];
+  if(cfg.market === "intl" || cfg.market === "all_intl"){
+    loadTasks.push(ensureIntlDbFast());
   }
   await Promise.all(loadTasks);
   hydratePreloadedDatabases();
