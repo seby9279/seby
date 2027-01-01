@@ -1,5 +1,5 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION (GUARANTEED TABLE RENDER)
+   SCREENER ENGINE & EVALUATION (STRICT MIN CYCLES + INDEXEDDB CACHE)
 ============================================================================ */
 window._scrHydratedFlags = { sp: false, eu: false, intl: false };
 window._scrOnDemandIndex = null;
@@ -284,8 +284,8 @@ function getScreenerUniverse(market){
 
   if(market === "sp500") return dedup(spList);
   if(market === "eu600") return dedup(euList);
-  if(market === "intl")  return dedup(intlList);
-  if(market === "all_intl") return dedup([...spList, ...euList, ...intlList]);
+  if(market === "intl" || market === "ftse_intl") return dedup(intlList);
+  if(market === "all_intl" || market === "ftse_all") return dedup([...spList, ...euList, ...intlList]);
   return dedup([...spList, ...euList]);
 }
 
@@ -520,7 +520,7 @@ function evaluateSymbol(item, byYear, cfg){
   const allYrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
   if(allYrs.length < 3) return null;
 
-  if(cfg.histFilter === "complete" && allYrs.length < Math.min(10, cfg.examYears === 99 ? 10 : cfg.examYears)){
+  if(cfg.histFilter === "1" && allYrs.length < Math.min(10, cfg.examYears === 99 ? 10 : cfg.examYears)){
     return null;
   }
 
@@ -559,7 +559,7 @@ function evaluateSymbol(item, byYear, cfg){
       if(worstDrop > cfg.maxDrop) continue;
 
       if(m.realOddsPct < cfg.minRealOdds) continue;
-      if(m.hitCycles < Math.min(cfg.minCycles, m.totalCycles)) continue;
+      if(m.hitCycles < cfg.minCycles) continue;
 
       const score = (combTarget * 1.4) + (m.winRate * 0.25) + (m.realOddsPct * 0.25) - (worstDrop * 0.8);
       if(score > bestScore){
@@ -631,30 +631,31 @@ function evaluateSymbol(item, byYear, cfg){
 }
 
 function getScreenerConfigFromUI(){
-  const market = document.getElementById("scrMarket")?.value || "sp500_eu600";
+  const market = document.getElementById("scrMarket")?.value || "sp_eu";
   const dateStr = document.getElementById("scrStartDate")?.value || new Date().toISOString().slice(0, 10);
-  const startFlex = parseInt(document.getElementById("scrStartFlex")?.value || "3", 10);
+  const startFlex = parseInt(document.getElementById("scrStartShift")?.value || document.getElementById("scrStartFlex")?.value || "0", 10);
   const examYears = parseInt(document.getElementById("scrYears")?.value || "40", 10);
-  const histFilter = document.getElementById("scrHistFilter")?.value || "complete";
-  const timeRange = document.getElementById("scrTimeRange")?.value || "5-30";
+  const histFilter = document.getElementById("scrStrictHist")?.value || document.getElementById("scrHistFilter")?.value || "0";
+  const timeRange = document.getElementById("scrDays")?.value || document.getElementById("scrTimeRange")?.value || "5-30";
   const cycleMode = document.getElementById("scrCycle")?.value || "all";
-  const minWinRaw = document.getElementById("scrMinWin")?.value || "0";
+  const minWinRaw = document.getElementById("scrWinFilter")?.value || document.getElementById("scrMinWin")?.value || "0";
   const minWin = parseFloat(minWinRaw);
 
-  const maxMissesRaw = document.getElementById("scrMaxMisses")?.value || "all";
+  const maxMissesRaw = document.getElementById("scrCombHitStrict")?.value || document.getElementById("scrMaxMisses")?.value || "999";
   const maxMisses = maxMissesRaw === "all" ? 999 : parseInt(maxMissesRaw, 10);
-  const minTarget = parseFloat(document.getElementById("scrMinTarget")?.value || "1");
-  const maxDrop = parseFloat(document.getElementById("scrMaxDrop")?.value || "7");
-  const maxResultsRaw = document.getElementById("scrMaxResults")?.value || "all";
+  const minTarget = parseFloat(document.getElementById("scrMinTargetAvg")?.value || document.getElementById("scrMinTarget")?.value || "0");
+  const maxDropRaw = document.getElementById("scrMaxDropLimit")?.value || document.getElementById("scrMaxDrop")?.value || "";
+  const maxDrop = maxDropRaw !== "" ? parseFloat(maxDropRaw) : 999;
+  const maxResultsRaw = document.getElementById("scrMaxResults")?.value || "9999";
   const maxResults = maxResultsRaw === "all" ? 9999 : parseInt(maxResultsRaw, 10);
-  const minMcapRaw = document.getElementById("scrMinMcap")?.value || "0";
+  const minMcapRaw = document.getElementById("scrMinMarketCap")?.value || document.getElementById("scrMinMcap")?.value || "0";
   const minMcap = minMcapRaw === "all" ? 0 : parseFloat(minMcapRaw);
-  const maxTargetDivRaw = document.getElementById("scrMaxTargetDiv")?.value || "0";
+  const maxTargetDivRaw = document.getElementById("scrMaxDivPct")?.value || document.getElementById("scrMaxTargetDiv")?.value || "999";
   const maxTargetDiv = parseFloat(maxTargetDivRaw);
-  const dataSource = document.getElementById("scrDataSource")?.value || "db";
-  const recencyMode = document.getElementById("scrRecency")?.value || "auto";
-  const autoVol = (document.getElementById("scrAutoVol")?.value || "on") === "on";
-  const minRealOdds = parseFloat(document.getElementById("scrMinRealOdds")?.value || "80");
+  const dataSource = document.getElementById("scrDataSrc")?.value || document.getElementById("scrDataSource")?.value || "auto";
+  const recencyMode = document.getElementById("scrAcRec")?.value || document.getElementById("scrRecency")?.value || "auto";
+  const autoVol = (document.getElementById("scrAcVol")?.value || document.getElementById("scrAutoVol")?.value || "on") === "on";
+  const minRealOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || document.getElementById("scrMinRealOdds")?.value || "0");
   const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "2", 10);
 
   const parts = dateStr.split("-").map(Number);
@@ -667,82 +668,25 @@ function getScreenerConfigFromUI(){
     market,
     dateStr,
     baseStartDoy,
-    startFlex: isNaN(startFlex) ? 3 : startFlex,
+    startFlex: isNaN(startFlex) ? 0 : startFlex,
     examYears: isNaN(examYears) ? 40 : examYears,
     histFilter,
     minDur: isNaN(minDur) ? 5 : minDur,
     maxDur: isNaN(maxDur) ? 30 : maxDur,
     cycleMode,
     minWin: isNaN(minWin) ? 0 : minWin,
-    maxMisses,
-    minTarget: isNaN(minTarget) ? 1 : minTarget,
-    maxDrop: isNaN(maxDrop) ? 7 : maxDrop,
-    maxResults,
+    maxMisses: isNaN(maxMisses) ? 999 : maxMisses,
+    minTarget: isNaN(minTarget) ? 0 : minTarget,
+    maxDrop: isNaN(maxDrop) ? 999 : maxDrop,
+    maxResults: isNaN(maxResults) ? 9999 : maxResults,
     minMcap: isNaN(minMcap) ? 0 : minMcap,
-    maxTargetDiv: isNaN(maxTargetDiv) ? 0 : maxTargetDiv,
+    maxTargetDiv: isNaN(maxTargetDiv) ? 999 : maxTargetDiv,
     dataSource,
     recencyMode,
     autoVol,
-    minRealOdds: isNaN(minRealOdds) ? 80 : minRealOdds,
+    minRealOdds: isNaN(minRealOdds) ? 0 : minRealOdds,
     minCycles: isNaN(minCycles) ? 2 : minCycles
   };
-}
-
-function renderScreenerResultsDirect(){
-  const list = st.scrFiltered || st.scrResults || [];
-  const tbody = document.getElementById("scrTableBody") || document.querySelector("#screenerView table tbody");
-  const countLbl = document.getElementById("scrCountLbl");
-  const pageSize = parseInt(document.getElementById("scrPageSize")?.value || "100", 10) || 100;
-  const page = st.scrPage || 1;
-  const startIdx = (page - 1) * pageSize;
-  const slice = list.slice(startIdx, startIdx + pageSize);
-
-  if(countLbl){
-    countLbl.textContent = `${list.length} pattern-uri afișate din ${st.scrScannedCount || 0} scanate`;
-  }
-
-  if(!tbody) return;
-  if(slice.length === 0){
-    tbody.innerHTML = `<tr><td colspan="18" style="text-align:center;padding:18px;color:#64748b;">Nicio oportunitate găsită cu filtrele curente.</td></tr>`;
-    return;
-  }
-
-  const cycParam = document.getElementById("scrCycle")?.value || "all";
-  const yrsParam = document.getElementById("scrYears")?.value || "99";
-  const dateParam = document.getElementById("scrStartDate")?.value || "";
-
-  tbody.innerHTML = slice.map(r => {
-    const mcTxt = r.mc > 0 ? `${Math.round(r.mc)}B` : "—";
-    const yrsDiff = Math.max(0.1, (r.N || 10) / 10);
-    const periodTxt = `${yrsDiff.toFixed(1)}m <span style="color:#94a3b8;font-size:10px;">(${r.days}d)</span>`;
-    const url = `?sym=${encodeURIComponent(r.s)}&s=${r.startDoy}&e=${r.endDoy}&yrs=${yrsParam}&cyc=${cycParam}&scrDate=${dateParam}`;
-
-    return `<tr style="border-bottom:1px solid #f1f5f9;">
-      <td style="white-space:nowrap;">
-        <button onclick="toggleScreenerFavorite('${r.s}', ${r.startDoy}, ${r.endDoy})" style="border:none;background:none;cursor:pointer;font-size:14px;" title="Favorite">⭐</button>
-        <button onclick="openBuyFromScreener('${r.s}', ${r.startDoy}, ${r.endDoy})" style="background:#0284c7;color:#fff;border:none;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700;cursor:pointer;">+ Buy</button>
-      </td>
-      <td><a href="${url}" onclick="event.preventDefault();openChartFromScreener('${r.s}',${r.startDoy},${r.endDoy});" style="font-weight:800;color:#0369a1;text-decoration:none;">${r.s}</a></td>
-      <td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${r.n}">${r.n}</td>
-      <td>${mcTxt}</td>
-      <td>${r.start}</td>
-      <td>${r.end}</td>
-      <td>${periodTxt}</td>
-      <td style="color:#15803d;font-weight:700;">+${r.avgRet.toFixed(2)}%</td>
-      <td style="color:#0284c7;font-weight:700;">+${r.annRet.toFixed(2)}%</td>
-      <td><b>${r.winRate.toFixed(1)}%</b> <span style="color:#64748b;font-size:11px;">(${r.wins}/${r.total})</span></td>
-      <td>${r.winRate.toFixed(0)}%</td>
-      <td style="color:#0369a1;font-weight:700;">+${r.target4Y.toFixed(2)}%</td>
-      <td>${r.volF.toFixed(2)}x</td>
-      <td><b>${r.realOdds.toFixed(0)}%</b></td>
-      <td>${r.cycHit}/${r.cycTotal}</td>
-      <td style="color:#0284c7;font-weight:800;">+${r.combTarget.toFixed(2)}%</td>
-      <td style="font-size:11px;"><b>${r.targetPriceUsd.toFixed(2)} $</b> / ${r.targetPriceEur.toFixed(2)} €</td>
-      <td>${r.combHit}/${r.combTotal}</td>
-      <td style="color:#dc2626;">-${r.avgDrop.toFixed(1)}%</td>
-      <td style="color:#b91c1c;font-weight:700;">${r.maxDrop.toFixed(1)}%</td>
-    </tr>`;
-  }).join("");
 }
 
 function stopScreener(){
@@ -767,25 +711,22 @@ async function runScreener(isAuto = false){
   st.scrStopFlag = false;
   st.scrPage = 1;
 
-  const btnScan = document.getElementById("btnScrScan");
   const btnRun = document.getElementById("btnRunScr");
-  const btnStop = document.getElementById("btnStopScr");
   const countLbl = document.getElementById("scrCountLbl");
   const badge = document.getElementById("statusBadge");
 
-  if(btnScan){
-    btnScan.textContent = "⏹ Stop Scan";
-    btnScan.style.background = "#dc2626";
+  if(btnRun){
+    btnRun.textContent = "⏹ Stop Scan";
+    btnRun.style.background = "#dc2626";
+    btnRun.style.borderColor = "#dc2626";
   }
-  if(btnRun) btnRun.style.display = "none";
-  if(btnStop) btnStop.style.display = "inline-flex";
 
-  if(typeof saveScreenerStickyFilters === "function") saveScreenerStickyFilters();
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters();
 
   const cfg = getScreenerConfigFromUI();
 
   const loadTasks = [ensureSp500DbLoaded(), ensureEu600DbFast()];
-  if(cfg.market === "intl" || cfg.market === "all_intl"){
+  if(cfg.market === "intl" || cfg.market === "all_intl" || cfg.market === "ftse_intl" || cfg.market === "ftse_all"){
     loadTasks.push(ensureIntlDbFast());
   }
   await Promise.all(loadTasks);
@@ -857,24 +798,15 @@ async function runScreener(isAuto = false){
   st.scrScannedCount = scannedCount;
   st.scrRunning = false;
 
-  if(btnScan){
-    btnScan.textContent = "Scan Market";
-    btnScan.style.background = "#0284c7";
+  if(btnRun){
+    btnRun.textContent = "Scan Market";
+    btnRun.style.background = "";
+    btnRun.style.borderColor = "";
   }
-  if(btnRun) btnRun.style.display = "inline-flex";
-  if(btnStop) btnStop.style.display = "none";
 
-  if(typeof applyScreenerSearchAndSort === "function"){
-    applyScreenerSearchAndSort();
-  } else if(typeof renderScreenerTable === "function"){
+  if(typeof renderScreenerTable === "function"){
     renderScreenerTable();
   }
-
-  const checkBody = document.getElementById("scrTableBody") || document.querySelector("#screenerView table tbody");
-  if(!checkBody || checkBody.children.length === 0){
-    renderScreenerResultsDirect();
-  }
-
   if(typeof renderScreenerFavorites === "function") renderScreenerFavorites();
 
   const ghStatus = await checkAndEnsureDbWorkflowUpdate();
