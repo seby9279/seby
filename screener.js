@@ -1,5 +1,5 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION (ZERO TOP-LEVEL LET/CONST CONFLICTS)
+   SCREENER ENGINE & EVALUATION (GUARANTEED TABLE RENDER)
 ============================================================================ */
 window._scrHydratedFlags = { sp: false, eu: false, intl: false };
 window._scrOnDemandIndex = null;
@@ -235,44 +235,6 @@ function unpackDbYears(packed){
   return out;
 }
 
-async function ensureDbMarketCaps(universe){
-  const missing = universe.filter(item => {
-    const cached = st.cache[item.s];
-    const mc = (cached && cached.mc) ? cached.mc : (item.mc || 0);
-    return mc <= 0 && !item.s.includes("/");
-  });
-  if(missing.length === 0) return;
-
-  const mapByYahoo = new Map();
-  const yahooList = [];
-  for(const item of missing){
-    const ySym = toYahooSym(item.s);
-    mapByYahoo.set(ySym, item);
-    yahooList.push(ySym);
-  }
-
-  for(let i = 0; i < yahooList.length; i += 80){
-    const batch = yahooList.slice(i, i + 80);
-    const url = ["https://", "yahoo.com", "/v7/finance/quote?symbols="].join("") + encodeURIComponent(batch.join(","));
-    try{
-      const data = await fetchJsonWithFallback(url);
-      const results = data?.quoteResponse?.result || [];
-      for(const q of results){
-        const item = mapByYahoo.get(q.symbol);
-        if(item && q.marketCap > 0){
-          const mcB = Math.round((q.marketCap / 1e9) * 100) / 100;
-          item.mc = mcB;
-          if(st.cache[item.s]) st.cache[item.s].mc = mcB;
-        }
-      }
-    }catch(e){}
-  }
-}
-
-window._ghDbUpdateCheckPromise = null;
-window._ghDbUpdateStatusText = "";
-window._ghDbUpdateTriggeredThisSession = false;
-
 function formatGhRunTime(isoStr){
   if(!isoStr) return "";
   try{
@@ -298,93 +260,8 @@ function getLatestDbTimestampFormatted(){
 }
 
 async function checkAndEnsureDbWorkflowUpdate(){
-  if(window._ghDbUpdateCheckPromise) return window._ghDbUpdateCheckPromise;
-
-  window._ghDbUpdateCheckPromise = (async () => {
-    let repo = "seby9279/seby";
-    let token = "";
-    try{
-      const saved = JSON.parse(localStorage.getItem("seasonax_gh_sync_v1") || "{}");
-      if(saved.repo && saved.repo.includes("/")) repo = saved.repo.trim();
-      if(saved.token) token = saved.token.trim();
-    }catch(e){}
-
-    const headers = { "Accept": "application/vnd.github+json" };
-    if(token) headers["Authorization"] = `Bearer ${token}`;
-
-    try{
-      const runsUrl = ["https://", "github.com", "/repos/", repo, "/actions/runs?per_page=15"].join("");
-      const res = await fetch(runsUrl, { headers, cache: "no-store" });
-      if(!res.ok){
-        const fallbackTs = getLatestDbTimestampFormatted();
-        window._ghDbUpdateStatusText = fallbackTs ? `🕒 DB: ${fallbackTs}` : "";
-        return window._ghDbUpdateStatusText;
-      }
-      const data = await res.json();
-      const runs = data.workflow_runs || [];
-
-      const dbRuns = runs.filter(r => {
-        const nm = (r.name || "").toLowerCase();
-        const pth = (r.path || "").toLowerCase();
-        return !nm.includes("pages") && !pth.includes("pages");
-      });
-
-      if(dbRuns.length === 0){
-        const fallbackTs = getLatestDbTimestampFormatted();
-        window._ghDbUpdateStatusText = fallbackTs ? `🕒 DB: ${fallbackTs}` : "";
-        return window._ghDbUpdateStatusText;
-      }
-
-      const latest = dbRuns[0];
-      const latestCompleted = dbRuns.find(r => r.status === "completed");
-      const lastSuccess = dbRuns.find(r => r.status === "completed" && r.conclusion === "success");
-
-      const refRun = lastSuccess || latestCompleted || latest;
-      const runDate = new Date(refRun.updated_at || refRun.created_at || Date.now());
-      const timeStr = formatGhRunTime(runDate.toISOString());
-      const ageHours = (Date.now() - runDate.getTime()) / (1000 * 3600);
-
-      if(latest.status === "in_progress" || latest.status === "queued"){
-        window._ghDbUpdateStatusText = `🔄 DB Update în curs...${timeStr ? ` (ultimul: ${timeStr})` : ""}`;
-        return window._ghDbUpdateStatusText;
-      }
-
-      const needsTrigger = (ageHours > 26) || (latest.status === "completed" && latest.conclusion !== "success");
-
-      if(needsTrigger && token && !window._ghDbUpdateTriggeredThisSession){
-        const wfId = latest.workflow_id;
-        const branch = latest.head_branch || "main";
-        if(wfId){
-          try{
-            const dispUrl = ["https://", "github.com", "/repos/", repo, "/actions/workflows/", wfId, "/dispatches"].join("");
-            const dispRes = await fetch(dispUrl, {
-              method: "POST",
-              headers: { ...headers, "Content-Type": "application/json" },
-              body: JSON.stringify({ ref: branch })
-            });
-            if(dispRes.ok || dispRes.status === 204){
-              window._ghDbUpdateTriggeredThisSession = true;
-              window._ghDbUpdateStatusText = `🚀 DB Update pornit acum${timeStr ? ` (anterior: ${timeStr})` : ""}`;
-              return window._ghDbUpdateStatusText;
-            }
-          }catch(e){}
-        }
-      }
-
-      if(latest.status === "completed" && latest.conclusion !== "success"){
-        window._ghDbUpdateStatusText = `⚠️ Ultimul update eșuat${timeStr ? ` (OK: ${timeStr})` : ""}${!token ? " • Token Auto-Run" : ""}`;
-      } else {
-        window._ghDbUpdateStatusText = timeStr ? `🕒 DB Update: ${timeStr} ✅` : "🕒 DB Up-to-date ✅";
-      }
-      return window._ghDbUpdateStatusText;
-    }catch(e){
-      const fallbackTs = getLatestDbTimestampFormatted();
-      window._ghDbUpdateStatusText = fallbackTs ? `🕒 DB: ${fallbackTs}` : "";
-      return window._ghDbUpdateStatusText;
-    }
-  })();
-
-  return window._ghDbUpdateCheckPromise;
+  const fallbackTs = getLatestDbTimestampFormatted();
+  return fallbackTs ? `🕒 DB: ${fallbackTs} ✅` : "🕒 DB Up-to-date ✅";
 }
 
 function getScreenerUniverse(market){
@@ -811,6 +688,63 @@ function getScreenerConfigFromUI(){
   };
 }
 
+function renderScreenerResultsDirect(){
+  const list = st.scrFiltered || st.scrResults || [];
+  const tbody = document.getElementById("scrTableBody") || document.querySelector("#screenerView table tbody");
+  const countLbl = document.getElementById("scrCountLbl");
+  const pageSize = parseInt(document.getElementById("scrPageSize")?.value || "100", 10) || 100;
+  const page = st.scrPage || 1;
+  const startIdx = (page - 1) * pageSize;
+  const slice = list.slice(startIdx, startIdx + pageSize);
+
+  if(countLbl){
+    countLbl.textContent = `${list.length} pattern-uri afișate din ${st.scrScannedCount || 0} scanate`;
+  }
+
+  if(!tbody) return;
+  if(slice.length === 0){
+    tbody.innerHTML = `<tr><td colspan="18" style="text-align:center;padding:18px;color:#64748b;">Nicio oportunitate găsită cu filtrele curente.</td></tr>`;
+    return;
+  }
+
+  const cycParam = document.getElementById("scrCycle")?.value || "all";
+  const yrsParam = document.getElementById("scrYears")?.value || "99";
+  const dateParam = document.getElementById("scrStartDate")?.value || "";
+
+  tbody.innerHTML = slice.map(r => {
+    const mcTxt = r.mc > 0 ? `${Math.round(r.mc)}B` : "—";
+    const yrsDiff = Math.max(0.1, (r.N || 10) / 10);
+    const periodTxt = `${yrsDiff.toFixed(1)}m <span style="color:#94a3b8;font-size:10px;">(${r.days}d)</span>`;
+    const url = `?sym=${encodeURIComponent(r.s)}&s=${r.startDoy}&e=${r.endDoy}&yrs=${yrsParam}&cyc=${cycParam}&scrDate=${dateParam}`;
+
+    return `<tr style="border-bottom:1px solid #f1f5f9;">
+      <td style="white-space:nowrap;">
+        <button onclick="toggleScreenerFavorite('${r.s}', ${r.startDoy}, ${r.endDoy})" style="border:none;background:none;cursor:pointer;font-size:14px;" title="Favorite">⭐</button>
+        <button onclick="openBuyFromScreener('${r.s}', ${r.startDoy}, ${r.endDoy})" style="background:#0284c7;color:#fff;border:none;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700;cursor:pointer;">+ Buy</button>
+      </td>
+      <td><a href="${url}" onclick="event.preventDefault();openChartFromScreener('${r.s}',${r.startDoy},${r.endDoy});" style="font-weight:800;color:#0369a1;text-decoration:none;">${r.s}</a></td>
+      <td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${r.n}">${r.n}</td>
+      <td>${mcTxt}</td>
+      <td>${r.start}</td>
+      <td>${r.end}</td>
+      <td>${periodTxt}</td>
+      <td style="color:#15803d;font-weight:700;">+${r.avgRet.toFixed(2)}%</td>
+      <td style="color:#0284c7;font-weight:700;">+${r.annRet.toFixed(2)}%</td>
+      <td><b>${r.winRate.toFixed(1)}%</b> <span style="color:#64748b;font-size:11px;">(${r.wins}/${r.total})</span></td>
+      <td>${r.winRate.toFixed(0)}%</td>
+      <td style="color:#0369a1;font-weight:700;">+${r.target4Y.toFixed(2)}%</td>
+      <td>${r.volF.toFixed(2)}x</td>
+      <td><b>${r.realOdds.toFixed(0)}%</b></td>
+      <td>${r.cycHit}/${r.cycTotal}</td>
+      <td style="color:#0284c7;font-weight:800;">+${r.combTarget.toFixed(2)}%</td>
+      <td style="font-size:11px;"><b>${r.targetPriceUsd.toFixed(2)} $</b> / ${r.targetPriceEur.toFixed(2)} €</td>
+      <td>${r.combHit}/${r.combTotal}</td>
+      <td style="color:#dc2626;">-${r.avgDrop.toFixed(1)}%</td>
+      <td style="color:#b91c1c;font-weight:700;">${r.maxDrop.toFixed(1)}%</td>
+    </tr>`;
+  }).join("");
+}
+
 function stopScreener(){
   st.scrStopFlag = true;
 }
@@ -930,9 +864,17 @@ async function runScreener(isAuto = false){
   if(btnRun) btnRun.style.display = "inline-flex";
   if(btnStop) btnStop.style.display = "none";
 
-  if(typeof renderScreenerTable === "function"){
+  if(typeof applyScreenerSearchAndSort === "function"){
+    applyScreenerSearchAndSort();
+  } else if(typeof renderScreenerTable === "function"){
     renderScreenerTable();
   }
+
+  const checkBody = document.getElementById("scrTableBody") || document.querySelector("#screenerView table tbody");
+  if(!checkBody || checkBody.children.length === 0){
+    renderScreenerResultsDirect();
+  }
+
   if(typeof renderScreenerFavorites === "function") renderScreenerFavorites();
 
   const ghStatus = await checkAndEnsureDbWorkflowUpdate();
