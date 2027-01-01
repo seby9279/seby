@@ -1,5 +1,5 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION (STRICT MIN CYCLES + READABLE DATES + IDB CACHE)
+   SCREENER ENGINE & EVALUATION (REAL MAX DROP + STRICT FILTERS + IDB CACHE)
 ============================================================================ */
 window._scrHydratedFlags = { sp: false, eu: false, intl: false };
 window._scrOnDemandIndex = null;
@@ -289,6 +289,14 @@ function getScreenerUniverse(market){
   return dedup([...spList, ...euList]);
 }
 
+function parsePositiveLimit(raw, fallback){
+  if(raw === undefined || raw === null) return fallback;
+  const s = String(raw).trim().toLowerCase();
+  if(!s || s === "all" || s === "any" || s === "none" || s === "999" || s === "9999") return fallback;
+  const n = Math.abs(parseFloat(s.replace(/[^0-9.\-]/g, "")));
+  return isNaN(n) ? fallback : n;
+}
+
 function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears, cycleMode){
   const allYrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
   if(allYrs.length < 3) return null;
@@ -321,6 +329,7 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
 
   const yearlyPaths = [];
   const winRets = [];
+  const yearlyMinDrops = [];
   let sxWins = 0;
 
   for(const y of usedYrs){
@@ -334,21 +343,37 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
     if(!entryClose || entryClose <= 0) continue;
 
     let exitClose = null;
+    let minCloseInWin = entryClose;
+
     if(!crossesYear){
-      for(let i = ptsY.length - 1; i >= 0; i--){
-        if(ptsY[i].d <= endDoy && ptsY[i].d >= startDoy){ exitClose = ptsY[i].c; break; }
+      for(let i = 0; i < ptsY.length; i++){
+        const pt = ptsY[i];
+        if(pt.d >= startDoy && pt.d <= endDoy){
+          exitClose = pt.c;
+          if(pt.c < minCloseInWin) minCloseInWin = pt.c;
+        }
       }
     } else {
+      for(let i = 0; i < ptsY.length; i++){
+        const pt = ptsY[i];
+        if(pt.d >= startDoy && pt.c < minCloseInWin) minCloseInWin = pt.c;
+      }
       const ptsNext = byYear[y + 1];
       if(!ptsNext || ptsNext.length < 5) continue;
-      for(let i = ptsNext.length - 1; i >= 0; i--){
-        if(ptsNext[i].d <= endDoy){ exitClose = ptsNext[i].c; break; }
+      for(let i = 0; i < ptsNext.length; i++){
+        const pt = ptsNext[i];
+        if(pt.d <= endDoy){
+          exitClose = pt.c;
+          if(pt.c < minCloseInWin) minCloseInWin = pt.c;
+        }
       }
     }
     if(!exitClose || exitClose <= 0) continue;
 
     const rPct = ((exitClose - entryClose) / entryClose) * 100;
+    const minDropPct = Math.min(0, ((minCloseInWin - entryClose) / entryClose) * 100);
     winRets.push(rPct);
+    yearlyMinDrops.push(minDropPct);
     if(rPct > 0) sxWins++;
 
     const path = [0];
@@ -386,7 +411,6 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
   const annRet = (Math.pow(1 + Math.max(-0.95, avgRet / 100), 365 / Math.max(1, winLen)) - 1) * 100;
 
   let mfeSum = 0;
-  let maeSum = 0;
   const maxStep = yearlyPaths[0].length - 1;
   const normProjCurve = [];
 
@@ -400,18 +424,16 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
 
   for(let j = 0; j < yearlyPaths.length; j++){
     let pMax = 0;
-    let pMin = 0;
     for(let s = 1; s < yearlyPaths[j].length; s++){
       const v = yearlyPaths[j][s];
       if(v > pMax) pMax = v;
-      if(v < pMin) pMin = v;
     }
     mfeSum += pMax;
-    maeSum += pMin;
   }
 
   const avgMfe = mfeSum / yearlyPaths.length;
-  const avgMae = maeSum / yearlyPaths.length;
+  const avgMae = yearlyMinDrops.reduce((a, b) => a + b, 0) / yearlyMinDrops.length;
+  const worstSingleDrop = Math.min(0, ...yearlyMinDrops);
 
   let simHits = 0;
   let simMfeAfterHitSum = 0;
@@ -481,6 +503,7 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
     annRet,
     avgMfe,
     avgMae,
+    worstSingleDrop,
     realOddsPct,
     simHits,
     simTotal: yearlyPaths.length,
@@ -555,13 +578,14 @@ function evaluateSymbol(item, byYear, cfg){
       const combTarget = m.avgRet * (cfg.autoVol ? m.volFactor : 1.0);
       if(combTarget < cfg.minTarget) continue;
 
-      const worstDrop = Math.abs(Math.min(m.avgMae, m.avgMaeBeforeHit));
-      if(worstDrop > cfg.maxDrop) continue;
+      const avgDropAbs = Math.abs(m.avgMae);
+      const maxDropAbs = Math.abs(m.worstSingleDrop);
+      if(maxDropAbs > cfg.maxDrop) continue;
 
       if(m.realOddsPct < cfg.minRealOdds) continue;
       if(m.hitCycles < cfg.minCycles) continue;
 
-      const score = (combTarget * 1.4) + (m.winRate * 0.25) + (m.realOddsPct * 0.25) - (worstDrop * 0.8);
+      const score = (combTarget * 1.4) + (m.winRate * 0.25) + (m.realOddsPct * 0.25) - (maxDropAbs * 0.8);
       if(score > bestScore){
         bestScore = score;
         const targetPriceUsd = lastPrice > 0 ? lastPrice * (1 + combTarget / 100) : 0;
@@ -612,8 +636,8 @@ function evaluateSymbol(item, byYear, cfg){
           combTotal: m.simTotal,
           avgMfe: m.avgMfe,
           avgMae: m.avgMae,
-          avgDrop: Math.abs(m.avgMaeBeforeHit),
-          maxDrop: worstDrop,
+          avgDrop: avgDropAbs,
+          maxDrop: maxDropAbs,
           avgMaeBeforeHit: m.avgMaeBeforeHit,
           avgMfeAfterHit: m.avgMfeAfterHit,
           hitCycles: m.hitCycles,
@@ -644,24 +668,20 @@ function getScreenerConfigFromUI(){
   const histFilter = document.getElementById("scrStrictHist")?.value || document.getElementById("scrHistFilter")?.value || "0";
   const timeRange = document.getElementById("scrDays")?.value || document.getElementById("scrTimeRange")?.value || "5-30";
   const cycleMode = document.getElementById("scrCycle")?.value || "all";
-  const minWinRaw = document.getElementById("scrWinFilter")?.value || document.getElementById("scrMinWin")?.value || "0";
-  const minWin = parseFloat(minWinRaw);
+  const minWin = parsePositiveLimit(document.getElementById("scrWinFilter")?.value || document.getElementById("scrMinWin")?.value, 0);
 
   const maxMissesRaw = document.getElementById("scrCombHitStrict")?.value || document.getElementById("scrMaxMisses")?.value || "999";
   const maxMisses = maxMissesRaw === "all" ? 999 : parseInt(maxMissesRaw, 10);
-  const minTarget = parseFloat(document.getElementById("scrMinTargetAvg")?.value || document.getElementById("scrMinTarget")?.value || "0");
-  const maxDropRaw = document.getElementById("scrMaxDropLimit")?.value || document.getElementById("scrMaxDrop")?.value || "";
-  const maxDrop = maxDropRaw !== "" ? parseFloat(maxDropRaw) : 999;
+  const minTarget = parsePositiveLimit(document.getElementById("scrMinTargetAvg")?.value || document.getElementById("scrMinTarget")?.value, 0);
+  const maxDrop = parsePositiveLimit(document.getElementById("scrMaxDropLimit")?.value || document.getElementById("scrMaxDrop")?.value, 999);
   const maxResultsRaw = document.getElementById("scrMaxResults")?.value || "9999";
   const maxResults = maxResultsRaw === "all" ? 9999 : parseInt(maxResultsRaw, 10);
-  const minMcapRaw = document.getElementById("scrMinMarketCap")?.value || document.getElementById("scrMinMcap")?.value || "0";
-  const minMcap = minMcapRaw === "all" ? 0 : parseFloat(minMcapRaw);
-  const maxTargetDivRaw = document.getElementById("scrMaxDivPct")?.value || document.getElementById("scrMaxTargetDiv")?.value || "999";
-  const maxTargetDiv = parseFloat(maxTargetDivRaw);
+  const minMcap = parsePositiveLimit(document.getElementById("scrMinMarketCap")?.value || document.getElementById("scrMinMcap")?.value, 0);
+  const maxTargetDiv = parsePositiveLimit(document.getElementById("scrMaxDivPct")?.value || document.getElementById("scrMaxTargetDiv")?.value, 999);
   const dataSource = document.getElementById("scrDataSrc")?.value || document.getElementById("scrDataSource")?.value || "auto";
   const recencyMode = document.getElementById("scrAcRec")?.value || document.getElementById("scrRecency")?.value || "auto";
   const autoVol = (document.getElementById("scrAcVol")?.value || document.getElementById("scrAutoVol")?.value || "on") === "on";
-  const minRealOdds = parseFloat(document.getElementById("scrOddsFilter")?.value || document.getElementById("scrMinRealOdds")?.value || "0");
+  const minRealOdds = parsePositiveLimit(document.getElementById("scrOddsFilter")?.value || document.getElementById("scrMinRealOdds")?.value, 0);
   const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "2", 10);
 
   const parts = dateStr.split("-").map(Number);
@@ -680,17 +700,17 @@ function getScreenerConfigFromUI(){
     minDur: isNaN(minDur) ? 5 : minDur,
     maxDur: isNaN(maxDur) ? 30 : maxDur,
     cycleMode,
-    minWin: isNaN(minWin) ? 0 : minWin,
+    minWin,
     maxMisses: isNaN(maxMisses) ? 999 : maxMisses,
-    minTarget: isNaN(minTarget) ? 0 : minTarget,
-    maxDrop: isNaN(maxDrop) ? 999 : maxDrop,
+    minTarget,
+    maxDrop,
     maxResults: isNaN(maxResults) ? 9999 : maxResults,
-    minMcap: isNaN(minMcap) ? 0 : minMcap,
-    maxTargetDiv: isNaN(maxTargetDiv) ? 999 : maxTargetDiv,
+    minMcap,
+    maxTargetDiv,
     dataSource,
     recencyMode,
     autoVol,
-    minRealOdds: isNaN(minRealOdds) ? 0 : minRealOdds,
+    minRealOdds,
     minCycles: isNaN(minCycles) ? 2 : minCycles
   };
 }
