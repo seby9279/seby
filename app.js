@@ -1,14 +1,15 @@
+async function ensureAllCoreDbsLoaded(){
+  const tasks = [];
+  if(typeof window.ensureEuDbLoaded === "function") tasks.push(window.ensureEuDbLoaded());
+  if(typeof window.ensureIntlDbLoaded === "function") tasks.push(window.ensureIntlDbLoaded());
+  if(tasks.length > 0) await Promise.all(tasks);
+}
+
 async function ensureDbForSymbolIfNeeded(sym){
   if(!sym) return;
   if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-  if(typeof window.ensureEuDbLoaded === "function"){
-    await window.ensureEuDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function" && hydrateSymbolOnDemand(sym)) return;
-  }
-  if(typeof window.ensureIntlDbLoaded === "function"){
-    await window.ensureIntlDbLoaded();
-    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
-  }
+  await ensureAllCoreDbsLoaded();
+  if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
 }
 
 async function startSeasonaxRouter(){
@@ -16,7 +17,6 @@ async function startSeasonaxRouter(){
   window._routerStarted = true;
 
   if(typeof applyChartAndYearsLockState === "function") applyChartAndYearsLockState();
-  if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
   if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
 
   const qp = new URLSearchParams(window.location.search);
@@ -50,33 +50,43 @@ async function startSeasonaxRouter(){
 
     if(typeof switchView === "function") switchView("chart");
     await ensureDbForSymbolIfNeeded(symParam);
+    if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof loadLive === "function") loadLive(symParam, s, e, d, yrs, cyc);
-
-    setTimeout(() => {
-      if(typeof window.ensureEuDbLoaded === "function") window.ensureEuDbLoaded();
-    }, 600);
   } else if(viewParam === "portfolio"){
     try{ localStorage.setItem("seasonax_last_view_v1", "portfolio"); }catch(e){}
     if(typeof switchView === "function") switchView("portfolio");
+    await ensureAllCoreDbsLoaded();
+    if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof renderPortfolioView === "function") renderPortfolioView();
     if(typeof pullPortfolioFromGithub === "function") pullPortfolioFromGithub(true);
-    setTimeout(() => {
-      if(typeof window.ensureEuDbLoaded === "function") window.ensureEuDbLoaded();
-    }, 500);
   } else if(viewParam === "chart"){
     try{ localStorage.setItem("seasonax_last_view_v1", "chart"); }catch(e){}
     st.chartExamYears = defYrs;
     st.activeChartCycle = defCyc;
+    await ensureAllCoreDbsLoaded();
+    if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
     if(typeof switchView === "function") switchView("chart");
   } else {
     try{ localStorage.setItem("seasonax_last_view_v1", "screener"); }catch(e){}
-    if(typeof switchView === "function") switchView("screener");
-    if(typeof runScreener === "function") runScreener(true);
-    if(typeof window.ensureEuDbLoaded === "function"){
-      window.ensureEuDbLoaded().then(ok => {
-        if(ok && typeof runScreener === "function") runScreener(true);
-      });
+    const chartEl = document.getElementById("chartView");
+    const scrEl   = document.getElementById("screenerView");
+    const portEl  = document.getElementById("portfolioView");
+    if(chartEl) chartEl.style.display = "none";
+    if(scrEl)   scrEl.style.display   = "block";
+    if(portEl)  portEl.style.display  = "none";
+
+    const badge = document.getElementById("statusBadge");
+    if(badge){
+      badge.style.background = "#e0f2fe";
+      badge.style.color = "#0369a1";
+      badge.textContent = "⏳ Se încarcă bazele de date (S&P 500 + EU 600)...";
     }
+    const countLbl = document.getElementById("scrCountLbl");
+    if(countLbl) countLbl.textContent = "⏳ Descarc bazele de date istorice de pe GitHub...";
+
+    await ensureAllCoreDbsLoaded();
+    if(typeof hydratePreloadedDatabases === "function") hydratePreloadedDatabases();
+    if(typeof runScreener === "function") await runScreener(true);
   }
 
   setTimeout(() => {
