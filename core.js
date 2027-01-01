@@ -284,7 +284,8 @@ function switchView(v){
     }
   }
 
-  if(v === "chart" && (!st.availYrs || !st.availYrs.length)){
+  const urlSym = new URLSearchParams(window.location.search).get("sym");
+  if(v === "chart" && !urlSym && (!st.availYrs || !st.availYrs.length)){
     const scrCyc = document.getElementById("scrCycle")?.value || "all";
     const scrYrs = parseInt(document.getElementById("scrYears")?.value || "99", 10);
     const scrDir = document.querySelector("input[name='scrDir']:checked")?.value || "long";
@@ -425,6 +426,8 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
 
   try{
     const pack = await fetchSymbolSeries(sym);
+    if(st.sym !== sym) return;
+
     const validYrs = Object.keys(pack.byYr).map(Number).filter(y => pack.byYr[y] && pack.byYr[y].length > 0).sort((a, b) => a - b);
     st.exch = (pack.meta.exchange || "Global") + " • " + (pack.meta.currency || "USD");
     st.byYear = pack.byYr;
@@ -457,6 +460,7 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
     badge.textContent = "● DB Online: " + sym + " (" + sliceYrs.length + " ani selectați)";
     if(typeof calc === "function") calc();
   }catch(err){
+    if(st.sym !== sym) return;
     badge.style.background = "#fef3c7";
     badge.style.color = "#92400e";
     badge.textContent = "⚠️ " + err.message;
