@@ -55,7 +55,7 @@ function toggleScreenerScan(){
   }
 }
 
-function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 0)); }
+function yieldFrame(){ return new Promise(resolve => setTimeout(resolve, 16)); }
 
 function deduplicateScreenerResults(){
   if(!Array.isArray(st.scrResults)) return;
@@ -80,29 +80,32 @@ function saveLastScreenerResults(sig){
 }
 
 async function ensureRequiredDatabasesForMarket(mkt, minMc){
-  const tasks = [];
   if(typeof window.ensureMegaDbLoaded === "function"){
-    tasks.push(window.ensureMegaDbLoaded());
+    await window.ensureMegaDbLoaded();
+    await yieldFrame();
   }
   const needSmallCaps = !minMc || minMc < 100;
   if(needSmallCaps && mkt !== "cached"){
     if(mkt !== "eu600" && typeof window.ensureSp500DbLoaded === "function"){
-      tasks.push(window.ensureSp500DbLoaded());
+      await window.ensureSp500DbLoaded();
+      await yieldFrame();
     }
     if((mkt === "eu600" || mkt === "sp_eu" || mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureEuDbLoaded === "function"){
-      tasks.push(window.ensureEuDbLoaded());
+      await window.ensureEuDbLoaded();
+      await yieldFrame();
     }
   }
   if((mkt === "ftse_all" || mkt === "ftse_intl") && typeof window.ensureIntlDbLoaded === "function"){
-    tasks.push(window.ensureIntlDbLoaded());
+    await window.ensureIntlDbLoaded();
+    await yieldFrame();
   }
-  if(tasks.length > 0) await Promise.all(tasks);
 }
 
 async function runScreener(forceRescan){
-  if(st.scrScanning){
+  if(st.scrScanning && !forceRescan) return;
+  if(st.scrScanning && forceRescan){
     st.scrStopFlag = true;
-    st.scrScanning = false;
+    await yieldFrame();
   }
 
   const sdEl = document.getElementById("scrStartDate");
@@ -135,9 +138,6 @@ async function runScreener(forceRescan){
     }catch(e){}
   }
 
-  await ensureRequiredDatabasesForMarket(mkt, minMc);
-
-  hydrateSymbolOnDemand("EUR/USD");
   st.scrScanning = true;
   st.scrStopFlag = false;
   st.scrPage = 1;
@@ -148,22 +148,29 @@ async function runScreener(forceRescan){
   const badge = document.getElementById("statusBadge");
   const countLbl = document.getElementById("scrCountLbl");
 
+  if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
+  if(progBar) progBar.style.display = "block";
+  if(progFill) progFill.style.width = "5%";
+  if(countLbl) countLbl.textContent = "⏳ Încarc bazele de date...";
+  await yieldFrame();
+
+  await ensureRequiredDatabasesForMarket(mkt, minMc);
+  if(st.scrStopFlag){ st.scrScanning = false; return; }
+
+  hydrateSymbolOnDemand("EUR/USD");
+
   const parts = sdVal.split("-").map(Number);
   const baseSDoy = dateToDoy(parts[0]||2026, parts[1]||12, parts[2]||30);
   const [minD, maxD] = daysVal.split("-").map(Number);
 
   const universe = getScreenerUniverse();
   const totalUniv = universe.length;
-
-  if(btn){ btn.textContent = "⏹ Stop Scan"; btn.style.background = "#e0483e"; }
-  if(progBar) progBar.style.display = "block";
-  if(progFill) progFill.style.width = "10%";
   if(countLbl) countLbl.textContent = "⏳ Scanez " + totalUniv + " companii...";
   await yieldFrame();
 
   st.scrResults = [];
   const seenSyms = new Set();
-  const CHUNK_SIZE = 500;
+  const CHUNK_SIZE = 80;
 
   for(let start = 0; start < totalUniv; start += CHUNK_SIZE){
     if(st.scrStopFlag) break;
