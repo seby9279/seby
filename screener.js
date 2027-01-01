@@ -1,5 +1,5 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION (REAL MAX DROP + STRICT FILTERS + IDB CACHE)
+   SCREENER ENGINE & EVALUATION (FRESH IDB V2 + REAL MAX DROP + STRICT FILTERS)
 ============================================================================ */
 window._scrHydratedFlags = { sp: false, eu: false, intl: false };
 window._scrOnDemandIndex = null;
@@ -8,7 +8,7 @@ window._spDbLoadPromise = null;
 function openPreloadedIdb(){
   return new Promise((resolve) => {
     try{
-      const req = indexedDB.open("seasonax_preloaded_dbs_v1", 1);
+      const req = indexedDB.open("seasonax_preloaded_dbs_v2", 1);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if(!db.objectStoreNames.contains("dbs")){
@@ -71,7 +71,7 @@ async function ensureSp500DbLoaded(){
       window.SP500_PRELOADED_DB = cached.data;
       return;
     }
-    await loadScriptTagOnce("sp500_db.js?d=" + today);
+    await loadScriptTagOnce("sp500_db.js?v=2&d=" + today);
     if(typeof SP500_PRELOADED_DB !== "undefined" && Object.keys(SP500_PRELOADED_DB).length > 100){
       writeDbToIdb("sp500", SP500_PRELOADED_DB);
     }
@@ -92,11 +92,7 @@ async function ensureEu600DbFast(){
       window.EU600_PRELOADED_DB = cached.data;
       return;
     }
-    if(typeof window.ensureEuDbLoaded === "function"){
-      await window.ensureEuDbLoaded();
-    } else {
-      await loadScriptTagOnce("eu600_db.js?d=" + today);
-    }
+    await loadScriptTagOnce("eu600_db.js?v=2&d=" + today);
     if(typeof EU600_PRELOADED_DB !== "undefined" && Object.keys(EU600_PRELOADED_DB).length > 100){
       writeDbToIdb("eu600", EU600_PRELOADED_DB);
     }
@@ -117,11 +113,7 @@ async function ensureIntlDbFast(){
       window.INTL_PRELOADED_DB = cached.data;
       return;
     }
-    if(typeof window.ensureIntlDbLoaded === "function"){
-      await window.ensureIntlDbLoaded();
-    } else {
-      await loadScriptTagOnce("intl_db.js?d=" + today);
-    }
+    await loadScriptTagOnce("intl_db.js?v=2&d=" + today);
     if(typeof INTL_PRELOADED_DB !== "undefined" && Object.keys(INTL_PRELOADED_DB).length > 100){
       writeDbToIdb("intl", INTL_PRELOADED_DB);
     }
