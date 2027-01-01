@@ -296,5 +296,7 @@ jobs:
           git config --local user.name "github-actions[bot]"
           git add mega_db.js sp500_db.js eu600_db.js eu600_db2.js intl_db.js intl_db2.js db/
           git diff --staged --quiet || git commit -m "Auto-update Sub-20MB split databases"
-          git pull --rebase -X ours origin main
-          git push origin main
+          for i in 1 2 3 4 5; do
+            git pull --rebase -X ours origin main && git push origin main && break
+            sleep 3
+          done
