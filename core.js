@@ -28,6 +28,28 @@ const YAHOO_ALIAS_MAP = {
   "LINK/USD": "LINK-USD"
 };
 
+const POPULAR_DB_PROXY_MAP = {
+  "^GSPC": "SPY",
+  "^DJI": "DIA",
+  "^IXIC": "QQQ",
+  "^GDAXI": "EXS1.DE",
+  "^STOXX50E": "FEZ",
+  "^FCHI": "CAC.PA",
+  "^N225": "EWJ",
+  "^VIX": "VXX",
+  "DX-Y.NYB": "UUP",
+  "XAU/USD": "GLD",
+  "XAG/USD": "SLV",
+  "PL=F": "PPLT",
+  "HG=F": "CPER",
+  "CL=F": "USO",
+  "PA=F": "PALL",
+  "NG=F": "UNG",
+  "ZC=F": "CORN",
+  "ZS=F": "SOYB",
+  "ZW=F": "WEAT"
+};
+
 function toYahooTicker(sym){
   if(YAHOO_ALIAS_MAP[sym]) return YAHOO_ALIAS_MAP[sym];
   if(sym.endsWith("/USD")) return sym.replace("/USD", "-USD");
@@ -321,7 +343,7 @@ function parseYahooJson(rawTxt){
   return {byYr, meta:{exchange:"Global", currency:"USD"}, ts:Date.now()};
 }
 
-async function fetchWithTimeout(url, ms=5500){
+async function fetchWithTimeout(url, ms=6500){
   const ctrl = new AbortController();
   const id = setTimeout(()=>ctrl.abort(), ms);
   try{
@@ -337,17 +359,22 @@ async function fetchWithTimeout(url, ms=5500){
 
 async function fetchFromFreeWeb(sym){
   const ySym = toYahooTicker(sym);
-  const p1 = Math.floor(new Date("1970-01-01T00:00:00Z").getTime() / 1000);
+  const p1 = Math.floor(new Date("1985-01-01T00:00:00Z").getTime() / 1000);
   const p2 = Math.floor(Date.now() / 1000);
-  const host = ["query1", "finance", "yahoo", "com"].join(".");
-  const yahooUrl = "https://" + host + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
-  const pCors = "https://" + ["corsproxy", "io"].join(".") + "/?";
+  const host1 = ["query1", "finance", "yahoo", "com"].join(".");
+  const host2 = ["query2", "finance", "yahoo", "com"].join(".");
+  const yahooUrl1 = "https://" + host1 + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
+  const yahooUrl2 = "https://" + host2 + "/v8/finance/chart/" + encodeURIComponent(ySym) + "?period1=" + p1 + "&period2=" + p2 + "&interval=1d";
+
   const pAll  = "https://" + ["api", "allorigins", "win"].join(".") + "/raw?url=";
+  const pCode = "https://" + ["api", "codetabs", "com"].join(".") + "/v1/proxy?quest=";
+  const pCors = "https://" + ["corsproxy", "io"].join(".") + "/?";
 
   try{
     return await Promise.any([
-      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
-      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl), 5500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
+      fetchWithTimeout(pAll  + encodeURIComponent(yahooUrl1), 6500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
+      fetchWithTimeout(pCode + encodeURIComponent(yahooUrl2), 6500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; }),
+      fetchWithTimeout(pCors + encodeURIComponent(yahooUrl1), 6500).then(t=>{ const p=parseYahooJson(t); if(!p) throw 0; return p; })
     ]);
   }catch(e){
     return null;
@@ -372,15 +399,25 @@ async function fetchSymbolSeries(sym, forceRefresh=false){
   if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
 
   const pack = await fetchFromFreeWeb(sym);
-  if(!pack){
-    if(hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
-    throw new Error("Simbolul " + sym + " nu a putut fi încărcat.");
+  if(pack){
+    st.cache[sym] = pack;
+    await saveSymbolToDB(sym, pack);
+    await writeLinkedDBFile();
+    return pack;
   }
 
-  st.cache[sym] = pack;
-  await saveSymbolToDB(sym, pack);
-  await writeLinkedDBFile();
-  return pack;
+  const proxySym = POPULAR_DB_PROXY_MAP[sym];
+  if(proxySym){
+    if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(proxySym);
+    if(hasAnyCache(proxySym)){
+      const proxyPack = normalizeCacheEntryToByYr(st.cache[proxySym]);
+      st.cache[sym] = proxyPack;
+      return proxyPack;
+    }
+  }
+
+  if(hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
+  throw new Error("Simbolul " + sym + " nu a putut fi încărcat (pornește DB Update din Actions).");
 }
 
 async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, customCycle){
