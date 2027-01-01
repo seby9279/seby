@@ -1,27 +1,27 @@
-const CACHE_NAME = "seasonax-pwa-v121";
+const CACHE_NAME = "seasonax-pwa-v123";
 
 const APP_SHELL_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./icon-512.png",
-  "./sp500_a.js?v=121",
-  "./sp500_b.js?v=121",
-  "./eu600.js?v=121",
-  "./ftse_intl.js?v=121",
-  "./ui_chart.js?v=121",
-  "./ui_screener.js?v=121",
-  "./core.js?v=121",
-  "./chart_calc.js?v=121",
-  "./chart_svg.js?v=121",
-  "./chart_ui.js?v=121",
-  "./screener_db.js?v=121",
-  "./screener_math.js?v=121",
-  "./screener.js?v=121",
-  "./screener_tbl.js?v=121",
-  "./screener_io.js?v=121",
-  "./portfolio.js?v=121",
-  "./app.js?v=121"
+  "./sp500_a.js?v=123",
+  "./sp500_b.js?v=123",
+  "./eu600.js?v=123",
+  "./ftse_intl.js?v=123",
+  "./ui_chart.js?v=123",
+  "./ui_screener.js?v=123",
+  "./core.js?v=123",
+  "./chart_calc.js?v=123",
+  "./chart_svg.js?v=123",
+  "./chart_ui.js?v=123",
+  "./screener_db.js?v=123",
+  "./screener_math.js?v=123",
+  "./screener.js?v=123",
+  "./screener_tbl.js?v=123",
+  "./screener_io.js?v=123",
+  "./portfolio.js?v=123",
+  "./app.js?v=123"
 ];
 
 self.addEventListener("install", event => {
@@ -48,10 +48,12 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   if(url.origin !== self.location.origin) return;
 
+  // Lasa browserul sa descarce nativ fisierele mari *_db*.js fara a le clona in SW
+  if(url.pathname.includes("_db")) return;
+
   const isDynamicData =
     url.pathname.endsWith("profiles.js") ||
     url.pathname.endsWith("portfolio_data.js") ||
-    url.pathname.includes("_db") ||
     url.pathname.includes("/db/");
 
   if(isDynamicData){
