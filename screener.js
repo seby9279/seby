@@ -636,6 +636,14 @@ function stopScreener(){
   st.scrStopFlag = true;
 }
 
+function toggleScreenerScan(){
+  if(st.scrRunning){
+    stopScreener();
+  } else {
+    runScreener(false);
+  }
+}
+
 async function runScreener(isAuto = false){
   if(st.scrRunning){
     st.scrStopFlag = true;
@@ -646,11 +654,16 @@ async function runScreener(isAuto = false){
   st.scrStopFlag = false;
   st.scrPage = 1;
 
+  const btnScan = document.getElementById("btnScrScan");
   const btnRun = document.getElementById("btnRunScr");
   const btnStop = document.getElementById("btnStopScr");
   const countLbl = document.getElementById("scrCountLbl");
   const badge = document.getElementById("statusBadge");
 
+  if(btnScan){
+    btnScan.textContent = "⏹ Stop Scan";
+    btnScan.style.background = "#dc2626";
+  }
   if(btnRun) btnRun.style.display = "none";
   if(btnStop) btnStop.style.display = "inline-flex";
 
@@ -727,6 +740,10 @@ async function runScreener(isAuto = false){
   st.scrResults = results.slice(0, cfg.maxResults);
   st.scrRunning = false;
 
+  if(btnScan){
+    btnScan.textContent = "Scan Market";
+    btnScan.style.background = "#0284c7";
+  }
   if(btnRun) btnRun.style.display = "inline-flex";
   if(btnStop) btnStop.style.display = "none";
 
