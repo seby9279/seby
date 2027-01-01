@@ -4,6 +4,15 @@
 let _dbHydratedFlags = { sp: false, eu: false, intl: false };
 let _dbOnDemandIndex = null;
 
+function formatDoyLabel(doy){
+  if(typeof fromDoy === "function"){
+    const { m, d } = fromDoy(doy);
+    const mn = (typeof MONTHS !== "undefined" && MONTHS[m]) ? MONTHS[m] : String(m + 1).padStart(2, "0");
+    return `${String(d).padStart(2, "0")} ${mn}`;
+  }
+  return String(doy);
+}
+
 function hydratePreloadedDatabases(){
   const now = Date.now();
   const sources = [
@@ -491,8 +500,6 @@ function evaluateSymbol(item, byYear, cfg){
   const allYrs = Object.keys(byYear).map(Number).filter(n => !isNaN(n)).sort((a,b) => a - b);
   if(allYrs.length < 3) return null;
 
-  const latestYr = allYrs[allYrs.length - 1];
-  const latestPts = byYear[latestYr] || [];
   if(cfg.histFilter === "complete" && allYrs.length < Math.min(10, cfg.examYears === 99 ? 10 : cfg.examYears)){
     return null;
   }
@@ -541,8 +548,8 @@ function evaluateSymbol(item, byYear, cfg){
           startDoy: sDoy,
           endDoy: eDoy,
           durDays: dur,
-          startStr: doyToStr(sDoy),
-          endStr: doyToStr(eDoy),
+          startStr: formatDoyLabel(sDoy),
+          endStr: formatDoyLabel(eDoy),
           avgRet: m.avgRet,
           annRet: m.annRet,
           winRate: m.winRate,
@@ -595,7 +602,8 @@ function getScreenerConfigFromUI(){
   const minCycles = parseInt(document.getElementById("scrMinCycles")?.value || "2", 10);
 
   const parts = dateStr.split("-").map(Number);
-  const baseStartDoy = (parts.length === 3) ? mdToDoy(parts[1] - 1, parts[2]) : mdToDoy(new Date().getMonth(), new Date().getDate());
+  const calcDoy = (typeof toDoy === "function") ? toDoy : ((m, d) => [0,31,59,90,120,151,181,212,243,273,304,334][m] + (d - 1));
+  const baseStartDoy = (parts.length === 3) ? calcDoy(parts[1] - 1, parts[2]) : calcDoy(new Date().getMonth(), new Date().getDate());
 
   const [minDur, maxDur] = timeRange.split("-").map(Number);
 
