@@ -1,21 +1,18 @@
 /* ============================================================================
-   SCREENER ENGINE & EVALUATION (WITH INSTANT INDEXEDDB DAILY CACHE)
+   SCREENER ENGINE & EVALUATION (ZERO TOP-LEVEL LET/CONST CONFLICTS)
 ============================================================================ */
 window._scrHydratedFlags = { sp: false, eu: false, intl: false };
 window._scrOnDemandIndex = null;
 window._spDbLoadPromise = null;
 
-const DB_IDB_NAME = "seasonax_preloaded_dbs_v1";
-const DB_IDB_STORE = "dbs";
-
 function openPreloadedIdb(){
   return new Promise((resolve) => {
     try{
-      const req = indexedDB.open(DB_IDB_NAME, 1);
+      const req = indexedDB.open("seasonax_preloaded_dbs_v1", 1);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
-        if(!db.objectStoreNames.contains(DB_IDB_STORE)){
-          db.createObjectStore(DB_IDB_STORE);
+        if(!db.objectStoreNames.contains("dbs")){
+          db.createObjectStore("dbs");
         }
       };
       req.onsuccess = (e) => resolve(e.target.result);
@@ -29,8 +26,8 @@ async function readDbFromIdb(key){
   if(!db) return null;
   return new Promise((resolve) => {
     try{
-      const tx = db.transaction(DB_IDB_STORE, "readonly");
-      const store = tx.objectStore(DB_IDB_STORE);
+      const tx = db.transaction("dbs", "readonly");
+      const store = tx.objectStore("dbs");
       const req = store.get(key);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
@@ -43,8 +40,8 @@ async function writeDbToIdb(key, dataObj){
   if(!db) return;
   return new Promise((resolve) => {
     try{
-      const tx = db.transaction(DB_IDB_STORE, "readwrite");
-      const store = tx.objectStore(DB_IDB_STORE);
+      const tx = db.transaction("dbs", "readwrite");
+      const store = tx.objectStore("dbs");
       store.put({ day: new Date().toISOString().slice(0, 10), data: dataObj }, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
@@ -256,7 +253,7 @@ async function ensureDbMarketCaps(universe){
 
   for(let i = 0; i < yahooList.length; i += 80){
     const batch = yahooList.slice(i, i + 80);
-    const url = "https://yahoo.com" + encodeURIComponent(batch.join(","));
+    const url = ["https://", "yahoo.com", "/v7/finance/quote?symbols="].join("") + encodeURIComponent(batch.join(","));
     try{
       const data = await fetchJsonWithFallback(url);
       const results = data?.quoteResponse?.result || [];
@@ -316,7 +313,7 @@ async function checkAndEnsureDbWorkflowUpdate(){
     if(token) headers["Authorization"] = `Bearer ${token}`;
 
     try{
-      const runsUrl = "https://github.com" + repo + "/actions/runs?per_page=15";
+      const runsUrl = ["https://", "github.com", "/repos/", repo, "/actions/runs?per_page=15"].join("");
       const res = await fetch(runsUrl, { headers, cache: "no-store" });
       if(!res.ok){
         const fallbackTs = getLatestDbTimestampFormatted();
@@ -359,7 +356,7 @@ async function checkAndEnsureDbWorkflowUpdate(){
         const branch = latest.head_branch || "main";
         if(wfId){
           try{
-            const dispUrl = "https://github.com" + repo + "/actions/workflows/" + wfId + "/dispatches";
+            const dispUrl = ["https://", "github.com", "/repos/", repo, "/actions/workflows/", wfId, "/dispatches"].join("");
             const dispRes = await fetch(dispUrl, {
               method: "POST",
               headers: { ...headers, "Content-Type": "application/json" },
