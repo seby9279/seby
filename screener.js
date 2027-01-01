@@ -3,6 +3,21 @@
 ============================================================================ */
 let _dbHydratedFlags = { sp: false, eu: false, intl: false };
 let _dbOnDemandIndex = null;
+let _spDbLoadPromise = null;
+
+function ensureSp500DbLoaded(){
+  if(typeof SP500_PRELOADED_DB !== "undefined") return Promise.resolve();
+  if(_spDbLoadPromise) return _spDbLoadPromise;
+  _spDbLoadPromise = new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = "sp500_db.js?v=112";
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
+  return _spDbLoadPromise;
+}
 
 function formatDoyLabel(doy){
   if(typeof fromDoy === "function"){
@@ -127,7 +142,7 @@ async function ensureDbMarketCaps(universe){
 
   for(let i = 0; i < yahooList.length; i += 80){
     const batch = yahooList.slice(i, i + 80);
-    const url = `https://yahoo.com{encodeURIComponent(batch.join(","))}`;
+    const url = "https://yahoo.com" + encodeURIComponent(batch.join(","));
     try{
       const data = await fetchJsonWithFallback(url);
       const results = data?.quoteResponse?.result || [];
@@ -187,7 +202,7 @@ async function checkAndEnsureDbWorkflowUpdate(){
     if(token) headers["Authorization"] = `Bearer ${token}`;
 
     try{
-      const runsUrl = `https://github.com{repo}/actions/runs?per_page=15`;
+      const runsUrl = "https://github.com" + repo + "/actions/runs?per_page=15";
       const res = await fetch(runsUrl, { headers, cache: "no-store" });
       if(!res.ok){
         const fallbackTs = getLatestDbTimestampFormatted();
@@ -230,7 +245,8 @@ async function checkAndEnsureDbWorkflowUpdate(){
         const branch = latest.head_branch || "main";
         if(wfId){
           try{
-            const dispRes = await fetch(`https://github.com{repo}/actions/workflows/${wfId}/dispatches`, {
+            const dispUrl = "https://github.com" + repo + "/actions/workflows/" + wfId + "/dispatches";
+            const dispRes = await fetch(dispUrl, {
               method: "POST",
               headers: { ...headers, "Content-Type": "application/json" },
               body: JSON.stringify({ ref: branch })
@@ -325,7 +341,7 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
   const winLen = crossesYear ? (365 - startDoy + endDoy) : (endDoy - startDoy);
   if(winLen < 3 || winLen > 320) return null;
 
-  const stepDays = Math.max(1, Math.round(winLen / 20));
+  const stepDays = Math.max(1, Math.round(winLen / 16));
   const numSteps = Math.max(2, Math.floor(winLen / stepDays));
 
   const yearlyPaths = [];
@@ -457,18 +473,25 @@ function computeHistoricalAlphaWindowMetrics(byYear, startDoy, endDoy, examYears
 
   let hitCycles = 0;
   let totalCycles = 0;
-  const cycBlock = Math.max(2, Math.floor(N / 4));
-  if(cycBlock >= 2){
-    for(let start = 0; start + cycBlock <= N; start += cycBlock){
-      totalCycles++;
-      let subSum = 0;
-      for(let k = start; k < start + cycBlock; k++) subSum += winRets[k];
-      if(subSum > 0) hitCycles++;
+  if(cycleMode && cycleMode !== "all"){
+    totalCycles = N;
+    hitCycles = sxWins;
+  } else {
+    const numBlocks = Math.min(6, Math.floor(N / 2));
+    if(numBlocks >= 2){
+      const blockSize = Math.floor(N / numBlocks);
+      for(let b = 0; b < numBlocks; b++){
+        totalCycles++;
+        let subSum = 0;
+        const bStart = b * blockSize;
+        const bEnd = (b === numBlocks - 1) ? N : (bStart + blockSize);
+        for(let k = bStart; k < bEnd; k++) subSum += winRets[k];
+        if(subSum > 0) hitCycles++;
+      }
+    } else {
+      totalCycles = N;
+      hitCycles = sxWins;
     }
-  }
-  if(totalCycles === 0){
-    totalCycles = 1;
-    hitCycles = avgRet > 0 ? 1 : 0;
   }
 
   const recentSlice = winRets.slice(-Math.min(5, N));
@@ -535,7 +558,7 @@ function evaluateSymbol(item, byYear, cfg){
       if(worstDrop > cfg.maxDrop) continue;
 
       if(m.realOddsPct < cfg.minRealOdds) continue;
-      if(m.hitCycles < cfg.minCycles) continue;
+      if(m.hitCycles < Math.min(cfg.minCycles, m.totalCycles)) continue;
 
       const score = (combTarget * 1.4) + (m.winRate * 0.25) + (m.realOddsPct * 0.25) - (worstDrop * 0.8);
       if(score > bestScore){
@@ -593,7 +616,8 @@ function getScreenerConfigFromUI(){
   const maxDrop = parseFloat(document.getElementById("scrMaxDrop")?.value || "7");
   const maxResultsRaw = document.getElementById("scrMaxResults")?.value || "all";
   const maxResults = maxResultsRaw === "all" ? 9999 : parseInt(maxResultsRaw, 10);
-  const minMcap = parseFloat(document.getElementById("scrMinMcap")?.value || "50");
+  const minMcapRaw = document.getElementById("scrMinMcap")?.value || "0";
+  const minMcap = minMcapRaw === "all" ? 0 : parseFloat(minMcapRaw);
   const maxTargetDiv = parseFloat(document.getElementById("scrMaxTargetDiv")?.value || "15");
   const dataSource = document.getElementById("scrDataSource")?.value || "db";
   const recencyMode = document.getElementById("scrRecency")?.value || "auto";
@@ -622,7 +646,7 @@ function getScreenerConfigFromUI(){
     minTarget: isNaN(minTarget) ? 1 : minTarget,
     maxDrop: isNaN(maxDrop) ? 7 : maxDrop,
     maxResults,
-    minMcap: isNaN(minMcap) ? 50 : minMcap,
+    minMcap: isNaN(minMcap) ? 0 : minMcap,
     maxTargetDiv: isNaN(maxTargetDiv) ? 15 : maxTargetDiv,
     dataSource,
     recencyMode,
@@ -669,15 +693,16 @@ async function runScreener(isAuto = false){
 
   if(typeof saveScreenerStickyFilters === "function") saveScreenerStickyFilters();
 
-  if(typeof window.ensureEuDbLoaded === "function" || typeof window.ensureIntlDbLoaded === "function"){
-    const loadTasks = [];
-    if(typeof window.ensureEuDbLoaded === "function") loadTasks.push(window.ensureEuDbLoaded());
-    if(typeof window.ensureIntlDbLoaded === "function") loadTasks.push(window.ensureIntlDbLoaded());
-    if(loadTasks.length > 0) await Promise.all(loadTasks);
+  const cfg = getScreenerConfigFromUI();
+
+  const loadTasks = [ensureSp500DbLoaded()];
+  if(typeof window.ensureEuDbLoaded === "function") loadTasks.push(window.ensureEuDbLoaded());
+  if((cfg.market === "intl" || cfg.market === "all_intl") && typeof window.ensureIntlDbLoaded === "function"){
+    loadTasks.push(window.ensureIntlDbLoaded());
   }
+  await Promise.all(loadTasks);
   hydratePreloadedDatabases();
 
-  const cfg = getScreenerConfigFromUI();
   let universe = getScreenerUniverse(cfg.market);
 
   if(cfg.minMcap > 0){
@@ -692,7 +717,7 @@ async function runScreener(isAuto = false){
 
   const results = [];
   let scannedCount = 0;
-  const CHUNK_SIZE = 40;
+  const CHUNK_SIZE = 50;
 
   const yieldFrame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
