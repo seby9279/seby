@@ -23,12 +23,34 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Fetch S&P 500, STOXX Europe 600 & FTSE All-World historical data
+      - name: Fetch S&P 500, STOXX Europe 600, FTSE All-World & Popular Instruments
         run: |
           python - << 'EOF'
           import re, json, time, math
           import yfinance as yf
           import pandas as pd
+
+          POPULAR_INSTRUMENTS = [
+              "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CHF",
+              "USD/CAD", "NZD/USD", "EUR/AUD", "GBP/JPY", "EUR/GBP",
+              "XAU/USD", "XAG/USD", "PL=F", "HG=F", "CL=F",
+              "PA=F", "NG=F", "ZC=F", "ZS=F", "ZW=F",
+              "BTC/USD", "ETH/USD", "XRP/USD", "BNB/USD", "SOL/USD",
+              "DOGE/USD", "ADA/USD", "TRX/USD", "AVAX/USD", "LINK/USD",
+              "^GSPC", "^DJI", "^IXIC", "^GDAXI", "^STOXX50E",
+              "^FCHI", "^N225", "^VIX", "DX-Y.NYB"
+          ]
+
+          YAHOO_MAP = {
+              "EUR/USD": "EURUSD=X", "GBP/USD": "GBPUSD=X", "USD/JPY": "USDJPY=X",
+              "AUD/USD": "AUDUSD=X", "USD/CHF": "USDCHF=X", "USD/CAD": "USDCAD=X",
+              "NZD/USD": "NZDUSD=X", "EUR/AUD": "EURAUD=X", "GBP/JPY": "GBPJPY=X",
+              "EUR/GBP": "EURGBP=X", "XAU/USD": "GC=F", "XAG/USD": "SI=F",
+              "BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD", "XRP/USD": "XRP-USD",
+              "BNB/USD": "BNB-USD", "SOL/USD": "SOL-USD", "DOGE/USD": "DOGE-USD",
+              "ADA/USD": "ADA-USD", "TRX/USD": "TRX-USD", "AVAX/USD": "AVAX-USD",
+              "LINK/USD": "LINK-USD"
+          }
 
           def extract_symbols_from_js(filenames):
               syms = []
@@ -71,33 +93,40 @@ jobs:
               return m_days[m] + (d - 1)
 
           def to_yahoo_ticker(sym):
-              if sym == "EUR/USD":
-                  return "EURUSD=X"
-              if sym == "BTC/USD":
-                  return "BTC-USD"
-              if "." not in sym and "/" not in sym:
+              if sym in YAHOO_MAP:
+                  return YAHOO_MAP[sym]
+              if sym.endswith("/USD"):
+                  return sym.replace("/USD", "-USD")
+              if "/" in sym:
+                  return sym.replace("/", "") + "=X"
+              if "." not in sym and "/" not in sym and not sym.startswith("^"):
                   return sym.replace(".", "-")
               return sym
 
-          def build_db_file(symbols, out_filename, var_name, include_fx=False):
-              if include_fx and "EUR/USD" not in symbols:
-                  symbols = ["EUR/USD"] + symbols
+          def build_db_file(symbols, out_filename, var_name, extra_syms=None):
+              seen = set(symbols)
+              merged = list(symbols)
+              if extra_syms:
+                  for s in extra_syms:
+                      if s not in seen:
+                          seen.add(s)
+                          merged.insert(0, s)
 
               old_mc = load_existing_mc(out_filename)
               db = {}
               now_ms = int(time.time() * 1000)
               chunk_size = 60
 
-              for i in range(0, len(symbols), chunk_size):
-                  chunk = symbols[i:i+chunk_size]
+              for i in range(0, len(merged), chunk_size):
+                  chunk = merged[i:i+chunk_size]
                   yf_map = {to_yahoo_ticker(s): s for s in chunk}
                   yf_tickers = list(yf_map.keys())
-                  print(f"[{out_filename}] Downloading {i+1}..{min(i+chunk_size, len(symbols))} / {len(symbols)}")
+                  print(f"[{out_filename}] Downloading {i+1}..{min(i+chunk_size, len(merged))} / {len(merged)}")
 
                   try:
                       df = yf.download(
                           tickers=" ".join(yf_tickers),
-                          period="max",
+                          period="40y",
                           interval="1d",
                           group_by="ticker",
                           auto_adjust=False,
@@ -146,7 +175,7 @@ jobs:
 
                   time.sleep(0.5)
 
-              missing_mc = [s for s in db.keys() if s not in ("EUR/USD", "BTC/USD") and db[s]["mc"] <= 0]
+              missing_mc = [s for s in db.keys() if "/" not in s and not s.startswith("^") and not s.endswith("=F") and db[s]["mc"] <= 0]
               print(f"Fetching missing Market Caps for {len(missing_mc)} symbols in {out_filename}...")
               for orig_sym in missing_mc[:250]:
                   try:
@@ -167,9 +196,9 @@ jobs:
           eu_syms = extract_symbols_from_js(["eu600.js"])
           intl_syms = extract_symbols_from_js(["ftse_intl.js"])
 
-          build_db_file(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", include_fx=True)
-          build_db_file(eu_syms, "eu600_db.js", "EU600_PRELOADED_DB", include_fx=False)
-          build_db_file(intl_syms, "intl_db.js", "INTL_PRELOADED_DB", include_fx=False)
+          build_db_file(sp_syms, "sp500_db.js", "SP500_PRELOADED_DB", extra_syms=POPULAR_INSTRUMENTS)
+          build_db_file(eu_syms, "eu600_db.js", "EU600_PRELOADED_DB", extra_syms=None)
+          build_db_file(intl_syms, "intl_db.js", "INTL_PRELOADED_DB", extra_syms=POPULAR_INSTRUMENTS)
           EOF
 
       - name: Commit and push updated databases
@@ -178,5 +207,5 @@ jobs:
           git config --local user.name "github-actions[bot]"
           git pull --rebase origin main || true
           git add sp500_db.js eu600_db.js intl_db.js
-          git diff --staged --quiet || git commit -m "Auto-update daily historical market databases"
+          git diff --staged --quiet || git commit -m "Auto-update daily historical market databases + Popular Instruments"
           git push
