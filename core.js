@@ -50,8 +50,6 @@ const POPULAR_DB_PROXY_MAP = {
   "ZW=F": "WEAT"
 };
 
-const DEEP_HISTORY_SYMS = new Set(["^GSPC", "XAU/USD"]);
-
 function toYahooTicker(sym){
   if(YAHOO_ALIAS_MAP[sym]) return YAHOO_ALIAS_MAP[sym];
   if(sym.endsWith("/USD")) return sym.replace("/USD", "-USD");
@@ -389,7 +387,7 @@ function ensureDeepHistoryDbLoaded(){
   if(window._deepDbPromise) return window._deepDbPromise;
   window._deepDbPromise = new Promise(resolve => {
     const s = document.createElement("script");
-    s.src = "deep_history_db.js?t=" + Date.now();
+    s.src = "deep_history_db.js?d=" + new Date().toISOString().slice(0, 10);
     s.onload = () => resolve(true);
     s.onerror = () => resolve(false);
     document.body.appendChild(s);
@@ -399,7 +397,7 @@ function ensureDeepHistoryDbLoaded(){
 
 function tryHydrateDirectFromGlobals(sym){
   const dbs = [
-    (typeof DEEP_HISTORY_DB !== "undefined" && DEEP_HISTORY_SYMS.has(sym)) ? DEEP_HISTORY_DB : null,
+    (typeof DEEP_HISTORY_DB !== "undefined" && sym === "^GSPC") ? DEEP_HISTORY_DB : null,
     (typeof SP500_PRELOADED_DB !== "undefined") ? SP500_PRELOADED_DB : null,
     (typeof EU600_PRELOADED_DB !== "undefined") ? EU600_PRELOADED_DB : null,
     (typeof INTL_PRELOADED_DB  !== "undefined") ? INTL_PRELOADED_DB  : null
@@ -414,11 +412,11 @@ function tryHydrateDirectFromGlobals(sym){
 }
 
 async function fetchSymbolSeries(sym, forceRefresh=false){
-  if(DEEP_HISTORY_SYMS.has(sym)){
+  if(sym === "^GSPC"){
     await ensureDeepHistoryDbLoaded();
-    if(typeof DEEP_HISTORY_DB !== "undefined" && DEEP_HISTORY_DB[sym] && DEEP_HISTORY_DB[sym].y){
-      st.cache[sym] = slimToPack(DEEP_HISTORY_DB[sym]);
-      return normalizeCacheEntryToByYr(st.cache[sym]);
+    if(typeof DEEP_HISTORY_DB !== "undefined" && DEEP_HISTORY_DB["^GSPC"] && DEEP_HISTORY_DB["^GSPC"].y){
+      st.cache["^GSPC"] = slimToPack(DEEP_HISTORY_DB["^GSPC"]);
+      return normalizeCacheEntryToByYr(st.cache["^GSPC"]);
     }
   }
 
@@ -486,8 +484,7 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
   if(customDir !== undefined){ st.dir = customDir; updB(); }
 
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
-  const defaultYrsForSym = DEEP_HISTORY_SYMS.has(sym) ? 99 : parseInt(document.getElementById("scrYears")?.value || "99", 10);
-  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : defaultYrsForSym;
+  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (sym === "^GSPC" ? 99 : parseInt(document.getElementById("scrYears")?.value || "99", 10));
 
   st.chartExamYears = activeYrsCnt;
   const examSel = document.getElementById("chartExamYears");
