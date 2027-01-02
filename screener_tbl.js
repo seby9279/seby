@@ -288,41 +288,15 @@ function openBuyFromScreener(sym, sDoy, eDoy){
     return;
   }
 
+  if(typeof addPatternObjectToPortfolio === "function"){
+    addPatternObjectToPortfolio(row);
+    return;
+  }
+
   if(typeof addPositionToPortfolio === "function"){
     addPositionToPortfolio(row);
     return;
   }
-
-  try{
-    const slotKey = "seasonax_portfolio_v1";
-    const port = JSON.parse(localStorage.getItem(slotKey) || "{}") || {};
-    if(!Array.isArray(port.positions)) port.positions = [];
-    const cmt = (typeof getScreenerNoteForSym === "function" ? getScreenerNoteForSym(sym) : "") || row.comment || "";
-    port.positions.push({
-      id: "pos_" + Date.now(),
-      sym: row.sym,
-      name: row.name,
-      sDoy: row.sDoy,
-      eDoy: row.eDoy,
-      startStr: row.sStr,
-      endStr: row.eStr,
-      entryDate: new Date().toISOString().slice(0, 10),
-      entryPriceUsd: row.lastPriceUsd || 0,
-      entryPriceEur: row.lastPriceEur || 0,
-      targetPct: row.combTarget || row.avgRet,
-      targetPriceUsd: row.targetPriceUsd || 0,
-      targetPriceEur: row.targetPriceEur || 0,
-      comment: cmt
-    });
-    localStorage.setItem(slotKey, JSON.stringify(port));
-    if(typeof updatePortfolioTabBadge === "function") updatePortfolioTabBadge();
-    const badge = document.getElementById("statusBadge");
-    if(badge){
-      badge.style.background = "#dcfce7";
-      badge.style.color = "#166534";
-      badge.textContent = "✅ Adăugat " + row.sym + " în Portfolio!";
-    }
-  }catch(e){}
 }
 
 function buildScreenerRowCellsHtml(r, cols, isFavRow){
@@ -416,21 +390,16 @@ function buildDraggableHeaderRowHtml(cols, sortable){
   }).join("")}</tr>`;
 }
 
-function renderScreenerFavorites(){
-  const favTHead = document.getElementById("scrFavTHead");
-  const favTBody = document.getElementById("scrFavTBody");
-  const favLbl   = document.getElementById("scrFavCountLbl");
-  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+function renderFavoritesSectionInto(prefix, favs, cols){
+  const favTHead = document.getElementById(prefix + "FavTHead");
+  const favTBody = document.getElementById(prefix + "FavTBody");
+  const favLbl   = document.getElementById(prefix + "FavCountLbl");
 
   if(favLbl) favLbl.textContent = `⭐ Lista Favorite (${favs.length})`;
-  const cols = getActiveScreenerCols();
-
-  if(favTHead){
-    favTHead.innerHTML = buildDraggableHeaderRowHtml(cols, false);
-  }
+  if(favTHead) favTHead.innerHTML = buildDraggableHeaderRowHtml(cols, false);
   if(favTBody){
     if(favs.length === 0){
-      favTBody.innerHTML = `<tr><td colspan="${cols.length}" style="text-align:center;padding:12px;color:#94a3b8;font-size:12px">Niciun pattern salvat la favorite încă. Apasă ☆ pe orice rând din tabel.</td></tr>`;
+      favTBody.innerHTML = `<tr><td colspan="${cols.length}" style="text-align:center;padding:12px;color:#94a3b8;font-size:12px">Niciun pattern salvat la favorite încă. Apasă ☆ pe orice rând din Screener sau ⭐ +Fav pe grafic.</td></tr>`;
     } else {
       favTBody.innerHTML = favs.map(f => {
         const norm = normalizeScreenerRow(f);
@@ -438,6 +407,43 @@ function renderScreenerFavorites(){
       }).join("");
     }
   }
+}
+
+function ensurePortfolioFavoritesBlock(){
+  const portView = document.getElementById("portfolioView");
+  if(!portView) return;
+  const wrap = portView.querySelector(".pf-wrap") || portView;
+  if(!wrap) return;
+
+  let block = document.getElementById("pfFavSectionBlock");
+  if(!block){
+    block = document.createElement("div");
+    block.id = "pfFavSectionBlock";
+    block.style.marginTop = "14px";
+    block.innerHTML = `
+      <div class="scr-topbar" style="margin-bottom:8px">
+        <div class="scr-count" id="pfFavCountLbl" style="color:#92400e">⭐ Lista Favorite (0)</div>
+        <span style="font-size:11.5px;color:#64748b">Rămân salvate aici până apeși <b>+ Buy</b> (se mută automat în Portfolio cu tot cu comentariu) sau <b>✕ Remove</b></span>
+      </div>
+      <div class="card" style="padding:0;border:1.5px solid #fde68a">
+        <div class="twrap" style="max-height:360px">
+          <table id="pfFavTable">
+            <thead id="pfFavTHead"></thead>
+            <tbody id="pfFavTBody"></tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    wrap.appendChild(block);
+  }
+}
+
+function renderScreenerFavorites(){
+  const favs = (typeof getScreenerFavorites === "function") ? getScreenerFavorites() : [];
+  const cols = getActiveScreenerCols();
+  renderFavoritesSectionInto("scr", favs, cols);
+  ensurePortfolioFavoritesBlock();
+  renderFavoritesSectionInto("pf", favs, cols);
 }
 
 function renderScreenerTable(){
@@ -482,3 +488,20 @@ function renderScreenerTable(){
 function expScreenerCSV(){
   if(typeof exportScreenerCSV === "function") exportScreenerCSV();
 }
+
+(function hookPortfolioFavoritesRefresh(){
+  function installHook(){
+    if(typeof window.renderPortfolioView === "function" && !window._pfFavHooked){
+      window._pfFavHooked = true;
+      const origRenderPortfolio = window.renderPortfolioView;
+      window.renderPortfolioView = function(){
+        const res = origRenderPortfolio.apply(this, arguments);
+        if(typeof renderScreenerFavorites === "function") renderScreenerFavorites();
+        return res;
+      };
+    }
+  }
+  installHook();
+  window.addEventListener("DOMContentLoaded", installHook);
+  window.addEventListener("load", installHook);
+})();
