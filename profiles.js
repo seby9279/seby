@@ -1,6 +1,6 @@
 var SAVED_SCREENER_PROFILES = {
   "__STICKY_FILTERS__": {
-    "updatedAt": 1798870046034,
+    "updatedAt": 1798870052746,
     "market": "sp_eu",
     "years": "99",
     "days": "5-30",
@@ -24,7 +24,6 @@ var SAVED_SCREENER_PROFILES = {
     "colOrder": [
       "sym",
       "name",
-      "avgRet",
       "combTarget",
       "maxDrop",
       "annRet",
@@ -42,6 +41,7 @@ var SAVED_SCREENER_PROFILES = {
       "cycHit",
       "tgtPrice",
       "avgDrop",
+      "avgRet",
       "comment"
     ],
     "favorites": [
