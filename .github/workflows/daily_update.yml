@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: pip install yfinance pandas
 
-      - name: Fetch S&P 500, STOXX Europe 600, FTSE All-World & Popular Instruments
+      - name: Fetch S&P 500, STOXX Europe 600, FTSE All-World, Popular & 150Y Deep History
         run: |
           python - << 'EOF'
           import re, json, time, math
@@ -53,8 +53,7 @@ jobs:
           }
 
           def extract_symbols_from_js(filenames):
-              syms = []
-              seen = set()
+              syms, seen = [], set()
               for fn in filenames:
                   try:
                       with open(fn, "r", encoding="utf-8") as f:
@@ -84,12 +83,10 @@ jobs:
                   pass
               return mc_map
 
-          def date_to_doy(dt):
+          def date_to_doy(yr, mo, dy):
               m_days = [0,31,59,90,120,151,181,212,243,273,304,334]
-              m = dt.month - 1
-              d = dt.day
-              if m == 1 and d == 29:
-                  d = 28
+              m = mo - 1
+              d = 28 if (m == 1 and dy == 29) else dy
               return m_days[m] + (d - 1)
 
           def to_yahoo_ticker(sym):
@@ -102,6 +99,71 @@ jobs:
               if "." not in sym and "/" not in sym and not sym.startswith("^"):
                   return sym.replace(".", "-")
               return sym
+
+          def build_deep_history_file(out_filename="deep_history_db.js"):
+              deep_targets = [
+                  {"orig": "^GSPC", "stooq": "^spx", "yahoo": "^GSPC", "name": "S&P 500 Secular (150Y+)"},
+                  {"orig": "XAU/USD", "stooq": "xauusd", "yahoo": "GC=F", "name": "Gold Secular (150Y+)"}
+              ]
+              deep_db = {}
+              now_ms = int(time.time() * 1000)
+
+              for item in deep_targets:
+                  by_yr_map = {}
+                  try:
+                      url = f"https://stooq.com{item['stooq']}&i=d"
+                      df_stooq = pd.read_csv(url)
+                      if "Date" in df_stooq.columns and "Close" in df_stooq.columns:
+                          for _, row in df_stooq.iterrows():
+                              dt_s = str(row["Date"])
+                              c_val = float(row["Close"])
+                              if math.isnan(c_val) or c_val <= 0 or len(dt_s) < 10:
+                                  continue
+                              yr = int(dt_s[0:4])
+                              if yr < 1870:
+                                  continue
+                              mo, dy = int(dt_s[5:7]), int(dt_s[8:10])
+                              doy = date_to_doy(yr, mo, dy)
+                              dec = 4 if c_val < 10 else 2
+                              by_yr_map.setdefault(str(yr), {})[doy] = round(c_val, dec)
+                      print(f"Stooq {item['orig']}: loaded {len(by_yr_map)} years")
+                  except Exception as e:
+                      print(f"Stooq error for {item['orig']}: {e}")
+
+                  try:
+                      df_yf = yf.download(item["yahoo"], period="max", interval="1d", auto_adjust=False, progress=False)
+                      if isinstance(df_yf.columns, pd.MultiIndex):
+                          df_yf.columns = df_yf.columns.get_level_values(0)
+                      if "Close" in df_yf.columns:
+                          for dt, val in df_yf["Close"].dropna().items():
+                              c_val = float(val)
+                              if math.isnan(c_val) or c_val <= 0 or dt.year < 1870:
+                                  continue
+                              doy = date_to_doy(dt.year, dt.month, dt.day)
+                              dec = 4 if c_val < 10 else 2
+                              by_yr_map.setdefault(str(dt.year), {})[doy] = round(c_val, dec)
+                  except Exception as e:
+                      print(f"Yahoo merge error for {item['orig']}: {e}")
+
+                  y_compact = {}
+                  for yr_str in sorted(by_yr_map.keys(), key=int):
+                      pts = [f"{d}:{by_yr_map[yr_str][d]}" for d in sorted(by_yr_map[yr_str].keys())]
+                      if pts:
+                          y_compact[yr_str] = "|".join(pts)
+
+                  if y_compact:
+                      deep_db[item["orig"]] = {
+                          "y": y_compact,
+                          "m": {"exchange": item["name"], "currency": "USD"},
+                          "mc": 0,
+                          "ts": now_ms
+                      }
+
+              with open(out_filename, "w", encoding="utf-8") as f:
+                  f.write("var DEEP_HISTORY_DB = ")
+                  json.dump(deep_db, f, separators=(",", ":"))
+                  f.write(";\n")
+              print(f"Saved {out_filename} with {len(deep_db)} secular instruments.")
 
           def build_db_file(symbols, out_filename, var_name, extra_syms=None):
               seen = set(symbols)
@@ -158,7 +220,7 @@ jobs:
                               if math.isnan(c_val) or c_val <= 0:
                                   continue
                               yr_str = str(dt.year)
-                              doy = date_to_doy(dt)
+                              doy = date_to_doy(dt.year, dt.month, dt.day)
                               dec = 4 if c_val < 10 else 2
                               by_yr.setdefault(yr_str, []).append(f"{doy}:{round(c_val, dec)}")
 
@@ -176,7 +238,6 @@ jobs:
                   time.sleep(0.5)
 
               missing_mc = [s for s in db.keys() if "/" not in s and not s.startswith("^") and not s.endswith("=F") and db[s]["mc"] <= 0]
-              print(f"Fetching missing Market Caps for {len(missing_mc)} symbols in {out_filename}...")
               for orig_sym in missing_mc[:250]:
                   try:
                       info = yf.Ticker(to_yahoo_ticker(orig_sym)).fast_info
@@ -192,6 +253,8 @@ jobs:
                   f.write(";\n")
               print(f"Saved {out_filename} with {len(db)} instruments.")
 
+          build_deep_history_file("deep_history_db.js")
+
           sp_syms = extract_symbols_from_js(["sp500_a.js", "sp500_b.js"])
           eu_syms = extract_symbols_from_js(["eu600.js"])
           intl_syms = extract_symbols_from_js(["ftse_intl.js"])
@@ -205,7 +268,7 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@github.com"
           git config --local user.name "github-actions[bot]"
-          git add sp500_db.js eu600_db.js intl_db.js
-          git diff --staged --quiet || git commit -m "Auto-update daily historical market databases + Popular Instruments"
+          git add deep_history_db.js sp500_db.js eu600_db.js intl_db.js
+          git diff --staged --quiet || git commit -m "Auto-update daily historical market databases + 150Y S&P500 & Gold"
           git pull --rebase origin main
           git push
