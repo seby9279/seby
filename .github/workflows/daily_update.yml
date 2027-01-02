@@ -26,7 +26,7 @@ jobs:
       - name: Fetch S&P 500, STOXX Europe 600, FTSE All-World, Popular & 150Y Deep History
         run: |
           python - << 'EOF'
-          import re, json, time, math
+          import re, json, time, math, urllib.request, io
           import yfinance as yf
           import pandas as pd
 
@@ -100,9 +100,14 @@ jobs:
                   return sym.replace(".", "-")
               return sym
 
+          def fetch_csv_with_ua(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+              with urllib.request.urlopen(req, timeout=25) as resp:
+                  return pd.read_csv(io.BytesIO(resp.read()))
+
           def build_deep_history_file(out_filename="deep_history_db.js"):
               deep_targets = [
-                  {"orig": "^GSPC", "stooq": "^spx", "yahoo": "^GSPC", "name": "S&P 500 Secular (150Y+)"},
+                  {"orig": "^GSPC", "stooq": "%5Espx", "yahoo": "^GSPC", "name": "S&P 500 Secular (150Y+)"},
                   {"orig": "XAU/USD", "stooq": "xauusd", "yahoo": "GC=F", "name": "Gold Secular (150Y+)"}
               ]
               deep_db = {}
@@ -110,9 +115,28 @@ jobs:
 
               for item in deep_targets:
                   by_yr_map = {}
+
+                  # 1. Pentru Aur: pre-încărcăm istoria 1871-1970 din datasets/gold-prices (lunar -> interpolat zilnic)
+                  if item["orig"] == "XAU/USD":
+                      try:
+                          gold_hist_url = "https://githubusercontent.com"
+                          df_g = fetch_csv_with_ua(gold_hist_url)
+                          df_g["Date"] = pd.to_datetime(df_g["Date"])
+                          df_g = df_g.sort_values("Date").set_index("Date")
+                          daily_s = df_g["Price"].resample("B").interpolate(method="linear")
+                          for dt, val in daily_s.items():
+                              if dt.year < 1871 or dt.year >= 1970 or math.isnan(val) or val <= 0:
+                                  continue
+                              doy = date_to_doy(dt.year, dt.month, dt.day)
+                              by_yr_map.setdefault(str(dt.year), {})[doy] = round(float(val), 2)
+                          print(f"Gold 1871-1969 archive loaded: {len(by_yr_map)} years")
+                      except Exception as e:
+                          print(f"Gold archive warning: {e}")
+
+                  # 2. Stooq zilnic (S&P 500 din 1871, Aur din 1970)
                   try:
-                      url = f"https://stooq.com{item['stooq']}&i=d"
-                      df_stooq = pd.read_csv(url)
+                      stooq_url = f"https://stooq.com{item['stooq']}&i=d"
+                      df_stooq = fetch_csv_with_ua(stooq_url)
                       if "Date" in df_stooq.columns and "Close" in df_stooq.columns:
                           for _, row in df_stooq.iterrows():
                               dt_s = str(row["Date"])
@@ -120,16 +144,17 @@ jobs:
                               if math.isnan(c_val) or c_val <= 0 or len(dt_s) < 10:
                                   continue
                               yr = int(dt_s[0:4])
-                              if yr < 1870:
+                              if yr < 1871:
                                   continue
                               mo, dy = int(dt_s[5:7]), int(dt_s[8:10])
                               doy = date_to_doy(yr, mo, dy)
                               dec = 4 if c_val < 10 else 2
                               by_yr_map.setdefault(str(yr), {})[doy] = round(c_val, dec)
-                      print(f"Stooq {item['orig']}: loaded {len(by_yr_map)} years")
+                      print(f"Stooq {item['orig']}: total {len(by_yr_map)} years")
                   except Exception as e:
                       print(f"Stooq error for {item['orig']}: {e}")
 
+                  # 3. Yahoo Finance pentru ultimele zile la zi
                   try:
                       df_yf = yf.download(item["yahoo"], period="max", interval="1d", auto_adjust=False, progress=False)
                       if isinstance(df_yf.columns, pd.MultiIndex):
@@ -137,7 +162,7 @@ jobs:
                       if "Close" in df_yf.columns:
                           for dt, val in df_yf["Close"].dropna().items():
                               c_val = float(val)
-                              if math.isnan(c_val) or c_val <= 0 or dt.year < 1870:
+                              if math.isnan(c_val) or c_val <= 0 or dt.year < 1871:
                                   continue
                               doy = date_to_doy(dt.year, dt.month, dt.day)
                               dec = 4 if c_val < 10 else 2
@@ -148,7 +173,7 @@ jobs:
                   y_compact = {}
                   for yr_str in sorted(by_yr_map.keys(), key=int):
                       pts = [f"{d}:{by_yr_map[yr_str][d]}" for d in sorted(by_yr_map[yr_str].keys())]
-                      if pts:
+                      if len(pts) >= 5:
                           y_compact[yr_str] = "|".join(pts)
 
                   if y_compact:
