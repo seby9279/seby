@@ -389,7 +389,7 @@ function ensureDeepHistoryDbLoaded(){
   if(window._deepDbPromise) return window._deepDbPromise;
   window._deepDbPromise = new Promise(resolve => {
     const s = document.createElement("script");
-    s.src = "deep_history_db.js?d=" + new Date().toISOString().slice(0, 10);
+    s.src = "deep_history_db.js?t=" + Date.now();
     s.onload = () => resolve(true);
     s.onerror = () => resolve(false);
     document.body.appendChild(s);
