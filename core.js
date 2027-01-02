@@ -50,6 +50,8 @@ const POPULAR_DB_PROXY_MAP = {
   "ZW=F": "WEAT"
 };
 
+const DEEP_HISTORY_SYMS = new Set(["^GSPC", "XAU/USD"]);
+
 function toYahooTicker(sym){
   if(YAHOO_ALIAS_MAP[sym]) return YAHOO_ALIAS_MAP[sym];
   if(sym.endsWith("/USD")) return sym.replace("/USD", "-USD");
@@ -333,7 +335,7 @@ function parseYahooJson(rawTxt){
     if(close == null || isNaN(close)) continue;
     const d = new Date(tsArr[i] * 1000);
     const yr = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, dy = d.getUTCDate();
-    if(yr < 1970) continue;
+    if(yr < 1870) continue;
     const doy = dateToDoy(yr,mo,dy), label = String(dy).padStart(2,"0")+" "+mNames[mo-1]+" "+yr;
     if(!byYr[yr]) byYr[yr] = [];
     const rounded = close < 10 ? Math.round(close * 10000) / 10000 : Math.round(close * 100) / 100;
@@ -381,8 +383,23 @@ async function fetchFromFreeWeb(sym){
   }
 }
 
+window._deepDbPromise = null;
+function ensureDeepHistoryDbLoaded(){
+  if(typeof DEEP_HISTORY_DB !== "undefined") return Promise.resolve(true);
+  if(window._deepDbPromise) return window._deepDbPromise;
+  window._deepDbPromise = new Promise(resolve => {
+    const s = document.createElement("script");
+    s.src = "deep_history_db.js?d=" + new Date().toISOString().slice(0, 10);
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.body.appendChild(s);
+  });
+  return window._deepDbPromise;
+}
+
 function tryHydrateDirectFromGlobals(sym){
   const dbs = [
+    (typeof DEEP_HISTORY_DB !== "undefined" && DEEP_HISTORY_SYMS.has(sym)) ? DEEP_HISTORY_DB : null,
     (typeof SP500_PRELOADED_DB !== "undefined") ? SP500_PRELOADED_DB : null,
     (typeof EU600_PRELOADED_DB !== "undefined") ? EU600_PRELOADED_DB : null,
     (typeof INTL_PRELOADED_DB  !== "undefined") ? INTL_PRELOADED_DB  : null
@@ -397,6 +414,14 @@ function tryHydrateDirectFromGlobals(sym){
 }
 
 async function fetchSymbolSeries(sym, forceRefresh=false){
+  if(DEEP_HISTORY_SYMS.has(sym)){
+    await ensureDeepHistoryDbLoaded();
+    if(typeof DEEP_HISTORY_DB !== "undefined" && DEEP_HISTORY_DB[sym] && DEEP_HISTORY_DB[sym].y){
+      st.cache[sym] = slimToPack(DEEP_HISTORY_DB[sym]);
+      return normalizeCacheEntryToByYr(st.cache[sym]);
+    }
+  }
+
   if(typeof hydrateSymbolOnDemand === "function") hydrateSymbolOnDemand(sym);
   tryHydrateDirectFromGlobals(sym);
   if(!forceRefresh && hasAnyCache(sym)) return normalizeCacheEntryToByYr(st.cache[sym]);
@@ -461,7 +486,8 @@ async function loadLive(sym, customSDoy, customEDoy, customDir, customYrsCount, 
   if(customDir !== undefined){ st.dir = customDir; updB(); }
 
   const activeCycle = customCycle !== undefined ? customCycle : (document.getElementById("scrCycle")?.value || "all");
-  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : (parseInt(document.getElementById("scrYears")?.value || "99", 10));
+  const defaultYrsForSym = DEEP_HISTORY_SYMS.has(sym) ? 99 : parseInt(document.getElementById("scrYears")?.value || "99", 10);
+  const activeYrsCnt = customYrsCount !== undefined ? customYrsCount : defaultYrsForSym;
 
   st.chartExamYears = activeYrsCnt;
   const examSel = document.getElementById("chartExamYears");
