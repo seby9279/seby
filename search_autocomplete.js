@@ -41,13 +41,39 @@
     { s: "DX-Y.NYB", n: "U.S. Dollar Index (DXY)", sec: "Index" }
   ];
 
-  let cachedUniverse = null;
   let activeIdx = -1;
   let currentMatches = [];
 
+  function getFavoriteSymSet(){
+    const set = new Set();
+    try{
+      const favs = (typeof getScreenerFavorites === "function")
+        ? getScreenerFavorites()
+        : JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]");
+      if(Array.isArray(favs)){
+        favs.forEach(f => { if(f && f.sym) set.add(String(f.sym).trim()); });
+      }
+    }catch(e){}
+    return set;
+  }
+
   function getUniverse(){
-    if(cachedUniverse && cachedUniverse.length > 50) return cachedUniverse;
+    let favItems = [];
+    try{
+      const favs = (typeof getScreenerFavorites === "function")
+        ? getScreenerFavorites()
+        : JSON.parse(localStorage.getItem("seasonax_scr_favorites_v1") || "[]");
+      if(Array.isArray(favs)){
+        favItems = favs.filter(f => f && f.sym).map(f => ({
+          s: String(f.sym).trim(),
+          n: f.name || f.sym,
+          sec: f.sec || "Favorite"
+        }));
+      }
+    }catch(e){}
+
     const raw = [
+      ...favItems,
       ...POPULAR_SEARCH_ITEMS,
       ...(typeof SP500_ALL !== "undefined" ? SP500_ALL : []),
       ...(typeof STOXX_EU600_ALL !== "undefined" ? STOXX_EU600_ALL : []),
@@ -60,25 +86,31 @@
         map.set(it.s, { s: it.s, n: it.n || it.s, sec: it.sec || "" });
       }
     }
-    cachedUniverse = Array.from(map.values());
-    return cachedUniverse;
+    return Array.from(map.values());
   }
 
-  function findMatches(rawQuery, limit = 18){
+  function findMatches(rawQuery, limit = 20){
     const q = (rawQuery || "").trim().toLowerCase();
     if(!q) return [];
     const all = getUniverse();
+    const favSet = getFavoriteSymSet();
     const symStarts = [], nameStarts = [], wordStarts = [];
+
     for(let i = 0; i < all.length; i++){
       const it = all[i];
       const sLow = it.s.toLowerCase();
       const nLow = it.n.toLowerCase();
-      if(sLow.startsWith(q)) symStarts.push(it);
-      else if(nLow.startsWith(q)) nameStarts.push(it);
-      else if(nLow.includes(" " + q) || nLow.includes("(" + q)) wordStarts.push(it);
+      const enriched = Object.assign({}, it, { isFav: favSet.has(it.s) });
+      if(sLow.startsWith(q)) symStarts.push(enriched);
+      else if(nLow.startsWith(q)) nameStarts.push(enriched);
+      else if(nLow.includes(" " + q) || nLow.includes("(" + q)) wordStarts.push(enriched);
     }
-    symStarts.sort((a, b) => a.s.length - b.s.length || a.s.localeCompare(b.s));
-    nameStarts.sort((a, b) => a.n.localeCompare(b.n));
+
+    const byFavThenLen = (a, b) => (b.isFav - a.isFav) || (a.s.length - b.s.length) || a.s.localeCompare(b.s);
+    const byFavThenName = (a, b) => (b.isFav - a.isFav) || a.n.localeCompare(b.n);
+    symStarts.sort(byFavThenLen);
+    nameStarts.sort(byFavThenName);
+    wordStarts.sort(byFavThenName);
     return [...symStarts, ...nameStarts, ...wordStarts].slice(0, limit);
   }
 
@@ -95,12 +127,12 @@
 
     const style = document.createElement("style");
     style.textContent = `
-      .srch-dd{display:none;position:absolute;left:0;top:calc(100% + 4px);width:350px;max-width:92vw;max-height:310px;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 12px 28px rgba(15,23,42,.22);z-index:250}
+      .srch-dd{display:none;position:absolute;left:0;top:calc(100% + 4px);width:360px;max-width:92vw;max-height:320px;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 12px 28px rgba(15,23,42,.22);z-index:250}
       .srch-dd.open{display:block}
       .srch-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:12px}
       .srch-item:last-child{border-bottom:none}
       .srch-item:hover,.srch-item.act{background:#e6f7f9}
-      .srch-sym{font-weight:800;color:#009bb0;min-width:72px}
+      .srch-sym{font-weight:800;color:#009bb0;min-width:78px}
       .srch-name{flex:1;color:#1e293b;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .srch-sec{font-size:10px;color:#64748b;background:#f8fafc;border:1px solid #e2e8f0;padding:1px 5px;border-radius:3px;white-space:nowrap}
       @media(max-width:768px){.srch-dd{width:100%;max-width:100%}}
@@ -132,7 +164,7 @@
     function renderDd(val){
       const q = (val || "").trim();
       if(!q){ closeDd(); return; }
-      currentMatches = findMatches(q, 18);
+      currentMatches = findMatches(q, 20);
       activeIdx = currentMatches.length > 0 ? 0 : -1;
       if(!currentMatches.length){
         dd.innerHTML = '<div style="padding:8px 11px;color:#64748b;font-size:11.5px">Nicio companie nu începe cu „<b>' + q.replace(/</g, "&lt;") + '</b>”</div>';
@@ -141,7 +173,7 @@
       }
       dd.innerHTML = currentMatches.map((m, idx) =>
         '<div class="srch-item' + (idx === 0 ? " act" : "") + '" data-sym="' + m.s.replace(/"/g, "&quot;") + '">' +
-          '<span class="srch-sym">' + m.s + '</span>' +
+          '<span class="srch-sym">' + (m.isFav ? '<span style="color:#f59e0b">★</span> ' : '') + m.s + '</span>' +
           '<span class="srch-name">' + m.n.replace(/</g, "&lt;") + '</span>' +
           (m.sec ? '<span class="srch-sec">' + m.sec + '</span>' : '') +
         '</div>'
@@ -190,7 +222,6 @@
     });
 
     window.populateGlobalSearchDatalist = function(){
-      cachedUniverse = null;
       getUniverse();
     };
   }
