@@ -29,6 +29,7 @@ function saveScreenerNoteForSym(sym, text){
     const cmtInp = document.getElementById("chartFavCommentInp");
     if(cmtInp && document.activeElement !== cmtInp) cmtInp.value = clean;
   }
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters(false);
 }
 
 function getScreenerFavorites(){
@@ -45,7 +46,16 @@ function getScreenerFavorites(){
 }
 
 function saveScreenerFavorites(list){
-  try{ localStorage.setItem(SCR_FAVS_LS_KEY, JSON.stringify(list || [])); }catch(e){}
+  const cleanList = Array.isArray(list) ? list : [];
+  try{
+    localStorage.setItem(SCR_FAVS_LS_KEY, JSON.stringify(cleanList));
+    localStorage.setItem("seasonax_scr_sticky_ts_v1", String(Date.now()));
+  }catch(e){}
+  if(typeof SAVED_SCREENER_PROFILES !== "undefined" && SAVED_SCREENER_PROFILES && SAVED_SCREENER_PROFILES.__STICKY_FILTERS__){
+    SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.favorites = cleanList;
+    SAVED_SCREENER_PROFILES.__STICKY_FILTERS__.updatedAt = Date.now();
+  }
+  if(typeof saveStickyScreenerFilters === "function") saveStickyScreenerFilters(true);
   if(typeof updateChartFavButtonUI === "function") updateChartFavButtonUI();
 }
 
