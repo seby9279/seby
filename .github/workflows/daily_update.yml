@@ -100,14 +100,18 @@ jobs:
                   return sym.replace(".", "-")
               return sym
 
-          def fetch_csv_with_ua(url):
-              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-              with urllib.request.urlopen(req, timeout=30) as resp:
-                  return pd.read_csv(io.BytesIO(resp.read()))
+          def fetch_bytes(url):
+              req = urllib.request.Request(url, headers={
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                  "Accept": "text/csv,text/plain,*/*"
+              })
+              with urllib.request.urlopen(req, timeout=35) as resp:
+                  return resp.read()
 
           def build_deep_history_file(out_filename="deep_history_db.js"):
-              stooq_base = "https://" + "stooq.com"
-              gold_csv_url = "https://" + "githubusercontent.com"
+              stooq_path = "https://stooq.com"
+              gold_gh_url = "https://githubusercontent.com"
+              macro_gold_url = "https://macrotrends.net"
 
               deep_targets = [
                   {"orig": "^GSPC", "stooq": "%5Espx", "yahoo": "^GSPC", "name": "S&P 500 Secular (150Y+)"},
@@ -119,10 +123,12 @@ jobs:
               for item in deep_targets:
                   by_yr_map = {}
 
-                  # 1. Pentru Aur: arhiva 1833-1970 din datasets/gold-prices (lunar -> interpolat zilnic)
+                  # 1. Pentru Aur: arhiva 1833-1970 (GitHub datasets/gold-prices + fallback Macrotrends)
                   if item["orig"] == "XAU/USD":
+                      loaded_gold_hist = False
                       try:
-                          df_g = fetch_csv_with_ua(gold_csv_url)
+                          raw_g = fetch_bytes(gold_gh_url)
+                          df_g = pd.read_csv(io.BytesIO(raw_g))
                           df_g["Date"] = pd.to_datetime(df_g["Date"])
                           df_g = df_g.sort_values("Date").set_index("Date")
                           daily_s = df_g["Price"].resample("B").interpolate(method="linear")
@@ -131,14 +137,34 @@ jobs:
                                   continue
                               doy = date_to_doy(dt.year, dt.month, dt.day)
                               by_yr_map.setdefault(str(dt.year), {})[doy] = round(float(val), 2)
-                          print(f"Gold 1871-1969 archive loaded: {len(by_yr_map)} years")
+                          if len(by_yr_map) >= 50:
+                              loaded_gold_hist = True
+                              print(f"Gold GitHub archive loaded: {len(by_yr_map)} years")
                       except Exception as e:
-                          print(f"Gold archive warning: {e}")
+                          print(f"Gold GitHub archive error: {e}")
 
-                  # 2. Stooq zilnic complet (S&P 500 din 1871, Aur din 1970)
+                      if not loaded_gold_hist:
+                          try:
+                              raw_m = fetch_bytes(macro_gold_url)
+                              txt_m = raw_m.decode("utf-8", errors="ignore")
+                              lines = [ln for ln in txt_m.splitlines() if re.match(r"^\d{4}-\d{2}-\d{2},", ln)]
+                              df_m = pd.read_csv(io.StringIO("Date,Price\n" + "\n".join(lines)))
+                              df_m["Date"] = pd.to_datetime(df_m["Date"])
+                              df_m = df_m.sort_values("Date").set_index("Date")
+                              daily_m = df_m["Price"].resample("B").interpolate(method="linear")
+                              for dt, val in daily_m.items():
+                                  if dt.year < 1871 or dt.year >= 1970 or math.isnan(val) or val <= 0:
+                                      continue
+                                  doy = date_to_doy(dt.year, dt.month, dt.day)
+                                  by_yr_map.setdefault(str(dt.year), {})[doy] = round(float(val), 2)
+                              print(f"Gold Macrotrends fallback loaded: {len(by_yr_map)} years")
+                          except Exception as e:
+                              print(f"Gold Macrotrends error: {e}")
+
+                  # 2. Stooq zilnic complet (/q/d/l/?s=...)
                   try:
-                      stooq_url = stooq_base + item["stooq"] + "&i=d"
-                      df_stooq = fetch_csv_with_ua(stooq_url)
+                      raw_s = fetch_bytes(stooq_path + item["stooq"] + "&i=d")
+                      df_stooq = pd.read_csv(io.BytesIO(raw_s))
                       if "Date" in df_stooq.columns and "Close" in df_stooq.columns:
                           for _, row in df_stooq.iterrows():
                               dt_s = str(row["Date"])
@@ -169,6 +195,7 @@ jobs:
                               doy = date_to_doy(dt.year, dt.month, dt.day)
                               dec = 4 if c_val < 10 else 2
                               by_yr_map.setdefault(str(dt.year), {})[doy] = round(c_val, dec)
+                      print(f"After Yahoo {item['orig']}: total {len(by_yr_map)} years")
                   except Exception as e:
                       print(f"Yahoo merge error for {item['orig']}: {e}")
 
