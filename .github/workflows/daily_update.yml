@@ -102,10 +102,13 @@ jobs:
 
           def fetch_csv_with_ua(url):
               req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-              with urllib.request.urlopen(req, timeout=25) as resp:
+              with urllib.request.urlopen(req, timeout=30) as resp:
                   return pd.read_csv(io.BytesIO(resp.read()))
 
           def build_deep_history_file(out_filename="deep_history_db.js"):
+              stooq_base = "https://" + "stooq.com"
+              gold_csv_url = "https://" + "githubusercontent.com"
+
               deep_targets = [
                   {"orig": "^GSPC", "stooq": "%5Espx", "yahoo": "^GSPC", "name": "S&P 500 Secular (150Y+)"},
                   {"orig": "XAU/USD", "stooq": "xauusd", "yahoo": "GC=F", "name": "Gold Secular (150Y+)"}
@@ -116,11 +119,10 @@ jobs:
               for item in deep_targets:
                   by_yr_map = {}
 
-                  # 1. Pentru Aur: pre-încărcăm istoria 1871-1970 din datasets/gold-prices (lunar -> interpolat zilnic)
+                  # 1. Pentru Aur: arhiva 1833-1970 din datasets/gold-prices (lunar -> interpolat zilnic)
                   if item["orig"] == "XAU/USD":
                       try:
-                          gold_hist_url = "https://githubusercontent.com"
-                          df_g = fetch_csv_with_ua(gold_hist_url)
+                          df_g = fetch_csv_with_ua(gold_csv_url)
                           df_g["Date"] = pd.to_datetime(df_g["Date"])
                           df_g = df_g.sort_values("Date").set_index("Date")
                           daily_s = df_g["Price"].resample("B").interpolate(method="linear")
@@ -133,9 +135,9 @@ jobs:
                       except Exception as e:
                           print(f"Gold archive warning: {e}")
 
-                  # 2. Stooq zilnic (S&P 500 din 1871, Aur din 1970)
+                  # 2. Stooq zilnic complet (S&P 500 din 1871, Aur din 1970)
                   try:
-                      stooq_url = f"https://stooq.com{item['stooq']}&i=d"
+                      stooq_url = stooq_base + item["stooq"] + "&i=d"
                       df_stooq = fetch_csv_with_ua(stooq_url)
                       if "Date" in df_stooq.columns and "Close" in df_stooq.columns:
                           for _, row in df_stooq.iterrows():
